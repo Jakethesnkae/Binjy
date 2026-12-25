@@ -207,7 +207,10 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 
 // ---------- routes
 
-type playRequest struct{ Room, Server, ID, Title, Audio, Sub string }
+type playRequest struct {
+	Room, Server, ID, Title, Audio, Sub string
+	Quality                             int // kbps, 0 for the best
+}
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -232,7 +235,7 @@ func (a *App) routes() http.Handler {
 		if err := read(w, r, &d); err != nil {
 			return nil, err
 		}
-		return a.hub.JoinPlay(r.Context(), d.Room)
+		return a.hub.JoinPlay(r.Context(), d.Room, d.Quality)
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
@@ -281,7 +284,7 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.StartPlay(r.Context(), on, d.ID, d.Audio, d.Sub)
+		return a.hub.StartPlay(r.Context(), on, d.ID, d.Audio, d.Sub, d.Quality)
 	}))
 	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
 		return a.hub.NewRoom(on, d.ID, d.Title, d.Audio, d.Sub), nil
@@ -289,6 +292,8 @@ func (a *App) routes() http.Handler {
 
 	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("POST /api/connections", a.member(a.passOn("connections")))
+	mux.Handle("GET /api/prefs", a.member(a.passOn("prefs")))
+	mux.Handle("POST /api/prefs", a.member(a.passOn("prefs")))
 	mux.Handle("POST /api/connect", a.member(a.connect))
 	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
@@ -343,7 +348,7 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, erro
 	}
 	h := on.Headers("watchcloud")
 	h.Set("Accept", "image/*")
-	address := on.Conn().URL + on.Poster(id, r.URL.Query().Get("wide") != "")
+	address := on.Conn().URL + on.Picture(id, r.URL.Query().Get("size"))
 	res, err := send(r.Context(), on.Conn().client(), "GET", address, h, nil)
 	if err == nil && res.StatusCode >= 300 && res.StatusCode < 400 { // art kept elsewhere: fetched without the token
 		res.Body.Close()

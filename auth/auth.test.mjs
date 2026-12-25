@@ -102,6 +102,11 @@ test("servers are private until the owner shares them, and tokens are stored loc
   await call("/internal/people", {remove: her.id})
   assert.equal((await servers(owner)).length, 1)
 })
+test("everyone keeps their own preferences", async () => {
+  await call("/internal/prefs?user=a", {theme: "black"})
+  assert.deepEqual((await call("/internal/prefs?user=a")).data, {theme: "black"})
+  assert.deepEqual((await call("/internal/prefs?user=b")).data, {})
+})
 test("Google keys and email are set from the page", async () => {
   assert.match((await call("/internal/settings", {google: {id: "g"}})).data.error, /secret/)
   const saved = (await call("/internal/settings", {google: {id: "g", secret: "hidden"}})).data

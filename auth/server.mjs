@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, note TEXT NOT NULL, role
 CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS connection (id TEXT PRIMARY KEY, person TEXT NOT NULL, type TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
   token TEXT NOT NULL, user_id TEXT NOT NULL, account TEXT NOT NULL, UNIQUE (person, type, url));
+CREATE TABLE IF NOT EXISTS pref (person TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS share (connection TEXT NOT NULL REFERENCES connection ON DELETE CASCADE, person TEXT NOT NULL, PRIMARY KEY (connection, person))`)
 const all = (sql, ...a) => db.prepare(sql).all(...a), one = (sql, ...a) => db.prepare(sql).get(...a), run = (sql, ...a) => db.prepare(sql).run(...a)
 
@@ -154,6 +155,10 @@ const internal = {
     return connections(person)
   },
 
+  // How each person likes things. Only the page reads these, so they are kept as they come.
+  "GET prefs": (_, person) => JSON.parse(one("SELECT value FROM pref WHERE person = ?", person)?.value ?? "{}"),
+  "POST prefs": (_, person, d) => { run("INSERT INTO pref VALUES (?, ?) ON CONFLICT (person) DO UPDATE SET value = excluded.value", person, JSON.stringify(d)); return d },
+
   // Go has already checked that the owner is asking for these.
   "GET people": people,
   "POST people": async (_, __, d) => {
@@ -173,6 +178,7 @@ const internal = {
       await internalAdapter.deleteUser(d.remove)
       run("DELETE FROM connection WHERE person = ?", d.remove)
       run("DELETE FROM share WHERE person = ?", d.remove)
+      run("DELETE FROM pref WHERE person = ?", d.remove)
     }
     return {...extra, ...people()}
   },

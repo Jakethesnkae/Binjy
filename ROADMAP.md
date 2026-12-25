@@ -10,6 +10,7 @@ Order matters more than dates. Each phase is worth using on its own.
 - [x] Continue watching and resume on all four servers
 - [x] Plex home rows: recently released, pinned collections
 - [x] Browser playback with audio and subtitle choice
+- [x] Settings: theme, playback quality, languages and library order, saved per person
 - [x] Watch-together rooms by invite link
 - [x] Go backend
 - [x] Accounts by invite: username or email, Google
@@ -35,7 +36,6 @@ Done when: a full episode plays start to finish on each server, and a friend out
 - [ ] Play the next episode automatically
 - [ ] Combine the same title from several servers into one poster
 - [ ] Plex watchlist in the sidebar
-- [ ] Quality choice for slow connections
 
 Done when: you can go a week without opening the Plex app.
 
@@ -61,6 +61,7 @@ Done when: someone else can set it up from the README alone.
 
 ## Later, if wanted
 
+- Trakt, MyAnimeList and Seerr
 - Native iPhone and Apple TV app on AetherEngine, and an Android app, so the server converts less
 - Casting and other TV apps
 - Fully cloud-hosted version with a small agent at home. Video would then cross the host, which costs money for

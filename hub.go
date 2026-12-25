@@ -190,9 +190,9 @@ func (h *Hub) prune() { // call with mu held
 	}
 }
 
-func (h *Hub) StartPlay(ctx context.Context, a Adapter, id, audio, sub string) (any, error) {
+func (h *Hub) StartPlay(ctx context.Context, a Adapter, id, audio, sub string, kbps int) (any, error) {
 	device := rand.Text() // one per viewer, so two people never share or kill one conversion
-	play, err := a.Play(ctx, id, audio, sub, device)
+	play, err := a.Play(ctx, id, audio, sub, device, quality(kbps))
 	if err != nil {
 		return nil, err
 	}
@@ -269,14 +269,14 @@ func (h *Hub) NewRoom(a Adapter, id, title, audio, sub string) any {
 	return object{"room": key}
 }
 
-func (h *Hub) JoinPlay(ctx context.Context, room string) (any, error) {
+func (h *Hub) JoinPlay(ctx context.Context, room string, kbps int) (any, error) {
 	h.mu.Lock()
 	r := h.rooms[room]
 	h.mu.Unlock()
 	if r == nil {
 		return nil, errGone
 	}
-	return h.StartPlay(ctx, r.on, r.id, r.audio, r.sub) // these never change after the room is made
+	return h.StartPlay(ctx, r.on, r.id, r.audio, r.sub, kbps) // these never change after the room is made
 }
 
 type change struct {

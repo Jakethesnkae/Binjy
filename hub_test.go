@@ -23,10 +23,10 @@ const token = "tok-secret"
 var video = bytes.Repeat([]byte("0123456789abcdef"), 640)
 
 const jfItem = `{"Id":"e1","Type":"Episode","Name":"Pilot","SeriesName":"Show","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":200,"UserData":{"PlayedPercentage":50,"PlaybackPositionTicks":70000000},
-"MediaSources":[{"Id":"e1","DefaultAudioStreamIndex":1,"MediaStreams":[{"Type":"Audio","Index":1,"DisplayTitle":"Japanese"},{"Type":"Subtitle","Index":3,"DisplayTitle":"English"}]}]}`
+"MediaSources":[{"Id":"e1","DefaultAudioStreamIndex":1,"MediaStreams":[{"Type":"Audio","Index":1,"DisplayTitle":"Japanese"},{"Type":"Subtitle","Index":3,"Language":"eng","DisplayTitle":"English"}]}]}`
 
 func plexFilm(id, container string) string {
-	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"h264","audioCodec":"aac",
+	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"h264","audioCodec":"aac","bitrate":9000,
 "Part":[{"id":5,"key":"/library/parts/5/1/file.mp4","Stream":[{"streamType":2,"id":11,"displayTitle":"English","selected":true},{"streamType":3,"id":12,"displayTitle":"English subs"}]}]}]}`, id, container)
 }
 func plexBox(kind, inner string) string { return `{"MediaContainer":{"` + kind + `":[` + inner + `]}}` }
@@ -189,7 +189,7 @@ func (w *world) json(who, path string, body, out any) {
 
 func TestWhoMayDoWhat(t *testing.T) {
 	w := newWorld(t)
-	for _, p := range []string{"/api/home", "/api/library?server=P&id=1&kind=movie", "/api/item?server=P&id=7", "/api/search?q=a", "/api/activity", "/api/people", "/api/settings", "/api/connections", "/api/connect/plex/x", "/poster?server=J&id=e1"} {
+	for _, p := range []string{"/api/home", "/api/library?server=P&id=1&kind=movie", "/api/item?server=P&id=7", "/api/search?q=a", "/api/activity", "/api/people", "/api/settings", "/api/prefs", "/api/connections", "/api/connect/plex/x", "/poster?server=J&id=e1"} {
 		w.call("", 401, p, nil)
 		w.call("stranger", 401, p, nil)
 	}
@@ -239,7 +239,7 @@ func TestBrowsing(t *testing.T) {
 	if !slices.Equal(failed, []string{"down", "redir"}) || len(home.Libraries) != 4 {
 		t.Errorf("failed %v, libraries %v", failed, home.Libraries)
 	}
-	if got, want := home.Rows[4].Items[0], (Card{"e1", "episode", "Show", "Pilot", "S1 E2", 50, "s1", "J", "J"}); got != want {
+	if got, want := home.Rows[4].Items[0], (Card{ID: "e1", Kind: "episode", Title: "Show", Sub: "Pilot", Code: "S1 E2", Percent: 50, Poster: "s1", Library: "lib1", Server: "J", ServerName: "J"}); got != want {
 		t.Errorf("%+v", got)
 	}
 	if home.Rows[3].Items[0].ID != "3" || home.Rows[2].Items[0].Percent != 25 {
@@ -255,7 +255,7 @@ func TestBrowsing(t *testing.T) {
 	}
 	var item Item
 	w.json("member", "/api/item?server=J&id=e1", nil, &item)
-	if !item.Audio[0].Default || item.Subs[0] != (Track{"3", "English", false}) || item.Episodes == nil || item.Resume != 7 {
+	if !item.Audio[0].Default || item.Subs[0] != (Track{ID: "3", Label: "English", Lang: "eng"}) || item.Episodes == nil || item.Resume != 7 || item.Length != 0.00002 {
 		t.Errorf("%+v", item)
 	}
 	var list struct{ Items []Watching }
@@ -267,7 +267,7 @@ func TestBrowsing(t *testing.T) {
 	if len(list.Items) != 3 || list.Items[0].Percent != 25 || !list.Items[0].Paused || list.Items[2].User != "ann" {
 		t.Errorf("%+v", list.Items)
 	}
-	if string(w.call("member", 200, "/poster?server=J&id=e1", nil)) != "poster" || string(w.call("member", 200, "/poster?server=J&id=e1&wide=1", nil)) != "wide" {
+	if string(w.call("member", 200, "/poster?server=J&id=e1", nil)) != "poster" || string(w.call("member", 200, "/poster?server=J&id=e1&size=wide", nil)) != "wide" {
 		t.Error("wrong picture")
 	}
 	for _, bad := range []string{"server=J&id=../x", "server=J&id=a%2Fb", "server=J&id=a%3Fb", "server=X&id=1", "server=J&id="} {
@@ -288,6 +288,11 @@ func TestPlaying(t *testing.T) {
 		t.Errorf("an mp4 must be sent as is, with seeking: %q", got)
 	}
 	w.call("", 404, "/play/"+p.Play+"/library/metadata/7", nil)
+	w.json("member", "/api/play", object{"server": "P", "id": "7", "quality": 4000}, &p)
+	w.call("", 200, p.URL, nil)
+	if q := w.seen[len(w.seen)-1].Query(); !p.HLS || q.Get("maxVideoBitrate") != "4000" || q.Get("videoResolution") != "1280x720" {
+		t.Errorf("a file above the chosen quality must be converted down: %v", q)
+	}
 
 	w.json("member", "/api/play", object{"server": "P", "id": "8", "sub": "12"}, &p)
 	w.call("", 200, p.URL+"?path=/library/metadata/999", nil)

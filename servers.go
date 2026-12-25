@@ -22,6 +22,14 @@ import (
 
 const maxKbps = 12000
 
+// quality keeps a wanted bitrate within what makes sense; 0 means the best.
+func quality(kbps int) int {
+	if kbps <= 0 || kbps > maxKbps {
+		return maxKbps
+	}
+	return max(kbps, 500)
+}
+
 // Connection is one person's sign-in to one media server.
 type Connection struct {
 	ID     string `json:"id"`
@@ -44,6 +52,7 @@ type Card struct {
 	Code       string `json:"code"`
 	Percent    int    `json:"percent"`
 	Poster     string `json:"poster"`
+	Library    string `json:"library,omitempty"` // known for the rows about one library
 	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
 }
@@ -63,6 +72,7 @@ type Row struct {
 }
 
 type Track struct {
+	Lang    string `json:"lang"`
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	Default bool   `json:"default"`
@@ -79,6 +89,8 @@ type Item struct {
 	Card
 	Overview string    `json:"overview"`
 	Resume   float64   `json:"resume"`
+	Length   float64   `json:"length"`
+	Rated    string    `json:"rated"`
 	Episodes []Episode `json:"episodes"`
 	Audio    []Track   `json:"audio"`
 	Subs     []Track   `json:"subs"`
@@ -110,8 +122,9 @@ type Adapter interface {
 	Items(ctx context.Context, library, kind string, start, size int) ([]Card, error)
 	Search(context.Context, string) ([]Card, error)
 	Item(context.Context, string) (*Item, error)
-	Poster(id string, wide bool) string
-	Play(ctx context.Context, id, audio, sub, device string) (*Play, error)
+	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
+	Picture(id, size string) string
+	Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error)
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -231,7 +244,7 @@ func explain(err error) string {
 	case errors.As(err, &status):
 		switch status {
 		case 401:
-			return "It no longer accepts this sign-in. Connect it again under Account"
+			return "It no longer accepts this sign-in. Connect it again under Settings"
 		case 403:
 			return "This sign-in isn't allowed to do that"
 		case 404:
@@ -283,6 +296,9 @@ func recentRows(libraries []Library, recent func(context.Context, Library) ([]Ca
 	for _, l := range libraries {
 		jobs = append(jobs, func(ctx context.Context) ([]Row, error) {
 			items, err := recent(ctx, l)
+			for i := range items {
+				items[i].Library = l.ID
+			}
 			return []Row{{Title: "Recently Added in " + l.Title, Items: items}}, err
 		})
 	}
@@ -294,6 +310,8 @@ func recentRows(libraries []Library, recent func(context.Context, Library) ([]Ca
 type Plex struct{ Connection }
 
 type plexItem struct {
+	LibrarySectionID                                                                                      json.Number
+	ContentRating                                                                                         string
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
 	Year                                                                                                  int
 	ParentIndex, Index                                                                                    *int
@@ -304,12 +322,14 @@ type plexItem struct {
 }
 
 type plexMedia struct {
+	Bitrate                                         int
 	Container, VideoCodec, AudioCodec, VideoProfile string
 	Part                                            []struct {
 		ID     json.Number
 		Key    string
 		Stream []struct {
 			ID                                 json.Number
+			LanguageCode                       string
 			StreamType                         int
 			DisplayTitle, ExtendedDisplayTitle string
 			Selected                           bool
@@ -354,7 +374,7 @@ func plexCard(m plexItem) Card {
 	default:
 		c = newCard(m.RatingKey, m.Type, m.Title, year(m.Year), "")
 	}
-	c.Percent = percent(m.ViewOffset, m.Duration)
+	c.Percent, c.Library = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String()
 	return c
 }
 
@@ -463,7 +483,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
+	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
 	if m.Type == "show" {
 		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "watchcloud", nil)
 		if err != nil {
@@ -476,7 +496,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	}
 	if len(m.Media) > 0 && len(m.Media[0].Part) > 0 {
 		for _, t := range m.Media[0].Part[0].Stream {
-			track := Track{t.ID.String(), t.ExtendedDisplayTitle, t.Selected}
+			track := Track{ID: t.ID.String(), Label: t.ExtendedDisplayTitle, Default: t.Selected, Lang: t.LanguageCode}
 			if track.Label == "" {
 				track.Label = t.DisplayTitle
 			}
@@ -491,19 +511,29 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	return out, nil
 }
 
-func (p *Plex) Poster(id string, wide bool) string {
-	q := url.Values{"width": {"300"}, "height": {"450"}, "minSize": {"1"}, "upscale": {"1"}, "url": {"/library/metadata/" + id + "/thumb"}}
-	if wide {
-		q.Set("width", "1280")
-		q.Set("height", "720")
-		q.Set("url", "/library/metadata/"+id+"/art")
+func (p *Plex) Picture(id, size string) string {
+	width, height, art := "300", "450", "thumb"
+	switch size {
+	case "wide":
+		width, height, art = "1280", "720", "art"
+	case "card":
+		width, height, art = "480", "270", "art"
+	case "still":
+		width, height = "480", "270"
+	case "logo":
+		width, height, art = "640", "260", "clearLogo"
+	}
+	q := url.Values{"width": {width}, "height": {height}, "minSize": {"1"}, "upscale": {"1"}, "url": {"/library/metadata/" + id + "/" + art}}
+	if size == "logo" {
+		q.Set("format", "png") // keeps it see-through
+		q.Set("minSize", "0")
 	}
 	return "/photo/:/transcode?" + q.Encode()
 }
 
 const plexTranscode = "/video/:/transcode/universal/"
 
-func (p *Plex) Play(ctx context.Context, id, audio, sub, device string) (*Play, error) {
+func (p *Plex) Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error) {
 	m, err := p.metadata(ctx, id)
 	if err != nil {
 		return nil, err
@@ -531,13 +561,19 @@ func (p *Plex) Play(ctx context.Context, id, audio, sub, device string) (*Play, 
 		return nil, err
 	}
 	if media.Container == "mp4" && media.VideoCodec == "h264" && (media.AudioCodec == "aac" || media.AudioCodec == "mp3") &&
-		!strings.Contains(media.VideoProfile, "10") && (audio == "" || firstAudio == "" || audio == firstAudio) && sub == "" {
+		!strings.Contains(media.VideoProfile, "10") && (audio == "" || firstAudio == "" || audio == firstAudio) && sub == "" && (kbps == maxKbps || media.Bitrate <= kbps) {
 		return &Play{Entry: part.Key}, nil
+	}
+	size := "1920x1080"
+	if kbps < 2500 {
+		size = "854x480"
+	} else if kbps < 6000 {
+		size = "1280x720"
 	}
 	q := url.Values{
 		"path": {"/library/metadata/" + id}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"hls"}, "fastSeek": {"1"},
 		"directPlay": {"0"}, "directStream": {"1"}, "directStreamAudio": {"1"}, "subtitles": {"none"},
-		"maxVideoBitrate": {strconv.Itoa(maxKbps)}, "videoQuality": {"100"}, "videoResolution": {"1920x1080"}, "hasMDE": {"1"}, "session": {device},
+		"maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"100"}, "videoResolution": {size}, "hasMDE": {"1"}, "session": {device},
 		"X-Plex-Client-Profile-Extra": {"add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)" +
 			"+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)"},
 	}
@@ -579,6 +615,7 @@ func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 type EmbyFamily struct{ Connection }
 
 type embyItem struct {
+	OfficialRating                 string
 	ID                             string `json:"Id"`
 	Type, Name, SeriesName         string
 	SeriesID                       string `json:"SeriesId"`
@@ -727,7 +764,7 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		return nil, statusError(404)
 	}
 	i := page.Items[0]
-	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
+	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
 	if out.Kind == "show" {
 		page.Items = nil
 		if err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page); err != nil {
@@ -742,7 +779,7 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		source := i.MediaSources[0]
 		is := func(d *int, n int) bool { return d != nil && *d == n }
 		for _, t := range source.MediaStreams {
-			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle}
+			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language}
 			if track.Label == "" {
 				track.Label = t.Language
 			}
@@ -762,15 +799,23 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	return out, nil
 }
 
-func (e *EmbyFamily) Poster(id string, wide bool) string {
-	if wide {
-		return "/Items/" + id + "/Images/Backdrop?maxWidth=1280&quality=80"
+func (e *EmbyFamily) Picture(id, size string) string {
+	path := "/Items/" + id + "/Images/"
+	switch size {
+	case "wide":
+		return path + "Backdrop?maxWidth=1280&quality=80"
+	case "card":
+		return path + "Backdrop?maxWidth=480&quality=80"
+	case "still":
+		return path + "Primary?maxWidth=480&quality=80"
+	case "logo":
+		return path + "Logo?maxWidth=640"
 	}
-	return "/Items/" + id + "/Images/Primary?maxWidth=300&quality=85"
+	return path + "Primary?maxWidth=300&quality=85"
 }
 
-func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string) (*Play, error) {
-	body := object{"UserId": e.UserID, "DeviceProfile": browserProfile, "MaxStreamingBitrate": maxKbps * 1000, "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
+func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error) {
+	body := object{"UserId": e.UserID, "DeviceProfile": browserProfile, "MaxStreamingBitrate": kbps * 1000, "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
 	for name, value := range map[string]string{"AudioStreamIndex": audio, "SubtitleStreamIndex": sub} {
 		if value == "" {
 			continue

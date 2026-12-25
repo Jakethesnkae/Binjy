@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id)
-const main = $("main"), video = $("video")
+const main = $("main")
 // Titles and errors come from remote servers, so everything goes in as text, never as HTML.
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
 const show = (...kids) => main.replaceChildren(...kids)
@@ -13,145 +13,312 @@ async function api(path, body) {
 }
 
 // ---------- pieces
-const ICONS = {home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", movie: "M4 5h16v14H4zM8 5v14M16 5v14M4 12h4M16 12h4", show: "M3 6h18v11H3zM8 21h8M8 2l4 4 4-4",
-  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", server: "M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01", mail: "M3 5h18v14H3zM3 6l9 7 9-7", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
-  play: "M7 4v16l13-8z", seats: "M6 12V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M3 11v8h18v-8M6 15h12M6 19v2M18 19v2"}
+const ICONS = {settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+  show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
+  account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
+  pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
+  mail: "M5.5 5.5h13A2 2 0 0 1 20.5 7.5v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.5l8 5.5 8-5.5", plus: "M12 5v14M5 12h14", link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  close: "M6 6l12 12M18 6 6 18", sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11", muted: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16.5 9.5l5 5M21.5 9.5l-5 5", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  rewind: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5M10 9.5v5.5M13 11v2.5a1.5 1.5 0 0 0 3 0V11a1.5 1.5 0 0 0-3 0z", forward: "M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5M9 9.5v5.5M12 11v2.5a1.5 1.5 0 0 0 3 0V11a1.5 1.5 0 0 0-3 0z"}
 function icon(name) {
   const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[name]); svg.append(path)
+  if (name === "play") svg.setAttribute("class", "solid")
   return svg
 }
+const round = (name, ariaLabel, onclick) => el("button", {className: "round", ariaLabel, title: ariaLabel, onclick}, icon(name))
 const itemLink = i => `#/item/${i.server}/${encodeURIComponent(i.id)}`
 const facts = (...list) => el("p", {className: "facts"}, ...list.filter(Boolean).map(t => el("span", {}, t)))
-const picture = (server, id, wide) => `/poster?server=${server}&id=${encodeURIComponent(id)}${wide ? "&wide=1" : ""}`
-function art(i) {
-  const img = el("img", {alt: "", loading: "lazy", src: picture(i.server, i.poster)})
-  img.onerror = () => img.replaceWith(el("span", {}, i.title))
+const picture = (server, id, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
+// A picture that falls back to the poster, then to the title in words.
+function art(i, size, id = i.poster) {
+  const img = el("img", {alt: "", loading: "lazy", src: picture(i.server, id, size)})
+  img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; img.src = picture(i.server, i.poster) }
   return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []))
 }
 const card = (i, server) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
+const wideCard = i => el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub))
 const grid = (items, server) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
 function shelf(r, many) {
-  const row = el("div", {className: "row"}, ...r.items.map(i => card(i)))
-  const [back, next] = [["back", "Scroll back", -1], ["next", "Scroll forward", 1]].map(([name, ariaLabel, way]) =>
-    el("button", {ariaLabel, className: "arrow", onclick: () => row.scrollBy({left: way * row.clientWidth * .85, behavior: "smooth"})}, icon(name)))
+  const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" ? wideCard(i) : card(i)))
+  const [back, next] = [["back", "Scroll back", -1], ["next", "Scroll forward", 1]].map(([name, label, way]) =>
+    round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
-  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, el("h2", {}, r.title), ...(many ? [el("small", {}, r.serverName)] : []), back, next), row)
+  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), el("h2", {}, r.title), ...(many ? [el("small", {}, r.serverName)] : []), back, next), row)
 }
-const seat = (name = "") => el("div", {className: name ? "seat taken" : "seat"}, el("b", {}, [...name.trim()][0]?.toUpperCase() ?? ""), el("span", {}, name))
+function avatar(name) {
+  const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt()) % 360, 7)
+  return el("div", {className: "avatar", title: name, style: `--h:${hue}`}, [...name.trim()][0]?.toUpperCase() ?? "?")
+}
 const problems = errors => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
-const clock = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:/, "")
+const clock = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
 
-// The big picture with a title on it: on the home page and on every title's own page.
-function hero(i, tag, ...kids) {
-  const img = el("img", {className: "scene", alt: "", src: picture(i.server, i.poster, true)})
-  img.onerror = () => { img.onerror = () => img.remove(); img.classList.add("soft"); img.src = picture(i.server, i.poster) }
-  return el("section", {className: "hero"}, img, el("div", {}, el(tag, {}, i.title), facts(i.code, i.sub, i.serverName), ...kids))
+// The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
+function tint(img) {
+  const root = document.documentElement.style
+  if (!img || prefs.color === false) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
+  try {
+    const c = el("canvas", {width: 24, height: 24}).getContext("2d", {willReadFrequently: true})
+    c.drawImage(img, 0, 0, 24, 24)
+    const px = c.getImageData(0, 0, 24, 24).data, bins = Array.from({length: 18}, () => [0, 0, 0])
+    for (let n = 0; n < px.length; n += 4) {
+      const [r, g, b] = [px[n] / 255, px[n + 1] / 255, px[n + 2] / 255], top = Math.max(r, g, b), d = top - Math.min(r, g, b)
+      if (d < .12) continue   // greys say nothing about color
+      const hue = 60 * (top === r ? ((g - b) / d + 6) % 6 : top === g ? (b - r) / d + 2 : (r - g) / d + 4), bin = bins[Math.floor(hue / 20) % 18]
+      bin[0] += d; bin[1] += d * hue; bin[2] += d * d / top
+    }
+    const best = bins.reduce((a, b) => b[0] > a[0] ? b : a)
+    if (best[0] < 6) return tint()
+    const hue = Math.round(best[1] / best[0]), vivid = Math.round(Math.min(.85, .35 + best[2] / best[0]) * 100)
+    root.setProperty("--glow", `hsl(${hue} ${vivid}% 32%)`); root.setProperty("--tint", `hsl(${hue} ${vivid}% 78%)`)
+  } catch { tint() }
 }
+// The artwork behind a title, loaded: wide if there is one, otherwise the poster out of focus.
+async function scene(i) {
+  for (const size of ["wide", ""]) {
+    const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})
+    try { await img.decode(); return img } catch {}
+  }
+}
+function titled(i) {
+  const h = el("h1", {}, i.title), logo = el("img", {alt: i.title, src: picture(i.server, i.poster, "logo")})
+  logo.onload = () => h.replaceChildren(logo)
+  return h
+}
+const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
+const words = (i, ...kids) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName),
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...kids)
+function hero(i, ...kids) {
+  const box = el("section", {className: "hero"}, words(i, ...kids))
+  scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
+  return box
+}
+// The top of the home page: the first few titles, one at a time.
+function featured(items) {
+  const loaded = new Map(), many = items.length > 1
+  const load = n => loaded.get(n) ?? loaded.set(n, getItem(items[n].server, items[n].id).then(async i => [i, await scene(i)]).catch(() => null)).get(n)
+  const stage = el("div", {className: "stage"}), dots = items.map((i, n) => el("button", {ariaLabel: `Show ${i.title}`, onclick: () => go(n)}))
+  let at = 0, turn = 0, timer, moving = many && !calm.matches && prefs.featured !== false
+  const pause = el("button", {className: "round", onclick: () => { moving = !moving; plan() }})
+  const box = el("section", {className: "hero featured", ariaLabel: "Featured"}, stage, el("div", {className: "pager", hidden: !many}, pause, ...dots))
+  function plan() {
+    clearTimeout(timer)
+    pause.replaceChildren(icon(moving ? "pause" : "play")); pause.ariaLabel = moving ? "Stop changing titles" : "Change titles by itself"
+    box.classList.toggle("moving", moving)
+    if (moving) timer = setTimeout(() => {
+      if (!box.isConnected) return
+      // Never moves while someone is reading with the mouse, choosing with the keyboard, or watching.
+      document.hidden || !$("player").hidden || stage.matches(":focus-within") || matchMedia("(hover: hover)").matches && stage.matches(":hover") ? plan() : go((at + 1) % items.length)
+    }, 9000)
+  }
+  async function go(n, first) {
+    const mine = ++turn, got = await load(n)
+    if (mine !== turn || !(first || box.isConnected)) return
+    if (!got) return first ? null : (at = n, plan())
+    at = n
+    const [i, img] = got
+    stage.replaceChildren(...(img ? [img] : []), words(i, ...controls(i)))
+    tint(img)
+    dots.forEach((d, k) => k === n ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current"))
+    if (many) load((n + 1) % items.length)
+    plan()
+    return box
+  }
+  let from
+  box.addEventListener("touchstart", e => { from = e.touches[0] }, {passive: true})
+  box.addEventListener("touchend", e => {
+    const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY
+    if (many && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) go((at + (dx < 0 ? 1 : items.length - 1)) % items.length)
+  }, {passive: true})
+  return go(0, true)
+}
+const LANGUAGES = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
+const speaks = (track, want) => ({fra: "fre", deu: "ger", zho: "chi"}[track.lang] ?? track.lang) === want
 function controls(i, chooseTracks) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
-  const pick = (label, tracks, none) => {
-    const s = el("select", {}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t.default}, t.label)))
-    return [s, tracks.length > (none ? 0 : 1) ? [el("label", {}, label, s)] : []]
+  const pick = (label, tracks, want, none) => {
+    const chosen = want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+    const s = el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
+    return [s, tracks.length > (none ? 0 : 1) ? [el("label", {className: "pick"}, el("span", {}, label), s)] : []]
   }
-  const [audio, audioLabel] = pick("Audio", i.audio), [sub, subLabel] = pick("Subtitles", i.subs, true)
+  const [audio, audioLabel] = pick("Audio", i.audio, prefs.audio), [sub, subLabel] = pick("Subtitles", i.subs, prefs.subs, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
-  const title = [i.title, i.code, i.sub].filter(Boolean).join(" "), at = Math.floor(i.resume)
-  const play = el("button", {className: "main"}, icon("play"), at ? `Resume at ${clock(at)}` : "Play")
-  const again = el("button", {hidden: !at}, "Start over"), together = el("button", {}, icon("seats"), "Watch together")
+  const title = [i.title, i.code, i.sub].filter(Boolean).join("  "), at = Math.floor(i.resume)
+  const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`
+  const play = at && i.length > at ? el("button", {className: "main", ariaLabel: `Resume, ${time}`}, icon("play"), el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time)
+    : el("button", {className: "main"}, icon("play"), "Play")
+  const again = round("again", "Start over"), together = el("button", {}, icon("people"), "Watch together")
   play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
   again.onclick = () => openPlayer(title, choice()).catch(playerFail)
   together.onclick = async () => {
     together.disabled = true
     try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
   }
-  return [el("div", {className: "acts"}, play, ...(chooseTracks ? [again] : []), together), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+  return [el("div", {className: "acts"}, play, together, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+}
+
+// ---------- lists and sheets, for everything that isn't watching
+const group = (...rows) => el("div", {className: "group"}, ...rows)
+function line({lead, title, sub, href, onclick, trail}) {
+  const inside = [...(lead ? [lead] : []), el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), ...(trail ? [trail] : []), ...(href || onclick ? [icon("next")] : [])]
+  return href ? el("a", {href}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
+}
+const badge = kind => el("i", {className: "badge"}, KINDS[kind][0][0])
+function sheet(title, ...kids) {
+  const box = el("dialog", {ariaLabel: title}, el("div", {className: "head"}, el("h2", {}, title), round("close", "Close", () => box.close())), ...kids)
+  box.onclick = e => { if (e.target === box) box.close() }
+  box.onclose = () => box.remove()
+  document.body.append(box); box.showModal()
+  return box
+}
+// Asks again on the button itself before doing something that can't be undone.
+function sureButton(label, sure, act) {
+  const b = el("button", {type: "button", className: "danger", onclick: () => { if (b.textContent === sure) return act(); b.textContent = sure }, onblur: () => { b.textContent = label }}, label)
+  return b
+}
+function linkBox(about, url) {
+  const send = el("button", {type: "button", className: "main", onclick: async () => {
+    if (navigator.share) return navigator.share({url}).catch(() => {})
+    try { await navigator.clipboard.writeText(url); send.textContent = "Copied" } catch { getSelection().selectAllChildren(code) }
+  }}, icon("link"), navigator.share ? "Share link" : "Copy link"), code = el("code", {}, url)
+  return [el("p", {}, about), code, send]
+}
+// A form that says what happened. submit returns words to show, or nothing.
+function form(kids, label, submit) {
+  const note = el("p", {role: "status"}), button = el("button", {className: "main"}, label)
+  const f = el("form", {className: "form"}, ...kids, button, note)
+  f.onsubmit = async e => {
+    e.preventDefault(); button.disabled = true; note.className = ""; note.textContent = "Checking…"
+    try { note.textContent = await submit() || "" } catch (err) { note.className = "bad"; note.textContent = err.message }
+    button.disabled = false
+  }
+  return f
+}
+function field(label, props, hint) {
+  const input = el("input", {required: true, ...props})
+  return Object.assign(el("label", {}, label, input, ...(hint ? [el("small", {}, hint)] : [])), {input})
 }
 
 // ---------- pages
 let home, me
+let prefs = {}
+try { prefs = JSON.parse(store.get("prefs")) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
+const THEMES = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
+const posterSize = () => +prefs.poster || (innerWidth < 700 ? 124 : 168)
+function applyPrefs() {
+  document.documentElement.dataset.theme = THEMES[prefs.theme] ? prefs.theme : "charcoal"
+  document.documentElement.style.setProperty("--poster", posterSize() + "px")
+  store.set("prefs", JSON.stringify(prefs))
+}
+let saving
+function setPref(name, value) {
+  prefs = {...prefs, [name]: value}; applyPrefs()
+  clearTimeout(saving)
+  saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("That wasn't saved: " + e.message)) }, 400)
+}
+function toast(text) {
+  document.querySelector(".toast")?.remove()
+  const t = el("p", {className: "toast", role: "alert"}, text)
+  document.body.append(t); setTimeout(() => t.remove(), 5000)
+}
+const libraryKey = l => l.server + "/" + l.id
+// A person's libraries in their own order. Ones they haven't placed yet come last.
+function myLibraries(all) {
+  const order = prefs.order ?? [], place = l => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
+  return home.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => place(a) - place(b))
+}
 async function loadHome() {
   me = (await api("/api/auth/get-session"))?.user
   if (!me) throw Object.assign(Error("Sign in first"), {status: 401})
-  home = await api("/api/home")
-  const twice = l => home.libraries.some(o => o !== l && o.title === l.title)
-  $("side").replaceChildren(...[["#/", "Home", "home"], ...home.libraries.map(l => [`#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`,
-    twice(l) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ...(me.role === "owner" ? [["#/activity", "Now playing", "activity"]] : []), ["#/account", "Account", "account"]].map(([href, text, name]) => el("a", {href}, icon(name), text)))
+  const [mine, page] = await Promise.all([api("/api/prefs"), api("/api/home")])
+  if (!saving) prefs = mine ?? {}   // unless a change is still on its way
+  home = page; applyPrefs()
+  const hidden = prefs.hidden ?? []
+  home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
+  $("side").replaceChildren(...[["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(me.role === "owner" ? [["activity", "Activity", "activity"]] : []), ["settings", "Settings", "settings"]]
+    .map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
 }
+const libraryLink = l => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server, id) => api("/api/item?" + new URLSearchParams({server, id}))
 const pages = {
   async ""() {
     await loadHome()
-    const first = home.rows[0]?.items[0]
-    const top = first && await getItem(first.server, first.id).catch(() => null)   // the page still works without its big picture
+    const top = home.rows.length && await featured(home.rows[0].items.slice(0, 6))   // the page still works without it
     const many = new Set(home.rows.map(r => r.serverName)).size > 1
     return () => {
-      show(...(top ? [hero(top, "h1", ...controls(top))] : []), ...problems(home.errors), ...home.rows.map(r => shelf(r, many)))
-      if (!home.rows.length && !home.errors.length) show(...(home.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
-        : [el("h1", {}, "Add your first server"), el("p", {className: "about"}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("div", {className: "acts"}, el("a", {href: "#/connect", className: "main"}, "Add a server"))]))
+      show(...(top ? [top] : []), ...problems(home.errors), ...home.rows.map(r => shelf(r, many)))
+      if (!home.rows.length && !home.errors.length) show(el("div", {className: "empty"}, ...(home.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
+        : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
     }
   },
   async lib(server, id, kind) {
-    const lib = home.libraries.find(l => l.server == server && l.id == id)
+    const lib = home.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
+    if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const all = grid([]), more = el("button", {}, "Show more")
     let start = 0
     const load = async () => {
       more.disabled = true
-      const d = await api(`/api/library?${new URLSearchParams({server, id, kind, start})}`)
+      const d = await api(`/api/library?${new URLSearchParams({server: lib.server, id: lib.id, kind: lib.kind, start})}`)
       all.append(...d.items.map(i => card(i))); start += d.items.length
       more.disabled = false; more.hidden = !d.more
     }
     more.onclick = () => load().catch(fail)
     await load()
-    return () => show(el("h1", {}, lib?.title ?? "Library"), all, el("div", {className: "acts"}, more))
+    const twice = l => home.libraries.some(o => o !== l && o.title === l.title)
+    const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...myLibraries().map(l => {
+      const a = el("a", {href: libraryLink(l)}, icon(l.kind), twice(l) ? `${l.title} (${l.serverName})` : l.title)
+      if (l === lib) a.setAttribute("aria-current", "page")
+      return a
+    }))
+    const size = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
+    return () => { show(el("div", {className: "head"}, el("h1", {}, lib.title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
-  async search(q) {
-    const d = await api("/api/search?" + new URLSearchParams({q}))
-    return () => show(el("h1", {}, d.items.length ? `Results for “${q}”` : `No results for “${q}”`), ...problems(d.errors),
-      d.items.length ? grid(d.items, true) : el("p", {}, "Check the spelling, or try fewer words."))
+  search(q = "") {
+    const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
+    let turn = 0, wait
+    const look = async () => {
+      const q = box.value.trim(), mine = ++turn
+      history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
+      if (!q) return found.replaceChildren()
+      try {
+        const d = await api("/api/search?" + new URLSearchParams({q}))
+        if (mine === turn) found.replaceChildren(...problems(d.errors), d.items.length ? grid(d.items, true) : el("p", {}, `Nothing found for “${q}”. Check the spelling, or try fewer words.`))
+      } catch (e) { if (mine === turn) e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, e.message)) }
+    }
+    box.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 300) }
+    return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); q ? look() : box.focus() }
   },
   async activity() {
     const d = await api("/api/activity")
-    return () => show(el("h1", {}, "Now playing"), ...problems(d.errors), ...(d.items.length ? d.items.map(p => el("article", {className: "watching"}, seat(p.user || "?"),
-      el("div", {}, el("b", {}, p.title), facts(p.code, p.sub, p.paused && "Paused", p.device, p.serverName), el("progress", {max: 100, value: p.percent, ariaLabel: `${p.title} progress`})))) : [el("p", {}, "Nobody is watching right now.")]))
+    return () => show(el("h1", {}, "Activity"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
+      el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
   async item(server, id) {
-    const i = await getItem(server, id), about = el("p", {className: "about"}, i.overview)
-    if (i.kind !== "show") return () => show(hero(i, "h1", ...controls(i, true)), about)
+    const i = await getItem(server, id)
+    if (i.kind !== "show") return () => show(hero(i, ...controls(i, true)))
     const seasons = new Map()
     for (const e of i.episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
     const name = n => n === 0 ? "Specials" : `Season ${n ?? "?"}`
-    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "acts"})
+    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"})
     const open = n => {
       for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
-      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, el("span", {}, e.episode ?? ""), e.title))))
+      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, art(i, "still", e.id),
+        el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))))))
     }
     tabs.append(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
     open([...seasons.keys()].find(n => n !== 0) ?? 0)
-    return () => show(hero(i, "h1"), about, tabs, list)
+    return () => show(hero(i), tabs, list)
   },
-  async account() {
-    const linked = (await api("/api/auth/list-accounts")).some(a => a.providerId === "google"), can = await api("/api/auth/options")
-    const google = linked ? [el("p", {}, "Google is connected")] : can.google ? [el("button", {onclick: () => toGoogle("/api/auth/link-social", "/#/account").catch(fail)}, "Connect Google")] : []
-    const out = el("button", {onclick: async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; location.hash = "#/"; route() }}, "Sign out")
-    const owner = me.role === "owner", team = owner ? await api("/api/people") : null
-    const servers = await serverList(team?.people), group = owner ? peopleList(team) : ""
-    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...google, ...(owner ? [el("a", {href: "#/settings", className: "plain"}, "Settings")] : []), out), servers, group)
-  },
+  settings: (name, ...rest) => (SETTINGS[name] ?? SETTINGS.menu)(...rest),
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
-    if (kind) return () => connectForm(kind)
-    return () => show(el("h1", {}, "Add a server"), el("div", {className: "choices"},
-      ...Object.entries(KINDS).map(([k, [name, about]]) => el("a", {href: "#/connect/" + k}, el("i", {}, name[0]), el("b", {}, k === "plex" ? "Sign in with Plex" : `Connect to ${name}`), el("small", {}, about)))))
-  },
-  async settings() {
-    const s = await api("/api/settings")
-    return () => settingsPage(s)
+    if (KINDS[kind]) return () => connectForm(kind)
+    return () => show(bar("Add a server", "#/settings/servers"), group(...Object.entries(KINDS).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))))
   },
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
-    catch (e) { frame(false); return show(el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in")) }
+    catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
     welcome("Join Watchcloud", "You're invited. Choose how to sign in from now on.", (error, back) => {
       const [name, email, password] = accountFields()
       gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
@@ -159,9 +326,9 @@ const pages = {
   },
   forgot() {
     const email = field("Email", {type: "email", autocomplete: "email"})
-    gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link")], async () => {
+    gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link"), el("a", {href: "#/", className: "quiet"}, "Back to sign in")], async () => {
       await api("/api/auth/request-password-reset", {email: email.input.value})
-      show(el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Watchcloud to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in"))
+      show(el("div", {className: "gate"}, el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Watchcloud to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in")))
     })
   },
   reset(token) {
@@ -173,32 +340,24 @@ const pages = {
   },
   room(id) {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
-    frame(false)
-    const name = el("input", {required: true, maxLength: 30, value: store.get("name") ?? "", autocomplete: "nickname"})
-    const mine = el("div", {}), fill = () => mine.replaceChildren(seat(name.value))
-    name.oninput = fill; fill()
-    const form = el("form", {className: "gate"}, el("h1", {}, "Your seat is saved"), el("label", {}, "Your name", name), el("button", {className: "main"}, "Join the room"))
-    form.onsubmit = e => { e.preventDefault(); store.set("name", name.value); joinRoom(id, name.value).catch(playerFail) }
-    show(form, el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), mine, seat(), seat()))
+    const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
+    gate("Watch together", [name, el("button", {className: "main"}, "Join the room")], async () => { store.set("name", name.input.value); await joinRoom(id, name.input.value).catch(playerFail) })
   },
 }
 
-// ---------- accounts
+// ---------- signing in
 const PUBLIC = ["room", "invite", "forgot", "reset"]
-function field(label, props, hint) {
-  const input = el("input", {required: true, ...props})
-  return Object.assign(el("label", {}, label, input, ...(hint ? [el("small", {}, hint)] : [])), {input})
-}
+const logo = () => el("img", {src: "/icon.svg", alt: "", className: "logo"})
 // A page with one form on it, for people who aren't signed in.
-function gate(title, kids, submit, note = el("p", {className: "bad", role: "alert"}), ...after) {
+function gate(title, kids, submit, note = el("p", {className: "bad", role: "alert"})) {
   frame(false)
-  const form = el("form", {className: "gate"}, el("h1", {}, title), ...kids, note)
-  form.onsubmit = async e => {
+  const f = el("form", {className: "gate"}, logo(), el("h1", {}, title), ...kids, note)
+  f.onsubmit = async e => {
     e.preventDefault(); note.textContent = ""; e.submitter.disabled = true
     try { await submit() } catch (err) { note.textContent = err.message }
     e.submitter.disabled = false
   }
-  show(form, ...after)
+  show(f)
   return note
 }
 async function toGoogle(path, callbackURL) {
@@ -210,24 +369,23 @@ async function welcome(title, lead, form, error = "") {
   const can = await api("/api/auth/options").catch(() => ({}))
   if (can.setup) return setup(can.setup)
   if (!can.google) return form(error, [])
-  const note = el("p", {className: "bad", role: "alert"}, error)
-  const again = () => welcome(title, lead, form)
-  show(el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), seat(), seat(), seat()), el("div", {className: "gate ways"}, el("h1", {}, title), el("p", {}, lead),
-    el("button", {className: "white", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
-    el("button", {className: "main", onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in")])}, icon("mail"), "Continue with email"), note))
+  const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
+  show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
+    el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
+    el("button", {onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in")])}, icon("mail"), "Continue with email"), note))
 }
 // Google sends people back with ?error=… when signing in didn't work.
 function socialError() {
   const code = new URLSearchParams(location.search).get("error")
   if (!code) return ""
   history.replaceState(null, "", "/" + location.hash)
-  if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Account."
+  if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Settings."
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
 }
 async function setup(state) {
-  if (state === "closed") return show(el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Watchcloud can only be claimed in its first hour. Restart it, then open this page again."))
+  if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Watchcloud can only be claimed in its first hour. Restart it, then open this page again.")))
   const [name, email, password] = accountFields()
-  gate("Set up Watchcloud", [el("p", {className: "dim"}, "This account will own this Watchcloud. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
+  gate("Set up Watchcloud", [el("p", {}, "This account will own this Watchcloud. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
     await api("/api/auth/setup", {address: location.origin})
     await signUp(name, email, password)
   })
@@ -241,70 +399,60 @@ async function signUp(name, email, password) {
 }
 function login() {
   return welcome("Watchcloud", "Sign in to start watching.", (error, back) => {
-    const who = field("Username or email", {autocomplete: "username"}), password = field("Password", {type: "password", autocomplete: "current-password"})
-    gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back], async () => {
+    const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
+    gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")], async () => {
       const id = who.input.value.trim(), kind = id.includes("@") ? "email" : "username"
       await api("/api/auth/sign-in/" + kind, {[kind]: id, password: password.input.value})
       route()
-    }, undefined, el("p", {}, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?"))).textContent = error
+    }).textContent = error
   }, socialError())
 }
-function peopleList(first) {
-  const name = el("input", {placeholder: "Who is it for?", ariaLabel: "Who is the invite for?", required: true, maxLength: 60})
-  const link = el("p", {role: "status"}), list = el("ul", {className: "people"})
-  const draw = d => {
-    if (d.link) link.replaceChildren("Send this link. It works once, for 7 days: ", el("code", {}, d.link))
-    if (d.reset) link.replaceChildren(`Send this to ${d.name}. It lets them choose a new password, for 1 hour: `, el("code", {}, d.reset))
-    list.replaceChildren(...d.people.map(p => person(p.name, p.role === "owner" ? "Owner" : p.email, p.role !== "owner" && [["Reset password", {reset: p.id}], ["Remove", {remove: p.id}]])),
-      ...d.invites.map(i => person(i.note, "Invited", [["Cancel invite", {cancel: i.id}]])))
-  }
-  const change = body => api("/api/people", body).then(draw).catch(e => { link.textContent = e.message })
-  const person = (who, about, acts) => el("li", {}, seat(who), facts(about), ...(acts || []).map(([label, body]) =>
-    el("button", {onclick: () => (label !== "Remove" || confirm(`Remove ${who}? They will be signed out and need a new invite.`)) && change(body)}, label)))
-  const form = el("form", {className: "acts"}, name, el("button", {}, "Create invite"))
-  form.onsubmit = e => { e.preventDefault(); change({invite: name.value}); name.value = "" }
-  draw(first)
-  return el("section", {}, el("h2", {}, "People"), list, form, link)
+
+// ---------- people, for the owner
+const refresh = box => { box?.close(); return route() }
+const inviteLine = i => line({lead: avatar(i.note), title: i.note, sub: "Invited, not joined yet", onclick: () => {
+  const box = sheet(i.note, el("p", {}, "The link was only shown once. If it got lost, cancel this and make a new one."), sureButton("Cancel invite", "Tap again to cancel it", () => api("/api/people", {cancel: i.id}).then(() => refresh(box))))
+}})
+const personLine = p => line({lead: avatar(p.name), title: p.name, sub: p.role === "owner" ? "Owner" : p.email, onclick: p.role === "owner" ? null : () => {
+  const reset = el("button", {type: "button", onclick: async () => { const d = await api("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
+  const box = sheet(p.name, el("p", {}, p.email), reset, sureButton(`Remove ${p.name}`, "Tap again to remove them", () => api("/api/people", {remove: p.id}).then(() => refresh(box))))
+}})
+function inviteSheet() {
+  const name = field("Who is it for?", {maxLength: 60})
+  const f = form([name], "Create link", async () => { const d = await api("/api/people", {invite: name.input.value}); f.replaceWith(...linkBox("Send them this link. It works once, for 7 days.", d.link)); box.addEventListener("close", () => route()) })
+  const box = sheet("Invite someone", f)
 }
 
 // ---------- media servers
-const KINDS = {plex: ["Plex", "Approve Watchcloud on Plex's own site."], jellyfin: ["Jellyfin", "Use the username and password from your Jellyfin server."],
-  emby: ["Emby", "Use the username and password from your Emby server."], silo: ["Silo", "Use the username and password from your Silo server."]}
-async function serverList(everyone) {
-  const list = el("ul", {className: "people"}), note = el("p", {className: "bad", role: "alert"})
-  const change = body => api("/api/connections", body).then(draw).catch(e => { note.textContent = e.message })
-  const draw = d => list.replaceChildren(...d.connections.map(c => {
-    const kind = KINDS[c.type][0], who = everyone && c.mine ? [sharing(c)] : []
-    const drop = c.mine ? [el("button", {onclick: () => confirm(`Disconnect ${c.name}?`) && change({remove: c.id})}, "Disconnect")] : []
-    return el("li", {}, el("i", {className: "badge"}, kind[0]), el("div", {}, el("b", {}, c.name), facts(kind, c.mine ? c.account : "Shared with you"), ...who), ...drop)
-  }))
-  const sharing = c => {
-    const others = everyone.filter(p => p.role !== "owner"), all = c.shared.includes("*")
-    const tick = (id, label, off) => el("label", {className: "tick"}, el("input", {type: "checkbox", value: id, checked: off || c.shared.includes(id), disabled: off}), label)
-    const boxes = el("fieldset", {}, el("legend", {}, "Who else can watch from it?"), tick("*", "Everyone I invite"), ...others.map(p => tick(p.id, p.name, all)))
-    boxes.onchange = e => change({share: c.id, with: e.target.value === "*" ? (e.target.checked ? ["*"] : []) : [...boxes.querySelectorAll("input:checked")].map(b => b.value)})
-    return boxes
-  }
-  draw(await api("/api/connections"))
-  return el("section", {}, el("h2", {}, "Media servers"), list, note, el("div", {className: "acts"}, el("a", {href: "#/connect", className: "main"}, "Add a server")))
+const KINDS = {plex: ["Plex", "Approve Watchcloud on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
+  emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
+function serverLine(c, everyone) {
+  const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
+  return line({lead: badge(c.type), title: c.name, sub: c.mine ? [kind, shared].filter(Boolean).join(", ") : `${kind}, shared with you`, onclick: c.mine ? () => serverSheet(c, everyone) : null})
 }
-// A titled form inside a signed-in page.
-function panel(title, about, kids, label, submit) {
-  const note = el("p", {role: "status"}), button = el("button", {className: "main"}, label)
-  const form = el("form", {className: "panel"}, el("h2", {}, title), ...(about ? [el("p", {className: "dim"}, ...[about].flat())] : []), ...kids, el("div", {className: "acts"}, button), note)
-  form.onsubmit = async e => {
-    e.preventDefault(); button.disabled = true; note.className = ""; note.textContent = "Checking…"
-    try { note.textContent = await submit() || "" } catch (err) { note.className = "bad"; note.textContent = err.message }
-    button.disabled = false
+function serverSheet(c, everyone) {
+  const note = el("p", {className: "bad", role: "alert"}), toggles = el("div", {className: "group"})
+  const others = (everyone ?? []).filter(p => p.role !== "owner")
+  const draw = () => {
+    const all = c.shared.includes("*")
+    const toggle = (id, title, sub, off) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])),
+      el("input", {type: "checkbox", role: "switch", value: id, checked: off || c.shared.includes(id), disabled: off}))
+    toggles.replaceChildren(toggle("*", "Everyone I invite", "Now and later"), ...others.map(p => toggle(p.id, p.name, "", all)))
   }
-  return form
+  toggles.onchange = async e => {
+    const people = e.target.value === "*" ? (e.target.checked ? ["*"] : []) : [...toggles.querySelectorAll("input:checked")].map(b => b.value)
+    try { c.shared = (await api("/api/connections", {share: c.id, with: people})).connections.find(x => x.id === c.id).shared } catch (err) { note.textContent = err.message }
+    draw()
+  }
+  draw()
+  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), el("code", {}, c.url), ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
+    sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { home = null; refresh(box) })))
+  box.addEventListener("close", () => route())
 }
 function connectForm(kind) {
-  if (!KINDS[kind]) return route(location.hash = "#/connect")
-  const [name] = KINDS[kind]
   const address = field("Server address", {placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Watchcloud doesn't keep it.")
-  show(el("h1", {}, `Connect to ${name}`), panel("Sign in", "", [address, who, password], "Connect", async () => {
+  show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
     await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
     location.hash = "#/"
   }))
@@ -322,157 +470,139 @@ async function pickPlex(key) {
     if (d.approved) break
     await new Promise(r => setTimeout(r, 1000))
   }
-  const again = el("a", {href: "#/connect/plex", className: "main"}, "Try again")
-  if (!d.approved) return () => show(el("h1", {}, "Plex didn't approve"), el("p", {}, "Sign in on Plex's site and allow Watchcloud."), again)
-  if (!d.servers.length) return () => show(el("h1", {}, "No Plex servers"), el("p", {}, "That Plex account has no servers of its own and none shared with it."), again)
+  const sorry = (title, text) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
+  if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Watchcloud.")
+  if (!d.servers.length) return sorry("No Plex servers", "That Plex account has no servers of its own and none shared with it.")
   const note = el("p", {role: "status"})
-  const pick = async (s, link) => {
+  const pick = async s => {
     note.className = ""; note.textContent = `Looking for ${s.name}…`
     try { await api("/api/connect", {type: "plex", key, server: s.id}); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = e.message }
   }
-  return () => show(el("h1", {}, "Choose a Plex server"), el("div", {className: "choices"}, ...d.servers.map(s => el("button", {onclick: () => pick(s)}, el("i", {}, s.name[0].toUpperCase()), el("b", {}, s.name), el("small", {}, s.owned ? "Your server" : "Shared with you")))), note)
+  return () => show(bar("Choose a Plex server", "#/connect"), group(...d.servers.map(s => line({lead: badge("plex"), title: s.name, sub: s.owned ? "Your server" : "Shared with you", onclick: () => pick(s)}))), note)
 }
 
-// ---------- settings, for the owner
-function settingsPage(s) {
-  const save = async (body, said) => { settingsPage(await api("/api/settings", body)); $("saved").textContent = said }
-  const here = location.origin, secure = here.startsWith("https:")
-  const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
-  const host = field("Mail server", {value: s.mail?.host ?? "", placeholder: "smtp.example.com"}), port = field("Port", {type: "number", min: 1, max: 65535, value: s.mail?.port ?? 465})
-  const user = field("Username", {value: s.mail?.username ?? "", required: false, autocomplete: "off"}), pass = field("Password", {type: "password", autocomplete: "off", required: false, placeholder: s.mail ? "Saved" : ""})
-  const from = field("Send from", {type: "email", value: s.mail?.from ?? ""})
-  const off = (what, label) => el("button", {type: "button", onclick: () => save({[what]: null}, "Turned off.").catch(fail)}, label)
-  const google = panel("Google sign-in", ["In the Google Cloud console, make an OAuth client of type Web with this redirect address: ", el("code", {}, `${s.address}/api/auth/callback/google`)], [id, key], "Save", () => save({google: {id: id.input.value, secret: key.input.value}}, "Google sign-in is on."))
-  const mail = panel("Email", "Sends password resets. Without it, you can make reset links under People.", [host, port, user, pass, from], "Save",
-    () => save({mail: {host: host.input.value, port: +port.input.value, username: user.input.value, password: pass.input.value, from: from.input.value}}, "Email is on."))
-  if (s.google) google.querySelector(".acts").append(off("google", "Turn off"))
-  if (s.mail) mail.querySelector(".acts").append(off("mail", "Turn off"))
-  if (!s.address.startsWith("https:")) google.querySelector(".dim").append(" Google only accepts https addresses, so open Watchcloud at one and make it the main address first.")
-  show(el("h1", {}, "Settings"), el("p", {id: "saved", role: "status"}), el("section", {className: "panel"}, el("h2", {}, "Main address"), el("p", {}, el("code", {}, s.address)),
-    el("p", {className: "dim"}, "Used in invite links and for Google. To change it, open Watchcloud at the new address and come back here."),
-    ...(here === s.address ? [] : s.fixed ? [el("p", {className: "dim"}, "It's fixed by the PUBLIC_URL setting where Watchcloud runs.")]
-      : [el("button", {onclick: () => (!secure || confirm(`Use ${here}? Signing in at plain http addresses will stop working.`)) && save({address: here}, "Main address changed. You may need to sign in again.").catch(fail)}, `Use ${here}`)])), google, mail)
+// ---------- settings
+const bar = (title, back) => el("div", {className: "titlebar"}, el("a", {href: back, className: "round", ariaLabel: "Back"}, icon("back")), el("h1", {}, title))
+const pic = name => el("i", {className: "pic"}, icon(name))
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const option = (title, sub, control) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
+const choose = (name, choices, number) => el("select", {className: "set", onchange: e => setPref(name, number ? +e.target.value : e.target.value)},
+  ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
+const onOff = name => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
+const QUALITY = [[0, "Best"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
+const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
+const SETTINGS = {
+  async menu() {
+    const owner = me.role === "owner"
+    const [servers, team, set] = await Promise.all([api("/api/connections"), owner && api("/api/people"), owner && api("/api/settings")])
+    const hidden = home.libraries.length - myLibraries().length
+    return () => show(el("h1", {}, "Settings"),
+      group(line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
+        line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
+        line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
+      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
+        ...(owner ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
+      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"})),
+      ...(owner ? [el("h2", {}, "This Watchcloud"), group(...settingLines(set))] : []))
+  },
+  appearance: () => () => show(bar("Appearance", "#/settings"), group(
+    option("Theme", "", choose("theme", Object.entries(THEMES))),
+    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
+    option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
+    option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
+  playback: () => () => show(bar("Video playback", "#/settings"), group(
+    option("Quality", "Best is up to 1080p at 12 Mbps, High 8, Medium 720p at 4, Low 480p at 1.5", choose("quality", QUALITY, true)),
+    option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
+    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
+  libraries() {
+    const list = el("div", {className: "group"})
+    const draw = focus => {
+      const mine = myLibraries(true), hidden = prefs.hidden ?? []
+      const move = (n, by) => { const keys = mine.map(libraryKey); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; setPref("order", keys); draw([n + by, by]) }
+      list.replaceChildren(...mine.map((l, n) => {
+        const key = libraryKey(l), up = round("up", `Move ${l.title} up`, () => move(n, -1)), down = round("down", `Move ${l.title} down`, () => move(n, 1))
+        up.disabled = !n; down.disabled = n === mine.length - 1
+        const shown = el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden.includes(key), onchange: e => setPref("hidden", [...(prefs.hidden ?? []).filter(k => k !== key), ...(e.target.checked ? [] : [key])])})
+        if (focus?.[0] === n) queueMicrotask(() => (focus[1] < 0 ? [up, down] : [down, up]).find(b => !b.disabled)?.focus())
+        return el("div", {}, el("span", {}, el("b", {}, l.title), el("small", {}, l.serverName)), up, down, shown)
+      }))
+    }
+    draw()
+    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, home.libraries.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(home.libraries.length ? [list] : []))
+  },
+  async servers() {
+    const [servers, team] = await Promise.all([api("/api/connections"), me.role === "owner" && api("/api/people")])
+    return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()))
+  },
+  async people() {
+    if (me.role !== "owner") return SETTINGS.menu()
+    const team = await api("/api/people")
+    return () => show(bar("People", "#/settings"), group(...team.people.map(personLine), ...team.invites.map(inviteLine), line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Invite someone", sub: "Makes a link that works once", onclick: inviteSheet})))
+  },
+  async account() {
+    const [links, can] = await Promise.all([api("/api/auth/list-accounts"), api("/api/auth/options")])
+    const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
+      : can.google ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
+    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; prefs = {}; applyPrefs(); location.hash = "#/"; route() }
+    return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(me.name), el("div", {}, el("h2", {}, me.name), el("p", {}, me.email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
+  },
 }
-const fail = e => e.status === 401 ? login() : show(el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again"))
+function settingLines(s) {
+  const state = on => el("small", {}, on ? "On" : "Off")
+  const save = (box, body) => api("/api/settings", body).then(() => refresh(box))
+  const off = (what, label) => sureButton(label, "Tap again to turn it off", () => save(document.querySelector("dialog"), {[what]: null}))
+  return [
+    line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
+      const here = location.origin
+      const box = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Watchcloud at the new address and come back here."),
+        ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Watchcloud runs.")]
+          : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
+    }}),
+    line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {
+      const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
+      const box = sheet("Google sign-in", el("p", {}, "In the Google Cloud console, make an OAuth client of type Web with this redirect address:"), el("code", {}, `${s.address}/api/auth/callback/google`),
+        ...(s.address.startsWith("https:") ? [] : [el("p", {}, "Google only accepts https addresses, so set one as the main address first.")]),
+        form([id, key], "Save", () => save(box, {google: {id: id.input.value, secret: key.input.value}})), ...(s.google ? [off("google", "Turn off Google sign-in")] : []))
+    }}),
+    line({lead: pic("mail"), title: "Email", sub: "Sends password resets", trail: state(s.mail), onclick: () => {
+      const host = field("Mail server", {value: s.mail?.host ?? "", placeholder: "smtp.example.com"}), port = field("Port", {type: "number", min: 1, max: 65535, value: s.mail?.port ?? 465})
+      const user = field("Username", {value: s.mail?.username ?? "", required: false, autocomplete: "off"}), pass = field("Password", {type: "password", autocomplete: "off", required: false, placeholder: s.mail ? "Saved" : ""})
+      const from = field("Send from", {type: "email", value: s.mail?.from ?? ""})
+      const box = sheet("Email", el("p", {}, "Without it, you can still make reset links for people yourself."), form([host, port, user, pass, from], "Save",
+        () => save(box, {mail: {host: host.input.value, port: +port.input.value, username: user.input.value, password: pass.input.value, from: from.input.value}})), ...(s.mail ? [off("mail", "Turn off email")] : []))
+    }})]
+}
 
-const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = $("top").hidden = !on }
+// ---------- getting around
+const fail = e => e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again")))
+const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint() }
+const calm = matchMedia("(prefers-reduced-motion: reduce)")
 let visit = 0
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   closePlayer()
+  for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
-  show(el("p", {className: "loading"}, "Loading…"))
+  // The old page stays until the new one is ready; only a slow one gets a placeholder.
+  const slow = setTimeout(() => mine === visit && show(el("div", {className: "ghost", role: "status", ariaLabel: "Loading"})), main.children.length ? 400 : 0)
   try {
     if (!home && name) await loadHome()
     const render = await (pages[name] ?? pages[""])(...args)
-    if (name === "connect" && args[0] === "plex" && !args[1]) return   // on the way to Plex
     if (mine !== visit) return   // the person already moved on
-    frame(true); render()
-    for (const a of $("side").children) a.getAttribute("href") === (location.hash || "#/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
-    scrollTo(0, 0)
-  } catch (e) { if (mine === visit) fail(e) }
+    if (name === "connect" && args[0] === "plex" && !args[1]) return   // on the way to Plex
+    const paint = () => {
+      frame(true); render()
+      if (!main.querySelector(".hero")) tint()
+      document.body.dataset.page = name
+      for (const a of $("side").children) a.hash === "#/" + (name === "connect" ? "settings" : name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+      scrollTo(0, 0)
+    }
+    document.startViewTransition && !calm.matches ? document.startViewTransition(paint) : paint()
+  } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
-// ---------- player
-let hls, play, room, pinger, session = 0
-async function openPlayer(title, source, start = 0) {
-  closePlayer()
-  const mine = session
-  $("player").hidden = false; $("what").textContent = title; $("people").textContent = "Starting…"
-  const p = await api(source.room ? "/api/room/play" : "/api/play", source)
-  if (mine !== session) return void api("/api/stop/" + p.play, {}).catch(() => {})
-  play = p.play
-  if (p.hls && window.Hls?.isSupported()) {
-    hls = new Hls({startPosition: start, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
-    let retries = 3
-    hls.on(Hls.Events.ERROR, (_, e) => {
-      if (!e.fatal) return
-      if (!retries--) return playerFail(Error("The video stopped loading. Go back and try again."))
-      e.type === Hls.ErrorTypes.MEDIA_ERROR ? hls.recoverMediaError() : hls.startLoad()
-    })
-    hls.loadSource(p.url); hls.attachMedia(video)
-  } else { video.src = p.url; video.addEventListener("loadedmetadata", () => { if (start) video.currentTime = start }, {once: true}) }
-  pinger = setInterval(() => api("/api/ping/" + play, {}).catch(() => {}), 30000)
-  if (!room) { $("people").textContent = ""; video.play().catch(() => {}) }
-}
-function closePlayer() {
-  session++
-  clearInterval(pinger); clearTimeout(room?.timer); room = null
-  hls?.destroy(); hls = null
-  video.removeAttribute("src"); video.load(); video.playbackRate = 1
-  if (play) fetch("/api/stop/" + play, {method: "POST", keepalive: true}).catch(() => {})
-  play = null; $("player").hidden = true; $("share").hidden = true; $("seats").replaceChildren()
-}
-const playerFail = e => { $("people").textContent = e.message }
-video.addEventListener("error", () => { if (play && !hls) playerFail(Error("This browser can't play the video.")) })
-$("close").onclick = () => room ? (location.hash = "#/") : closePlayer()
-addEventListener("pagehide", closePlayer)
-addEventListener("pageshow", e => { if (e.persisted) route() })
-
-// ---------- watch together
-const now = r => r.pos + (r.playing ? (performance.now() - r.at) / 1000 : 0)
-async function joinRoom(id, name) {
-  const member = crypto.getRandomValues(new Uint32Array(3)).join("")
-  const ask = {room: id, member, name}
-  const first = await api("/api/room", ask)
-  const opening = openPlayer(first.title, {room: id}, first.pos)
-  const mine = session
-  room = {...first, ask, sent: 0, at: performance.now(), jumped: 0}
-  $("share").hidden = false
-  await opening
-  if (mine === session) sync()
-}
-// Every reply carries where the room is now; half the round trip is added back.
-// shortcut: checks once a second, so a pause can reach others up to a second late; use a push connection if that annoys anyone
-async function sync(set) {
-  const r = room
-  if (!r) return
-  clearTimeout(r.timer)
-  const n = ++r.sent, began = performance.now()
-  try {
-    const d = await api("/api/room", {...r.ask, set})
-    if (r !== room || n !== r.sent) return   // left, or a newer change is on its way
-    const done = performance.now()
-    Object.assign(r, d, {at: done - (d.playing ? (done - began) / 2 : 0)})
-    $("people").textContent = `${d.members.length} watching`
-    const names = d.members.join("\n")
-    if (names !== r.names) { r.names = names; $("seats").replaceChildren(...d.members.map(n => seat(n))) }
-    follow()
-  } catch (e) {
-    if (r !== room || n !== r.sent) return
-    if (e.status === 404) return playerFail(Error("This room has ended."))
-    $("people").textContent = "Reconnecting…"
-  }
-  r.timer = setTimeout(sync, 1000)
-}
-function follow() {
-  if (video.readyState < 1 || video.seeking) return
-  const target = Math.min(now(room), (video.duration || Infinity) - .1), off = target - video.currentTime
-  // Conversions need time after a jump, so jump at most every 8 seconds and close small gaps by speed.
-  if (Math.abs(off) > (room.playing ? 2 : .5) && performance.now() - room.jumped > (room.playing ? 8000 : 0)) { room.jumped = performance.now(); video.currentTime = target }
-  video.playbackRate = room.playing && Math.abs(off) > .3 && Math.abs(off) <= 2 ? (off > 0 ? 1.06 : .94) : 1
-  if (room.playing && video.paused && !video.ended) video.play().catch(() => { $("people").textContent = "Tap the video to join in" })
-  if (!room.playing && !video.paused) video.pause()
-}
-// Only a real difference from the room is the person's doing; following the room also fires these events.
-function changed(e) {
-  if (!room || document.hidden || video.ended || video.readyState < 1) return
-  const playing = !video.paused, jumped = e.type === "seeked" && Math.abs(video.currentTime - now(room)) > 2 && performance.now() - room.jumped > 1500
-  if (playing === room.playing && !jumped) return
-  Object.assign(room, {playing, pos: video.currentTime, at: performance.now()})
-  sync({playing, pos: video.currentTime})
-}
-for (const e of ["play", "pause", "seeked"]) video.addEventListener(e, changed)
-$("share").onclick = async () => {
-  if (navigator.share) return navigator.share({title: "Watch together", url: location.href}).catch(() => {})
-  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "Link copied" } catch { prompt("Send this link", location.href) }
-}
-
-const resize = px => document.documentElement.style.setProperty("--poster", px + "px")
-$("size").value = store.get("poster") ?? (innerWidth < 700 ? 116 : 164); resize($("size").value)
-$("size").oninput = e => { resize(e.target.value); store.set("poster", e.target.value) }
-$("search").onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = "#/search/" + encodeURIComponent(q) }
+applyPrefs()
 addEventListener("hashchange", route)
-route()
+addEventListener("DOMContentLoaded", route)

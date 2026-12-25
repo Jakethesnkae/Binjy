@@ -17,12 +17,14 @@ outside: a new one belongs to whoever opens it first. After an hour without an o
 
 Everything else is on the page:
 
-- **Account, Add a server:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
+- **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
-- **Account, People:** invites that work once for 7 days, password reset links, and removing people.
-- **Account, Settings:** the main address, Google sign-in and email.
+- **Settings, People:** invites that work once for 7 days, password reset links, and removing people.
+- **Settings, This Watchcloud:** the main address, Google sign-in and email.
 
 `/data` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
+
+Each person also has their own theme, playback quality, languages and library order under Settings, saved to their account.
 
 ### Who sees what
 
@@ -80,4 +82,4 @@ cd auth && npm ci && npm test
 ```
 
 Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/hls.LICENSE`).
-Includes the [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) typeface, SIL Open Font License (`web/font.LICENSE`).
+Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typeface, SIL Open Font License (`web/font.LICENSE`).
