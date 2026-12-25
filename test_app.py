@@ -13,7 +13,7 @@ JF_ITEM = {"Id": "e1", "Type": "Episode", "Name": "Pilot", "SeriesName": "Show",
 SOURCE = {"Id": "e1", "DefaultAudioStreamIndex": 1, "MediaStreams": [{"Type": "Audio", "Index": 1, "DisplayTitle": "Japanese"}, {"Type": "Subtitle", "Index": 3, "DisplayTitle": "English"}]}
 JF = {"/Library/VirtualFolders": [{"Name": "Anime", "ItemId": "lib1", "CollectionType": "tvshows"}, {"Name": "Music", "ItemId": "m", "CollectionType": "music"}],
       "/Sessions": [{"UserName": "ann", "Client": "Web", "NowPlayingItem": JF_ITEM, "PlayState": {"PositionTicks": 50, "IsPaused": True}}, {"UserName": "idle"}],
-      "/Items": {"Items": [{**JF_ITEM, "MediaSources": [SOURCE]}]}, "/Items/e1/Images/Primary": b"\xff\xd8poster",
+      "/Items": {"Items": [{**JF_ITEM, "MediaSources": [SOURCE]}]}, "/Items/e1/Images/Primary": b"\xff\xd8poster", "/Items/e1/Images/Backdrop": b"\xff\xd8wide",
       "/Items/e1/PlaybackInfo": {"PlaySessionId": "ps", "MediaSources": [{"Id": "e1", "SupportsDirectPlay": False, "TranscodingUrl": f"/videos/e-1/master.m3u8?ApiKey={TOKEN}"}]},
       "/videos/e-1/master.m3u8": f"#EXTM3U\n#EXT-X-MAP:URI=\"/videos/e-1/init.mp4\"\nmain.m3u8?ApiKey={TOKEN}\n/videos/e-1/abs.m3u8\n".encode(),
       "/videos/e-1/hls1/0.ts": VIDEO, "/Videos/ActiveEncodings": {}}
@@ -122,7 +122,7 @@ assert [(l["serverName"], l["title"]) for l in home["libraries"]] == [("P", "Mov
 assert {e["server"] for e in home["errors"]} == {"down", "redir"} and not leaks
 assert [(r["serverName"], r["title"]) for r in home["rows"]] == [("P", "Continue Watching"), ("P", "Holiday List"), ("P", "New Seasons"),
     ("J", "Recently Added in Anime"), ("E", "Recently Added in Anime"), ("S", "Recently Added in Anime")], home["rows"]
-assert home["rows"][3]["items"][0] == {"id": "e1", "kind": "episode", "title": "Show", "sub": "Pilot", "code": "S1 · E2", "poster": "s1", "server": 1, "serverName": "J"}
+assert home["rows"][3]["items"][0] == {"id": "e1", "kind": "episode", "title": "Show", "sub": "Pilot", "code": "S1 E2", "percent": 0, "poster": "s1", "server": 1, "serverName": "J"}
 assert home["rows"][2]["items"][0]["id"] == "3", "a season opens its show"
 hubs = {k: PLEX.pop(k) for k in list(PLEX) if k.startswith("/hubs/") and k != "/hubs/search"}
 assert call("/api/home")["rows"][0]["title"] == "Recently Added in Movies", "older Plex servers fall back to recently added"
@@ -133,6 +133,7 @@ assert len(call("/api/search?q=film")["items"]) == 4
 active = {p["serverName"]: p for p in call("/api/activity")["items"]}
 assert set(active) == {"J", "E", "S"} and active["J"]["percent"] == 25 and active["S"]["user"] == "bob"
 assert call("/poster?server=1&id=e1", raw=True)[1] == b"\xff\xd8poster"
+assert call("/poster?server=1&id=e1&wide=1", raw=True)[1] == b"\xff\xd8wide"
 for bad in ("../x", "a/b", "a%2Fb", "a?b"):
     refused(400, f"/poster?server=1&id={bad.replace('?', '%3F')}")
 refused(400, "/poster?server=99&id=1")

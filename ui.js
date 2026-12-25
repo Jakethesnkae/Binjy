@@ -12,109 +12,131 @@ async function api(path, body) {
   return d
 }
 
-// ---------- browsing
-const itemLink = i => `#/item/${i.server}/${encodeURIComponent(i.id)}`
-function art(server, id, title) {
-  const img = el("img", {className: "art", alt: "", loading: "lazy", src: `/poster?server=${server}&id=${encodeURIComponent(id)}`})
-  img.onerror = () => img.replaceWith(el("div", {className: "art"}, title))
-  return img
-}
-const card = i => el("a", {className: "card", href: itemLink(i)}, art(i.server, i.poster, i.title), el("b", {}, i.title), el("small", {}, i.sub || i.serverName), ...(i.code ? [el("small", {}, i.code)] : []))
-const line = i => [i.title, i.code, i.sub].filter(Boolean).join(" · ")
-const ICONS = {home: "M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5", movie: "M4 3h16v18H4zM8 3v18M16 3v18M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4",
-  show: "M3 5h18v12H3zM8 21h8", activity: "M3 12h4l3-8 4 16 3-8h4", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7"}
+// ---------- pieces
+const ICONS = {home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", movie: "M4 5h16v14H4zM8 5v14M16 5v14M4 12h4M16 12h4", show: "M3 6h18v11H3zM8 21h8M8 2l4 4 4-4",
+  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
+  play: "M7 4v16l13-8z", seats: "M6 12V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M3 11v8h18v-8M6 15h12M6 19v2M18 19v2"}
 function icon(name) {
   const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[name]); svg.append(path)
   return svg
 }
+const itemLink = i => `#/item/${i.server}/${encodeURIComponent(i.id)}`
+const facts = (...list) => el("p", {className: "facts"}, ...list.filter(Boolean).map(t => el("span", {}, t)))
+const picture = (server, id, wide) => `/poster?server=${server}&id=${encodeURIComponent(id)}${wide ? "&wide=1" : ""}`
+function art(i) {
+  const img = el("img", {alt: "", loading: "lazy", src: picture(i.server, i.poster)})
+  img.onerror = () => img.replaceWith(el("span", {}, i.title))
+  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []))
+}
+const card = (i, server) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
+const grid = (items, server) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
 function shelf(r, many) {
-  const row = el("div", {className: "row"}, ...r.items.map(card))
+  const row = el("div", {className: "row"}, ...r.items.map(i => card(i)))
   const [back, next] = [["back", "Scroll back", -1], ["next", "Scroll forward", 1]].map(([name, ariaLabel, way]) =>
-    el("button", {ariaLabel, onclick: () => row.scrollBy({left: way * row.clientWidth * .85, behavior: "smooth"})}, icon(name)))
+    el("button", {ariaLabel, className: "arrow", onclick: () => row.scrollBy({left: way * row.clientWidth * .85, behavior: "smooth"})}, icon(name)))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
-  return [el("div", {className: "head"}, el("h2", {}, r.title, ...(many ? [" ", el("small", {}, r.serverName)] : [])), back, next), row]
+  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, el("h2", {}, r.title), ...(many ? [el("small", {}, r.serverName)] : []), back, next), row)
 }
+const seat = (name = "") => el("div", {className: name ? "seat taken" : "seat"}, el("b", {}, [...name.trim()][0]?.toUpperCase() ?? ""), el("span", {}, name))
 const problems = errors => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
+const clock = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:/, "")
 
+// The big picture with a title on it: on the home page and on every title's own page.
+function hero(i, tag, ...kids) {
+  const img = el("img", {className: "scene", alt: "", src: picture(i.server, i.poster, true)})
+  img.onerror = () => { img.onerror = () => img.remove(); img.classList.add("soft"); img.src = picture(i.server, i.poster) }
+  return el("section", {className: "hero"}, img, el("div", {}, el(tag, {}, i.title), facts(i.code, i.sub, i.serverName), ...kids))
+}
+function controls(i, chooseTracks) {
+  if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
+  const pick = (label, tracks, none) => {
+    const s = el("select", {}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t.default}, t.label)))
+    return [s, tracks.length > (none ? 0 : 1) ? [el("label", {}, label, s)] : []]
+  }
+  const [audio, audioLabel] = pick("Audio", i.audio), [sub, subLabel] = pick("Subtitles", i.subs, true)
+  const choice = () => ({server: +i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
+  const title = [i.title, i.code, i.sub].filter(Boolean).join(" "), at = Math.floor(i.resume)
+  const play = el("button", {className: "main"}, icon("play"), at ? `Resume at ${clock(at)}` : "Play")
+  const again = el("button", {hidden: !at}, "Start over"), together = el("button", {}, icon("seats"), "Watch together")
+  play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
+  again.onclick = () => openPlayer(title, choice()).catch(playerFail)
+  together.onclick = async () => {
+    together.disabled = true
+    try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
+  }
+  return [el("div", {className: "acts"}, play, ...(chooseTracks ? [again] : []), together), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+}
+
+// ---------- pages
 let home
 async function loadHome() {
   home = await api("/api/home")
+  const twice = l => home.libraries.some(o => o !== l && o.title === l.title)
   $("side").replaceChildren(...[["#/", "Home", "home"], ...home.libraries.map(l => [`#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`,
-    home.libraries.some(o => o !== l && o.title === l.title) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ["#/activity", "Activity", "activity"]]
-    .map(([href, text, name]) => el("a", {href}, icon(name), text)))
+    twice(l) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ["#/activity", "Now playing", "activity"]].map(([href, text, name]) => el("a", {href}, icon(name), text)))
 }
-
+const getItem = (server, id) => api("/api/item?" + new URLSearchParams({server, id}))
 const pages = {
   async ""() {
     await loadHome()
+    const first = home.rows[0]?.items[0]
+    const top = first && await getItem(first.server, first.id).catch(() => null)   // the page still works without its big picture
     const many = new Set(home.rows.map(r => r.serverName)).size > 1
     return () => {
-      $("where").textContent = "Home"
-      show(...problems(home.errors), ...home.rows.flatMap(r => shelf(r, many)))
-      if (!main.children.length) show(el("p", {}, "No movie or show libraries found on your servers."))
+      show(...(top ? [hero(top, "h1", ...controls(top))] : []), ...problems(home.errors), ...home.rows.map(r => shelf(r, many)))
+      if (!main.children.length) show(el("h1", {}, "Nothing here yet"), el("p", {}, "Add a movie or show library to one of your servers and it will appear here."))
     }
   },
   async lib(server, id, kind) {
     const lib = home.libraries.find(l => l.server == server && l.id == id)
-    const grid = el("div", {className: "grid"}), more = el("button", {}, "Show more")
+    const all = grid([]), more = el("button", {}, "Show more")
     let start = 0
     const load = async () => {
       more.disabled = true
       const d = await api(`/api/library?${new URLSearchParams({server, id, kind, start})}`)
-      grid.append(...d.items.map(card)); start += d.items.length
+      all.append(...d.items.map(i => card(i))); start += d.items.length
       more.disabled = false; more.hidden = !d.more
     }
     more.onclick = () => load().catch(fail)
     await load()
-    return () => { $("where").textContent = lib?.title ?? "Library"; show(grid, el("div", {className: "acts"}, more)) }
+    return () => show(el("h1", {}, lib?.title ?? "Library"), all, el("div", {className: "acts"}, more))
   },
   async search(q) {
     const d = await api("/api/search?" + new URLSearchParams({q}))
-    return () => { $("where").textContent = `Results for “${q}”`; show(...problems(d.errors), d.items.length ? el("div", {className: "grid"}, ...d.items.map(i => card({...i, sub: [i.sub, i.serverName].filter(Boolean).join(" · ")}))) : el("p", {}, "Nothing found.")) }
+    return () => show(el("h1", {}, d.items.length ? `Results for “${q}”` : `No results for “${q}”`), ...problems(d.errors),
+      d.items.length ? grid(d.items, true) : el("p", {}, "Check the spelling, or try fewer words."))
   },
   async activity() {
     const d = await api("/api/activity")
-    return () => { $("where").textContent = "Now playing"; show(...problems(d.errors), d.items.length ? el("ul", {className: "eps"}, ...d.items.map(p => el("li", {},
-      el("b", {}, p.title), el("small", {}, " " + [p.code, p.sub, p.paused && "Paused", p.user, p.device, p.serverName].filter(Boolean).join(" · ")),
-      el("progress", {max: 100, value: p.percent, ariaLabel: `${p.title} progress`})))) : el("p", {}, "Nobody is watching right now.")) }
+    return () => show(el("h1", {}, "Now playing"), ...problems(d.errors), ...(d.items.length ? d.items.map(p => el("article", {className: "watching"}, seat(p.user || "?"),
+      el("div", {}, el("b", {}, p.title), facts(p.code, p.sub, p.paused && "Paused", p.device, p.serverName), el("progress", {max: 100, value: p.percent, ariaLabel: `${p.title} progress`})))) : [el("p", {}, "Nobody is watching right now.")]))
   },
   async item(server, id) {
-    const i = await api("/api/item?" + new URLSearchParams({server, id}))
-    const body = el("div", {}, el("h1", {}, i.title), el("p", {className: "dim"}, [i.code, i.sub, i.serverName].filter(Boolean).join(" · ")))
-    const page = (...kids) => () => { $("where").textContent = i.kind === "movie" ? "Movie" : i.kind === "show" ? "Show" : "Episode"; show(...kids) }
-    if (i.kind === "show") {
-      const seasons = Map.groupBy ? Map.groupBy(i.episodes, e => e.season) : i.episodes.reduce((m, e) => m.set(e.season, [...m.get(e.season) ?? [], e]), new Map())
-      return page(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview),
-        ...[...seasons].flatMap(([n, eps]) => [el("h2", {}, n === 0 ? "Specials" : `Season ${n ?? "?"}`), el("ul", {className: "eps"},
-          ...eps.map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, `${e.episode ?? "–"}. ${e.title}`))))]))
+    const i = await getItem(server, id), about = el("p", {className: "about"}, i.overview)
+    if (i.kind !== "show") return () => show(hero(i, "h1", ...controls(i, true)), about)
+    const seasons = new Map()
+    for (const e of i.episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
+    const name = n => n === 0 ? "Specials" : `Season ${n ?? "?"}`
+    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "acts"})
+    const open = n => {
+      for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
+      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, el("span", {}, e.episode ?? ""), e.title))))
     }
-    const pick = (label, tracks, none) => {
-      const s = el("select", {}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t.default}, t.label)))
-      return tracks.length > (none ? 0 : 1) ? [s, el("label", {}, label, s)] : [s, ""]
-    }
-    const [audio, audioLabel] = pick("Audio", i.audio), [sub, subLabel] = pick("Subtitles", i.subs, true)
-    const choice = () => ({server: +server, id, audio: audio.value || null, sub: sub.value || null})
-    const title = line(i)
-    const at = Math.floor(i.resume), clock = [at / 3600, at / 60 % 60, at % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:/, "")
-    const play = el("button", {className: "main"}, at ? `Resume at ${clock}` : "Play"), again = el("button", {hidden: !at}, "From the start"), together = el("button", {}, "Watch together")
-    play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
-    again.onclick = () => openPlayer(title, choice()).catch(playerFail)
-    together.onclick = async () => {
-      together.disabled = true
-      try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
-    }
-    body.append(el("div", {className: "acts"}, audioLabel, subLabel), el("div", {className: "acts"}, play, again, together))
-    return page(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview))
+    tabs.append(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
+    open([...seasons.keys()].find(n => n !== 0) ?? 0)
+    return () => show(hero(i, "h1"), about, tabs, list)
   },
   room(id) {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     frame(false)
     const name = el("input", {required: true, maxLength: 30, value: store.get("name") ?? "", autocomplete: "nickname"})
-    const form = el("form", {className: "gate"}, el("h1", {}, "Watch together"), el("label", {}, "Your name", name), el("button", {className: "main"}, "Join"))
+    const mine = el("div", {}), fill = () => mine.replaceChildren(seat(name.value))
+    name.oninput = fill; fill()
+    const form = el("form", {className: "gate"}, el("h1", {}, "Your seat is saved"), el("label", {}, "Your name", name), el("button", {className: "main"}, "Join the room"))
     form.onsubmit = e => { e.preventDefault(); store.set("name", name.value); joinRoom(id, name.value).catch(playerFail) }
-    show(form)
+    show(form, el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), mine, seat(), seat()))
   },
 }
 
@@ -126,7 +148,7 @@ function login() {
     e.preventDefault()
     try { await api("/api/login", {password: password.value}); route() } catch (err) { note.textContent = err.message }
   }
-  show(form)
+  show(form, el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), seat(), seat(), seat()))
 }
 const fail = e => e.status === 401 ? login() : show(el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again"))
 
@@ -136,13 +158,12 @@ async function route() {
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   closePlayer()
   if (name === "room") return pages.room(...args)
-  show(el("p", {className: "dim"}, "Loading…"))
+  show(el("p", {className: "loading"}, "Loading…"))
   try {
     if (!home && name) await loadHome()
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
-    render?.()
-    frame(true)
+    frame(true); render()
     for (const a of $("side").children) a.getAttribute("href") === (location.hash || "#/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
     scrollTo(0, 0)
   } catch (e) { if (mine === visit) fail(e) }
@@ -176,7 +197,7 @@ function closePlayer() {
   hls?.destroy(); hls = null
   video.removeAttribute("src"); video.load(); video.playbackRate = 1
   if (play) fetch("/api/stop", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({play})}).catch(() => {})
-  play = null; $("player").hidden = true; $("share").hidden = true
+  play = null; $("player").hidden = true; $("share").hidden = true; $("seats").replaceChildren()
 }
 const playerFail = e => { $("people").textContent = e.message }
 video.addEventListener("error", () => { if (play && !hls) playerFail(Error("This browser can't play the video.")) })
@@ -209,7 +230,9 @@ async function sync(set) {
     if (r !== room || n !== r.sent) return   // left, or a newer change is on its way
     const done = performance.now()
     Object.assign(r, d, {at: done - (d.playing ? (done - began) / 2 : 0)})
-    $("people").textContent = `${d.members.length} watching: ${d.members.join(", ")}`
+    $("people").textContent = `${d.members.length} watching`
+    const names = d.members.join("\n")
+    if (names !== r.names) { r.names = names; $("seats").replaceChildren(...d.members.map(n => seat(n))) }
     follow()
   } catch (e) {
     if (r !== room || n !== r.sent) return
@@ -238,11 +261,11 @@ function changed(e) {
 for (const e of ["play", "pause", "seeked"]) video.addEventListener(e, changed)
 $("share").onclick = async () => {
   if (navigator.share) return navigator.share({title: "Watch together", url: location.href}).catch(() => {})
-  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "Copied" } catch { prompt("Send this link", location.href) }
+  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "Link copied" } catch { prompt("Send this link", location.href) }
 }
 
 const resize = px => document.documentElement.style.setProperty("--poster", px + "px")
-$("size").value = store.get("poster") ?? (innerWidth < 700 ? 112 : 158); resize($("size").value)
+$("size").value = store.get("poster") ?? (innerWidth < 700 ? 116 : 164); resize($("size").value)
 $("size").oninput = e => { resize(e.target.value); store.set("poster", e.target.value) }
 $("search").onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = "#/search/" + encodeURIComponent(q) }
 addEventListener("hashchange", route)

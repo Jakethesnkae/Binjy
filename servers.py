@@ -53,12 +53,12 @@ def percent(position, duration):
     return min(100, round(100 * position / duration)) if position and duration else 0
 
 
-def card(id, kind, title, sub="", poster=None, code=""):
-    return {"id": str(id), "kind": kind, "title": title or "Unknown", "sub": str(sub or ""), "code": code, "poster": str(poster or id)}
+def card(id, kind, title, sub="", poster=None, code="", percent=0):
+    return {"id": str(id), "kind": kind, "title": title or "Unknown", "sub": str(sub or ""), "code": code, "percent": percent, "poster": str(poster or id)}
 
 
 def episode_code(season, episode):
-    return f"S{season} · E{episode}" if season is not None and episode is not None else ""
+    return f"S{season} E{episode}" if season is not None and episode is not None else ""
 
 
 def recent_rows(adapter, libraries):
@@ -81,10 +81,10 @@ class Plex:
     def card(self, m):
         if m.get("type") == "episode":
             return card(m["ratingKey"], "episode", m.get("grandparentTitle"), m.get("title"), m.get("grandparentRatingKey"),
-                        episode_code(m.get("parentIndex"), m.get("index")))
+                        episode_code(m.get("parentIndex"), m.get("index")), percent(m.get("viewOffset"), m.get("duration")))
         if m.get("type") == "season":
             return card(m["parentRatingKey"], "show", m.get("parentTitle"), m.get("title"), m["ratingKey"])
-        return card(m["ratingKey"], m.get("type"), m.get("title"), m.get("year"))
+        return card(m["ratingKey"], m.get("type"), m.get("title"), m.get("year"), percent=percent(m.get("viewOffset"), m.get("duration")))
 
     def libraries(self):
         return [{"id": d["key"], "title": d["title"], "kind": d["type"]}
@@ -137,9 +137,10 @@ class Plex:
                                       "default": bool(t.get("selected"))})
         return out
 
-    def poster(self, id):
-        return "/photo/:/transcode?" + urlencode({"width": 300, "height": 450, "minSize": 1, "upscale": 1,
-                                                  "url": f"/library/metadata/{id}/thumb"})
+    def poster(self, id, wide):
+        width, height, art = (1280, 720, "art") if wide else (300, 450, "thumb")
+        return "/photo/:/transcode?" + urlencode({"width": width, "height": height, "minSize": 1, "upscale": 1,
+                                                  "url": f"/library/metadata/{id}/{art}"})
 
     def play(self, id, audio, sub, device):
         media = self.get(f"/library/metadata/{id}")["Metadata"][0]["Media"][0]
@@ -256,8 +257,8 @@ class EmbyFamily:
                                       "default": t["Index"] in defaults})
         return out
 
-    def poster(self, id):
-        return f"/Items/{id}/Images/Primary?maxWidth=300&quality=85"
+    def poster(self, id, wide):
+        return f"/Items/{id}/Images/" + ("Backdrop?maxWidth=1280&quality=80" if wide else "Primary?maxWidth=300&quality=85")
 
     def play(self, id, audio, sub, device):
         body = {"DeviceProfile": BROWSER, "MaxStreamingBitrate": BROWSER["MaxStreamingBitrate"], "AutoOpenLiveStream": True,

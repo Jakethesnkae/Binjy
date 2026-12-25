@@ -10,7 +10,8 @@ from urllib.request import urlopen
 from servers import ID, connect, explain, load_servers, request
 
 HERE = Path(__file__).parent
-FILES = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"), "/hls.js": ("hls.js", "text/javascript")}
+FILES = {"/": ("index.html", "text/html"), "/ui.js": ("ui.js", "text/javascript"), "/hls.js": ("hls.js", "text/javascript"),
+         "/text.woff2": ("text.woff2", "font/woff2"), "/title.woff2": ("title.woff2", "font/woff2")}
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; "
        "img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 KEEP = 12 * 3600
@@ -181,7 +182,8 @@ def make_handler(hub):
                 return self.reply(200, b"ok", "text/plain")
             if url.path in FILES:
                 name, kind = FILES[url.path]
-                return self.reply(200, (HERE / name).read_bytes(), kind + "; charset=utf-8")
+                cache = [("Cache-Control", "max-age=604800")] if kind == "font/woff2" else []
+                return self.reply(200, (HERE / name).read_bytes(), kind + "; charset=utf-8", cache)
             if url.path.startswith("/play/"):
                 return self.stream(url)
             if not self.signed_in():
@@ -198,7 +200,7 @@ def make_handler(hub):
                 server = int(q["server"])
                 return self.reply(200, hub.tag(server, [hub.adapter(server, q["id"]).item(q["id"])])[0])
             if url.path == "/poster":
-                return self.poster(int(q["server"]), q["id"])
+                return self.poster(int(q["server"]), q["id"], "wide" in q)
             self.reply(404, {"error": "Not found"})
 
         def route_post(self):
@@ -238,10 +240,10 @@ def make_handler(hub):
             secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
             self.reply(200, {}, extra=[("Set-Cookie", f"hub={hub.cookie}; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict{secure}")])
 
-        def poster(self, server, id):
+        def poster(self, server, id, wide):
             adapter = hub.adapter(server, id)
             try:
-                r = request(adapter.s["url"] + adapter.poster(id), {**adapter.headers(), "Accept": "image/*"})
+                r = request(adapter.s["url"] + adapter.poster(id, wide), {**adapter.headers(), "Accept": "image/*"})
             except HTTPError as e:
                 art = urljoin(adapter.s["url"], e.headers.get("Location", ""))
                 if e.code not in (301, 302, 303, 307) or not art.startswith(("http://", "https://")):

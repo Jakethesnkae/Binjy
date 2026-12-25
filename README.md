@@ -68,3 +68,4 @@ play, pause or seek for everyone. They can't browse. Rooms end after 12 idle hou
 `python3 test_app.py`
 
 Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`hls.LICENSE`).
+Includes the [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) typeface, SIL Open Font License (`font.LICENSE`).
