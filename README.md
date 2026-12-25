@@ -59,7 +59,7 @@ continue watching and recently added for each library.
 Watchcloud asks each browser what it can play, then picks the quickest way that works:
 
 1. **Original:** the file is sent as it is. This includes MKV in browsers that open it, such as current Chrome.
-2. **Original picture:** the server copies the video and only repackages it, or changes the sound.
+2. **Copied:** the server copies the video and only repackages it, or changes the sound.
 3. **Converted:** the server re-encodes the video. This is the slow one, and only a last resort.
 
 The player shows which one it used and how long it took to start, next to the time. If a quick way fails on some device,
@@ -76,8 +76,15 @@ left off, but watching here doesn't yet update your place on the server.
 
 ## Watch together
 
-Open a title, press **Watch together**, then **Invite**. Anyone with the link can watch that one title and
-play, pause or seek for everyone. They can't browse. Rooms end after 12 idle hours or a restart.
+Open a title, press **Watch together**, then **Invite**. Anyone with the link can join without an account and only sees what the room is watching.
+
+- **Lobby:** everyone gathers and says when they're ready. The host starts, or picks something else without needing a new link.
+- **Same moment:** the video starts once everyone has it loaded, and skipping waits for everyone again. If someone's connection runs dry, the room pauses
+  for them, for at most 10 seconds, and not again within 30.
+- **The remote:** everyone can play, pause and skip, unless the host turns that off.
+- **Next episode:** when an episode ends, the next one starts by itself after 10 seconds, as long as the host is there. The host can press **Stay here**.
+
+Rooms end 12 hours after the last person leaves, or when Watchcloud restarts.
 
 ## Security
 

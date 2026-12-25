@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -28,20 +27,6 @@ type Problem struct {
 	Server string `json:"server"`
 	Error  string `json:"error"`
 	id     string
-}
-
-type member struct {
-	id, name string
-	seen     time.Time
-}
-
-type Room struct {
-	on                    Adapter
-	id, title, audio, sub string
-	playing               bool
-	pos                   float64
-	at, used              time.Time
-	members               []member
 }
 
 type Hub struct {
@@ -193,7 +178,7 @@ func (h *Hub) prune() { // call with mu held
 		}
 	}
 	for k, r := range h.rooms {
-		if r.used.Before(old) {
+		if r.used.Before(old) && len(r.members) == 0 {
 			delete(h.rooms, k)
 		}
 	}
@@ -271,63 +256,4 @@ func short(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
-}
-
-func (h *Hub) NewRoom(a Adapter, id, title, audio, sub string) any {
-	key, now := rand.Text(), time.Now()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.prune()
-	h.rooms[key] = &Room{on: a, id: id, title: short(title, 200), audio: audio, sub: sub, at: now, used: now}
-	return object{"room": key}
-}
-
-func (h *Hub) JoinPlay(ctx context.Context, room string, w Want) (any, error) {
-	h.mu.Lock()
-	r := h.rooms[room]
-	h.mu.Unlock()
-	if r == nil {
-		return nil, errGone
-	}
-	w.ID, w.Audio, w.Sub = r.id, r.audio, r.sub // these never change after the room is made
-	return h.StartPlay(ctx, r.on, w)
-}
-
-type change struct {
-	Playing bool    `json:"playing"`
-	Pos     float64 `json:"pos"`
-}
-
-func (h *Hub) Sync(key, id, name string, set *change) (any, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	r, now := h.rooms[key], time.Now()
-	if r == nil {
-		return nil, errGone
-	}
-	if set != nil {
-		if set.Pos < 0 || math.IsNaN(set.Pos) || math.IsInf(set.Pos, 0) {
-			return nil, userError("Bad position")
-		}
-		r.playing, r.pos, r.at = set.Playing, set.Pos, now
-	}
-	r.used = now
-	if name = short(strings.TrimSpace(name), 30); name == "" {
-		name = "Guest"
-	}
-	r.members = slices.DeleteFunc(r.members, func(m member) bool { return now.Sub(m.seen) > 10*time.Second })
-	if i := slices.IndexFunc(r.members, func(m member) bool { return m.id == id }); i >= 0 {
-		r.members[i].name, r.members[i].seen = name, now
-	} else if len(r.members) < 50 {
-		r.members = append(r.members, member{short(id, 40), name, now})
-	}
-	names := []string{}
-	for _, m := range r.members {
-		names = append(names, m.name)
-	}
-	pos := r.pos
-	if r.playing {
-		pos += now.Sub(r.at).Seconds()
-	}
-	return object{"title": r.title, "playing": r.playing, "pos": pos, "members": names}, nil
 }

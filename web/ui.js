@@ -135,10 +135,12 @@ function featured(items) {
 }
 const LANGUAGES = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
 const speaks = (track, want) => ({fra: "fre", deu: "ger", zho: "chi"}[track.lang] ?? track.lang) === want
+const preferred = (tracks, want) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+const usualTracks = i => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
 function controls(i, chooseTracks) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
   const pick = (label, tracks, want, none) => {
-    const chosen = want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+    const chosen = preferred(tracks, want)
     const s = el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
     return [s, tracks.length > (none ? 0 : 1) ? [el("label", {className: "pick"}, el("span", {}, label), s)] : []]
   }
@@ -155,14 +157,15 @@ function controls(i, chooseTracks) {
   const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`
   const play = at && i.length > at ? el("button", {className: "main", ariaLabel: `Resume, ${time}`}, icon("play"), el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time)
     : el("button", {className: "main"}, icon("play"), "Play")
-  const again = round("again", "Start over"), together = el("button", {}, icon("people"), "Watch together")
+  const again = round("again", "Start over"), party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
   play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
   again.onclick = () => openPlayer(title, choice()).catch(playerFail)
-  together.onclick = async () => {
-    together.disabled = true
-    try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
+  party.onclick = async () => {
+    party.disabled = true
+    const {audio, sub} = choice()
+    try { await together(i, {audio, sub}) } catch (e) { fail(e) }
   }
-  return [el("div", {className: "acts"}, play, together, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+  return [el("div", {className: "acts"}, play, party, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
 }
 
 // ---------- lists and sheets, for everything that isn't watching
@@ -346,9 +349,10 @@ const pages = {
     })
   },
   room(id) {
+    if (hosting?.room === id) return void joinRoom(id, hosting.name ?? "Host")
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
-    gate("Watch together", [name, el("button", {className: "main"}, "Join the room")], async () => { store.set("name", name.input.value); await joinRoom(id, name.input.value).catch(playerFail) })
+    gate("Watch together", [name, el("button", {className: "main"}, "Join the room")], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -582,14 +586,14 @@ function settingLines(s) {
 
 // ---------- getting around
 const fail = e => e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again")))
-const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint() }
+const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 let visit = 0
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
-  closePlayer()
+  leaveRoom(); closePlayer()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
   // The old page stays until the new one is ready; only a slow one gets a placeholder.

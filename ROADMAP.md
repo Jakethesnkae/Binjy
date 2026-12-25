@@ -42,11 +42,13 @@ Done when: you can go a week without opening the Plex app.
 
 ## 3. Better watch together
 
-- [ ] Carry the room on to the next episode
-- [ ] Wait for anyone who is buffering
-- [ ] Host-only controls, as an option
+- [x] Lobby, starting together, and waiting for anyone who is buffering
+- [x] Host-only controls, as an option
+- [x] Carry the room on to the next episode
+- [x] Instant pause and skip
+- [ ] Vote on what to watch
+- [ ] Each person's own soundtrack and subtitles
 - [ ] Chat and reactions
-- [ ] Faster pause and seek than today's one-second check
 
 Done when: a group can watch several episodes without anyone sending a new link.
 

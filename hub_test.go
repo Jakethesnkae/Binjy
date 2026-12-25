@@ -4,9 +4,11 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -202,7 +204,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 		w.call("", 401, p, nil)
 		w.call("stranger", 401, p, nil)
 	}
-	for _, p := range []string{"/api/play", "/api/room/new"} {
+	for _, p := range []string{"/api/play", "/api/room/new", "/api/room/pick"} {
 		w.call("", 401, p, object{"server": "P", "id": "7"})
 	}
 	w.call("", 401, "/api/people", object{"invite": "x"})
@@ -450,37 +452,172 @@ func TestSubtitles(t *testing.T) {
 	w.call("", 404, w2+"subs", nil)
 }
 
+type seenRoom struct {
+	Now, At                                   int64
+	Title                                     string
+	Started, Playing, Waiting, Everyone, Host bool
+	Take, Step                                int
+	Pos                                       float64
+	Missing                                   []string
+	People                                    []struct {
+		Name             string
+		Host, Ready, You bool
+	}
+	Next *struct{ Title string }
+}
+
+// join opens a member's connection and returns the room as it arrives.
+func (w *world) join(room, id, name, host string) (updates chan seenRoom, leave func()) {
+	raw, _ := json.Marshal(object{"room": room, "member": id, "name": name, "host": host})
+	ctx, leave := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "POST", w.base+"/api/room/events", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		w.t.Fatal("join: ", err, res)
+	}
+	updates = make(chan seenRoom, 100)
+	go func() {
+		defer res.Body.Close()
+		for lines := json.NewDecoder(res.Body); ; {
+			var r seenRoom
+			if lines.Decode(&r) != nil {
+				return
+			}
+			updates <- r
+		}
+	}()
+	w.t.Cleanup(leave)
+	return updates, leave
+}
+
+// until waits for the pushed room to look right.
+func until(t *testing.T, updates chan seenRoom, what string, ok func(seenRoom) bool) seenRoom {
+	t.Helper()
+	for late := time.After(5 * time.Second); ; {
+		select {
+		case r := <-updates:
+			if ok(r) {
+				return r
+			}
+		case <-late:
+			t.Fatal("never: ", what)
+		}
+	}
+}
+
 func TestRooms(t *testing.T) {
 	w := newWorld(t)
-	var made struct{ Room string }
-	w.json("member", "/api/room/new", object{"server": "J", "id": "e1", "title": "Show"}, &made)
-	say := func(id, name string, set any) object {
-		return object{"room": made.Room, "member": id, "name": name, "set": set}
+	var made struct{ Room, Host string }
+	w.json("member", "/api/room/new", object{"server": "J", "id": "e1", "poster": "e1", "title": "Show"}, &made)
+	host, _ := w.join(made.Room, "h", "Jake", made.Host)
+	ann, annLeaves := w.join(made.Room, "a", " Ann ", "guess")
+	act := func(status int, id, do string, more object) seenRoom {
+		t.Helper()
+		call := object{"room": made.Room, "member": id, "do": do}
+		maps.Copy(call, more)
+		var r seenRoom
+		raw := w.call("", status, "/api/room/act", call)
+		json.Unmarshal(raw, &r)
+		return r
 	}
-	var state struct {
-		Playing bool
-		Pos     float64
-		Members []string
+
+	// The lobby
+	r := until(t, host, "both here", func(r seenRoom) bool { return len(r.People) == 2 })
+	if r.Started || !r.Host || !r.People[0].Host || r.People[1].Name != "Ann" || r.People[1].Host {
+		t.Errorf("%+v", r)
 	}
-	w.json("", "/api/room", say("1", "Ann", object{"playing": true, "pos": 40}), &state)
-	w.json("", "/api/room", say("2", " ", nil), &state)
-	if !state.Playing || state.Pos < 40 || state.Pos > 41 || !slices.Equal(state.Members, []string{"Ann", "Guest"}) {
-		t.Errorf("%+v", state)
+	act(200, "a", "ready", object{"on": true})
+	until(t, host, "Ann ready", func(r seenRoom) bool { return r.People[1].Ready })
+	act(400, "a", "start", nil)
+	act(400, "a", "everyone", object{"on": false})
+	act(400, "x", "play", nil) // not in the room
+	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "a", "do": "seek", "pos": -1})
+	if string(w.call("", 200, "/api/room/"+made.Room+"/picture?size=wide", nil)) != "wide" {
+		t.Error("guests must see what they are about to watch")
 	}
-	w.call("", 200, "/api/room", say("2", "Bob", object{"playing": false, "pos": 50}))
-	w.json("", "/api/room", say("1", "Ann", nil), &state)
-	if state.Playing || state.Pos != 50 {
-		t.Errorf("%+v", state)
+
+	// Nobody starts until everyone has the video
+	act(200, "h", "start", nil)
+	r = until(t, ann, "started", func(r seenRoom) bool { return r.Started })
+	if !r.Waiting || r.Playing || len(r.Missing) != 2 || r.Take != 1 {
+		t.Errorf("%+v", r)
+	}
+	act(200, "h", "ready", object{"step": r.Step})
+	if r = act(200, "a", "ready", object{"step": r.Step - 1}); r.Playing {
+		t.Error("ready for an older moment must not count")
+	}
+	if r = act(200, "a", "ready", object{"step": r.Step}); !r.Playing || r.Waiting || r.At <= r.Now || r.At > r.Now+1000 {
+		t.Errorf("must start together, a moment from now: %+v", r)
+	}
+
+	// Skipping waits again and keeps playing after; pausing meanwhile is respected
+	r = act(200, "a", "seek", object{"pos": 40})
+	if !r.Waiting || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+	act(200, "h", "pause", nil)
+	act(200, "h", "ready", object{"step": r.Step})
+	if r = act(200, "a", "ready", object{"step": r.Step}); r.Playing || r.Waiting || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+	if r = act(200, "a", "play", nil); !r.Playing || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+
+	// Someone's video runs dry: hold once, not over and over
+	r = act(200, "a", "stall", object{"step": r.Step})
+	if !r.Waiting {
+		t.Error("must wait for whoever is buffering")
+	}
+	act(200, "h", "ready", object{"step": r.Step})
+	r = act(200, "a", "ready", object{"step": r.Step})
+	if r = act(200, "a", "stall", object{"step": r.Step}); r.Waiting {
+		t.Error("one slow connection must not hold everyone up again")
+	}
+
+	// Only the host has the remote
+	act(200, "h", "everyone", object{"on": false})
+	act(400, "a", "pause", nil)
+	if r = act(200, "h", "pause", nil); r.Playing {
+		t.Error("the host can always pause")
+	}
+
+	// The next title comes after a countdown, unless the host stays
+	pick := object{"room": made.Room, "host": made.Host, "server": "P", "id": "7", "title": "Film", "delay": 1}
+	w.call("member", 400, "/api/room/pick", object{"room": made.Room, "host": "guess", "server": "P", "id": "7"})
+	w.call("", 401, "/api/room/pick", pick)
+	w.call("member", 200, "/api/room/pick", pick)
+	until(t, ann, "countdown", func(r seenRoom) bool { return r.Next != nil && r.Next.Title == "Film" })
+	act(200, "h", "stay", nil)
+	w.call("member", 200, "/api/room/pick", pick)
+	r = until(t, ann, "next title", func(r seenRoom) bool { return r.Take == 2 })
+	if r.Title != "Film" || !r.Waiting || r.Pos != 0 {
+		t.Errorf("%+v", r)
 	}
 	var p started
-	w.json("", "/api/room/play", object{"room": made.Room, "server": "P", "id": "7"}, &p)
-	if !strings.Contains(p.URL, "/videos/e-1/") {
-		t.Error("a guest must only get the room's own title")
+	w.json("", "/api/room/play", object{"room": made.Room, "server": "J", "id": "e1"}, &p)
+	if !strings.Contains(p.URL, "/library/parts/5/") {
+		t.Error("a guest must only get the room's own title: ", p.URL)
 	}
+
+	// Nobody waits for someone who left
+	act(200, "h", "ready", object{"step": r.Step})
+	annLeaves()
+	until(t, host, "goes on without Ann", func(r seenRoom) bool { return r.Take == 2 && r.Playing })
+	w.join(made.Room, "a2", "Ann", "")
+	if r = act(200, "h", "", nil); len(r.People) != 2 {
+		t.Errorf("someone who comes back must not be there twice: %+v", r.People)
+	}
+	if r = act(200, "h", "lobby", nil); r.Started {
+		t.Error("back to the lobby")
+	}
+
 	w.call("", 404, "/api/room/play", object{"room": "guess"})
-	w.call("", 404, "/api/room", object{"room": "guess", "member": "1", "name": "x"})
-	w.call("", 400, "/api/room", say("1", "Ann", object{"playing": true, "pos": -1}))
-	w.call("", 400, "/api/room", say("1", "Ann", nil), "Content-Type", "text/plain")
+	w.call("", 404, "/api/room/act", object{"room": "guess", "member": "a"})
+	w.call("", 404, "/api/room/events", object{"room": "guess", "member": "a"})
+	w.call("", 404, "/api/room/guess/picture", nil)
+	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "h"}, "Content-Type", "text/plain")
 }
 
 func TestAddingServers(t *testing.T) {
