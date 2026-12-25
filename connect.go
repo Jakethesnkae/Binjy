@@ -1,0 +1,266 @@
+package main
+
+// Adding a media server from the Account page.
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Variables only so that tests can stand in for Plex's website.
+var plexTV, plexClients = "https://plex.tv", "https://clients.plex.tv"
+
+type plexPin struct {
+	user, client, code, token string
+	id                        int
+	made                      time.Time
+}
+
+func (u *User) trusts(address string) bool {
+	return u.Role == "owner" || slices.Contains(u.OwnerURLs, address)
+}
+
+func (a *App) save(ctx context.Context, u *User, c Connection, account string) (any, error) {
+	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account}
+	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, nil)
+	return object{"name": c.Name}, err
+}
+
+func (a *App) connect(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	var d struct{ Type, Address, Username, Password, Key, Server string }
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	switch d.Type {
+	case "plex":
+		return a.addPlex(r.Context(), u, d.Key, d.Server)
+	case "jellyfin", "emby", "silo":
+		return a.addEmbyFamily(r.Context(), u, d.Type, d.Address, d.Username, d.Password)
+	}
+	return nil, userError("Unknown kind of server")
+}
+
+// ---------- Jellyfin, Emby and Silo: an address and a normal sign-in
+
+// addresses turns what someone typed into what to try, secure first.
+func addresses(typed string) ([]string, error) {
+	typed = strings.TrimSpace(typed)
+	tries := []string{typed}
+	if !strings.Contains(typed, "://") {
+		tries = []string{"https://" + typed, "http://" + typed}
+	}
+	for i, t := range tries {
+		p, err := url.Parse(t)
+		if err != nil || (p.Scheme != "http" && p.Scheme != "https") || p.Hostname() == "" || p.User != nil {
+			return nil, userError("Enter an address like 192.168.1.20:8096 or https://media.example.com")
+		}
+		// People often paste the address of the page they were on.
+		path := strings.TrimRight(p.Path, "/")
+		if at := strings.Index(path+"/", "/web/"); at >= 0 {
+			path = path[:at]
+		}
+		tries[i] = p.Scheme + "://" + strings.ToLower(p.Host) + path
+	}
+	return tries, nil
+}
+
+func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password string) (any, error) {
+	tries, err := addresses(typed)
+	if err != nil {
+		return nil, err
+	}
+	c := Connection{Type: kind}
+	for _, address := range tries {
+		c.URL, c.Trusted = address, u.trusts(address)
+		var info struct{ ServerName, Version string }
+		short, cancel := context.WithTimeout(ctx, 12*time.Second)
+		err = fetch(short, c.client(), "GET", address+"/System/Info/Public", nil, nil, &info)
+		cancel()
+		if err == nil && info.Version != "" {
+			c.Name = info.ServerName
+			break
+		}
+		if err == nil {
+			err = errors.New("something else answered")
+		}
+	}
+	var private userError
+	if errors.As(err, &private) {
+		return nil, private
+	}
+	if err != nil {
+		return nil, userError("No media server answered at that address. Check it, and that Watchcloud can reach it")
+	}
+	if c.Name == "" {
+		c.Name = strings.ToUpper(kind[:1]) + kind[1:]
+	}
+	var in struct {
+		AccessToken string
+		User        struct {
+			ID   string `json:"Id"`
+			Name string
+		}
+	}
+	// A device of its own per connection, so signing in here never signs another connection out.
+	h := http.Header{}
+	who := `MediaBrowser Client="Watchcloud", Device="Watchcloud", DeviceId="` + rand.Text() + `", Version="3.0"`
+	h.Set("Authorization", who)
+	h.Set("X-Emby-Authorization", who)
+	err = fetch(ctx, c.client(), "POST", c.URL+"/Users/AuthenticateByName", h, object{"Username": username, "Pw": password}, &in)
+	if errors.Is(err, statusError(400)) || errors.Is(err, statusError(401)) || errors.Is(err, statusError(403)) {
+		return nil, userError(c.Name + " didn't accept that username and password")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !validID.MatchString(in.User.ID) || in.AccessToken == "" || strings.ContainsAny(in.AccessToken, "\"\r\n") {
+		return nil, userError("Unexpected answer from the server")
+	}
+	c.Token, c.UserID = in.AccessToken, in.User.ID
+	return a.save(ctx, u, c, in.User.Name)
+}
+
+// ---------- Plex: the person approves Watchcloud on Plex's own site
+
+func plexHeaders(client, token string) http.Header {
+	h := http.Header{}
+	h.Set("X-Plex-Product", "Watchcloud")
+	h.Set("X-Plex-Client-Identifier", client)
+	if token != "" {
+		h.Set("X-Plex-Token", token)
+	}
+	return h
+}
+
+func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	if err := read(w, r, &struct{}{}); err != nil {
+		return nil, err
+	}
+	pin := &plexPin{user: u.ID, client: "watchcloud-" + u.ID, made: time.Now()}
+	var answer struct {
+		ID   int
+		Code string
+	}
+	if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins?strong=true", plexHeaders(pin.client, ""), nil, &answer); err != nil {
+		return nil, userError("Plex's website isn't answering. Try again in a moment")
+	}
+	pin.id, pin.code = answer.ID, answer.Code
+	key := rand.Text()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k, p := range a.pins {
+		if time.Since(p.made) > 30*time.Minute {
+			delete(a.pins, k)
+		}
+	}
+	a.pins[key] = pin
+	return object{"key": key, "client": pin.client, "code": pin.code}, nil
+}
+
+type plexServer struct {
+	Name, Provides, ClientIdentifier, AccessToken string
+	Owned                                         bool
+	Connections                                   []struct {
+		URI          string
+		Local, Relay bool
+	}
+}
+
+// plexServers lists the servers this approval gives, or nil while the person hasn't approved yet.
+func (a *App) plexServers(ctx context.Context, u *User, key string) (*plexPin, []plexServer, error) {
+	a.mu.Lock()
+	pin := a.pins[key]
+	a.mu.Unlock()
+	if pin == nil || pin.user != u.ID {
+		return nil, nil, errGone
+	}
+	if pin.token == "" {
+		var answer struct{ AuthToken string }
+		if err := fetch(ctx, anywhere, "GET", plexTV+"/api/v2/pins/"+strconv.Itoa(pin.id), plexHeaders(pin.client, ""), nil, &answer); err != nil {
+			return nil, nil, userError("Plex's approval ran out. Start again")
+		}
+		if answer.AuthToken == "" {
+			return pin, nil, nil
+		}
+		a.mu.Lock()
+		pin.token = answer.AuthToken
+		a.mu.Unlock()
+	}
+	var all []plexServer
+	if err := fetch(ctx, anywhere, "GET", plexClients+"/api/v2/resources?includeHttps=1&includeRelay=1&includeIPv6=1", plexHeaders(pin.client, pin.token), nil, &all); err != nil {
+		return nil, nil, userError("Plex's website isn't answering. Try again in a moment")
+	}
+	servers := slices.DeleteFunc(all, func(s plexServer) bool { return !strings.Contains(s.Provides, "server") || s.AccessToken == "" })
+	return pin, servers, nil
+}
+
+func (a *App) checkPlex(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	pin, servers, err := a.plexServers(r.Context(), u, r.PathValue("key"))
+	if err != nil {
+		return nil, err
+	}
+	out := []object{}
+	for _, s := range servers {
+		out = append(out, object{"id": s.ClientIdentifier, "name": s.Name, "owned": s.Owned})
+	}
+	return object{"approved": pin.token != "", "servers": out}, nil
+}
+
+func (a *App) addPlex(ctx context.Context, u *User, key, id string) (any, error) {
+	pin, servers, err := a.plexServers(ctx, u, key)
+	if err != nil {
+		return nil, err
+	}
+	at := slices.IndexFunc(servers, func(s plexServer) bool { return s.ClientIdentifier == id })
+	if at < 0 {
+		return nil, userError("Pick a server from the list")
+	}
+	s := servers[at]
+	// Plex lists every address of a server. Try them all, then take the best that answered: home network, direct, relay.
+	rank := func(i int) int {
+		switch c := s.Connections[i]; {
+		case c.Relay:
+			return 2
+		case c.Local:
+			return 0
+		}
+		return 1
+	}
+	probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	works := make(chan int, len(s.Connections))
+	for i, c := range s.Connections {
+		go func() {
+			address := strings.TrimRight(c.URI, "/")
+			try := Connection{URL: address, Trusted: u.trusts(address)}
+			var answer struct {
+				MediaContainer struct{ MachineIdentifier string }
+			}
+			err := fetch(probe, try.client(), "GET", address+"/identity", plexHeaders(pin.client, ""), nil, &answer)
+			if err != nil || answer.MediaContainer.MachineIdentifier != id {
+				i = -1
+			}
+			works <- i
+		}()
+	}
+	best := -1
+	for range s.Connections {
+		if i := <-works; i >= 0 && (best < 0 || rank(i) < rank(best)) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return nil, userError("Watchcloud couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
+	}
+	a.mu.Lock()
+	delete(a.pins, key)
+	a.mu.Unlock()
+	return a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: strings.TrimRight(s.Connections[best].URI, "/"), Token: s.AccessToken}, "")
+}

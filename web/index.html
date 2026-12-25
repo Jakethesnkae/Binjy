@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#101012">
+<title>Watchcloud</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+<nav id="side" aria-label="Main" hidden></nav>
+<main id="main"></main>
+<section id="player" aria-label="Player" hidden>
+  <video id="video" playsinline></video>
+  <div class="busy-ring" aria-hidden="true"></div>
+  <div class="over">
+    <div class="bar"><button id="close" class="round"></button><span id="what"></span><div id="seats"></div><button id="share" class="main" hidden>Invite</button></div>
+    <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
+    <div class="foot">
+      <p id="people" role="status"></p>
+      <input id="seek" type="range" min="0" max="0" step="any" value="0" aria-label="Position">
+      <div class="bar"><span id="time"></span><button id="mute" class="round"></button><button id="full" class="round"></button></div>
+    </div>
+  </div>
+</section>
+<script src="/hls.js"></script>
+<script src="/ui.js"></script>
+<script src="/player.js"></script>
+</html>

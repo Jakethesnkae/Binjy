@@ -1,0 +1,165 @@
+import assert from "node:assert/strict"
+import {generateKeyPairSync} from "node:crypto"
+import {once} from "node:events"
+import {mkdtempSync, readFileSync} from "node:fs"
+import {tmpdir} from "node:os"
+import {join} from "node:path"
+import {after, test} from "node:test"
+
+const said = [], log = console.log
+console.log = (...a) => said.push(a.join(" "))
+const KEY = "internal-key"
+Object.assign(process.env, {AUTH_PORT: "0", INTERNAL_KEY: KEY, DATA_DIR: mkdtempSync(join(tmpdir(), "wc-"))})
+const {server} = await import("./server.mjs")
+if (!server.listening) await once(server, "listening")
+const base = `http://127.0.0.1:${server.address().port}`
+after(() => { server.close(); console.log = log })
+
+let ip = 0
+async function call(path, body, cookies = "") {
+  const r = await fetch(base + path, {method: body ? "POST" : "GET", redirect: "manual", body: body && JSON.stringify(body),
+    headers: {Origin: "https://watch.example", Cookie: cookies, "X-Client-Ip": `10.0.0.${++ip}`, "X-Site-Host": "watch.example", ...(path.startsWith("/internal/") && {"X-Internal-Key": KEY}), ...(body && {"Content-Type": "application/json"})}})
+  const answer = await r.json().catch(() => null)
+  return {status: r.status, data: path.startsWith("/internal/") && !path.startsWith("/internal/session") ? answer.data ?? answer : answer, cookies: r.headers.getSetCookie().map(c => c.split(";")[0]).join("; "), set: r.headers.getSetCookie()}
+}
+const account = (name, extra) => ({name, username: name, email: `${name}@example.com`, password: "a long password", ...extra})
+const accept = async link => (await call("/api/auth/invite", {token: link.split("/").pop()})).cookies
+let owner
+
+test("nobody can join without an invite", async () => {
+  assert.equal((await call("/api/auth/sign-up/email", account("eve"))).status, 403)
+  assert.equal((await call("/api/auth/sign-up/email", account("eve"), "invite=guess")).status, 403)
+  assert.equal((await call("/api/auth/invite", {token: "guess"})).status, 404)
+})
+test("the first visitor becomes the owner, once", async () => {
+  assert.equal((await call("/api/auth/options")).data.setup, "open")
+  assert.equal((await call("/api/auth/setup", {address: "https://evil.example"})).status, 400)
+  const first = (await call("/api/auth/setup", {address: "https://watch.example/x"})).cookies, second = (await call("/api/auth/setup", {address: "https://watch.example"})).cookies
+  const joined = await call("/api/auth/sign-up/email", account("jake"), first)
+  assert.equal(joined.status, 200, JSON.stringify(joined.data))
+  assert.ok(joined.set.every(c => /HttpOnly/i.test(c) && /Secure/i.test(c) && /SameSite=Lax/i.test(c)))
+  owner = joined.cookies
+  assert.equal((await call("/internal/session", null, owner)).data.role, "owner")
+  for (const c of [first, second]) assert.equal((await call("/api/auth/sign-up/email", account("eve"), c)).status, 403)
+  assert.equal((await call("/api/auth/setup", {address: "https://watch.example"})).status, 403)
+  assert.equal((await call("/api/auth/options")).data.setup, false)
+})
+test("only Go can use the internal routes", async () => {
+  for (const headers of [{}, {"X-Internal-Key": "guess"}]) assert.equal((await fetch(base + "/internal/people", {headers})).status, 404)
+})
+test("another site can't sign someone in", async () => {
+  const r = await fetch(base + "/api/auth/sign-in/username", {method: "POST", body: JSON.stringify({username: "jake", password: "a long password"}),
+    headers: {"Content-Type": "application/json", Origin: "https://evil.example", Cookie: owner, "X-Site-Host": "watch.example", "X-Client-Ip": "10.9.9.9"}})
+  assert.equal(r.status, 403)
+})
+test("username and email both sign in; a wrong password doesn't", async () => {
+  assert.equal((await call("/api/auth/sign-in/username", {username: "Jake", password: "a long password"})).status, 200)
+  assert.equal((await call("/api/auth/sign-in/email", {email: "jake@example.com", password: "a long password"})).status, 200)
+  assert.equal((await call("/api/auth/sign-in/username", {username: "jake", password: "wrong password"})).status, 401)
+})
+test("members can't make themselves owner, and removal signs them out", async () => {
+  const {link} = (await call("/internal/people", {invite: "Ann"})).data
+  const cookies = await accept(link)
+  assert.notEqual((await call("/api/auth/sign-up/email", account("ann", {role: "owner"}), cookies)).data?.user?.role, "owner")
+  let ann = await call("/api/auth/sign-up/email", account("ann"), cookies)
+  if (ann.status !== 200) ann = await call("/api/auth/sign-in/username", {username: "ann", password: "a long password"})
+  await call("/api/auth/update-user", {role: "owner"}, ann.cookies)
+  const me = (await call("/internal/session", null, ann.cookies)).data
+  assert.equal(me.role, "member")
+  const left = (await call("/internal/people", {remove: me.id})).data
+  assert.deepEqual(left.people.map(p => p.name), ["jake"])
+  assert.equal((await call("/internal/session", null, ann.cookies)).data, null)
+  const boss = (await call("/internal/session", null, owner)).data
+  assert.equal((await call("/internal/people", {remove: boss.id})).data.people.length, 1, "the owner can't be removed")
+})
+test("a cancelled invite stops working", async () => {
+  const {link, invites} = (await call("/internal/people", {invite: "Bob"})).data
+  await call("/internal/people", {cancel: invites.at(-1).id})
+  assert.equal((await call("/api/auth/invite", {token: link.split("/").pop()})).status, 404)
+})
+test("servers are private until the owner shares them, and tokens are stored locked", async () => {
+  const boss = (await call("/internal/session", null, owner)).data
+  const ann = await call("/api/auth/sign-up/email", account("ann2"), await accept((await call("/internal/people", {invite: "Ann"})).data.link))
+  const her = (await call("/internal/session", null, ann.cookies)).data
+  const add = (who, url) => call(`/internal/connections?user=${who.id}`, {add: {type: "jellyfin", name: "Home", url, token: "tok-secret", userId: "u1", account: "me"}})
+  const servers = async cookies => (await call("/internal/session", null, cookies)).data.connections
+  const mine = (await add(boss, "http://192.168.1.5:8096")).data.connections[0]
+  assert.ok(!JSON.stringify(mine).includes("tok-secret"))
+  assert.deepEqual((await servers(owner)).map(c => [c.token, c.trusted]), [["tok-secret", true]])
+  assert.deepEqual(await servers(ann.cookies), [])
+  const share = (who, people) => call(`/internal/connections?user=${who.id}`, {share: mine.id, with: people})
+  await share(boss, [her.id]); assert.equal((await servers(ann.cookies)).length, 1)
+  await share(boss, []); assert.equal((await servers(ann.cookies)).length, 0)
+  await share(boss, ["*"]); assert.equal((await servers(ann.cookies)).length, 1)
+  const seen = (await call(`/internal/connections?user=${her.id}`)).data.connections[0]
+  assert.deepEqual([seen.mine, seen.url, seen.shared], [false, "", []], "she can use it but not see its address")
+  await call(`/internal/connections?user=${her.id}`, {remove: mine.id}); assert.equal((await servers(owner)).length, 1, "she can't remove it")
+  await add(her, "http://10.0.0.9"); await add(her, "http://192.168.1.5:8096")
+  assert.deepEqual((await servers(ann.cookies)).map(c => c.trusted), [false, true, true])
+  const hers = (await call(`/internal/connections?user=${her.id}`)).data.connections[0]
+  assert.match((await call(`/internal/connections?user=${her.id}`, {share: hers.id, with: ["*"]})).data.error, /owner/)
+  for (const f of ["watchcloud.db", "watchcloud.db-wal"]) assert.ok(!readFileSync(join(process.env.DATA_DIR, f)).includes("tok-secret"))
+  await call("/internal/people", {remove: her.id})
+  assert.equal((await servers(owner)).length, 1)
+})
+test("everyone keeps their own preferences", async () => {
+  await call("/internal/prefs?user=a", {theme: "black"})
+  assert.deepEqual((await call("/internal/prefs?user=a")).data, {theme: "black"})
+  assert.deepEqual((await call("/internal/prefs?user=b")).data, {})
+})
+test("Google keys and email are set from the page", async () => {
+  assert.match((await call("/internal/settings", {google: {id: "g"}})).data.error, /secret/)
+  const saved = (await call("/internal/settings", {google: {id: "g", secret: "hidden"}})).data
+  assert.deepEqual(saved.google, {id: "g"})
+  assert.equal((await call("/api/auth/options")).data.google, true)
+  assert.match((await call("/internal/settings", {mail: {host: "127.0.0.1", port: 9, from: "a@b.c"}})).data.error, /mail server/)
+  assert.equal((await call("/internal/settings")).data.mail, null)
+  assert.equal((await call("/internal/session", null, owner)).data.role, "owner", "changing settings keeps people signed in")
+})
+test("the owner can make a reset link for someone", async () => {
+  const boss = (await call("/internal/session", null, owner)).data
+  assert.match((await call("/internal/people", {reset: boss.id})).data.reset, /^https:\/\/watch\.example\/#\/reset\/\S+$/)
+})
+test("password reset works once and signs out other devices", async () => {
+  await call("/api/auth/request-password-reset", {email: "jake@example.com"})
+  const token = said.join("\n").match(/#\/reset\/(\S+)/)[1]
+  assert.equal((await call("/api/auth/reset-password", {token, newPassword: "a newer password"})).status, 200)
+  assert.equal((await call("/internal/session", null, owner)).data, null)
+  assert.notEqual((await call("/api/auth/reset-password", {token, newPassword: "a third password"})).status, 200)
+  assert.equal((await call("/api/auth/sign-in/username", {username: "jake", password: "a newer password"})).status, 200)
+})
+test("Google hands over to the right place", async () => {
+  const to = new URL((await call("/api/auth/sign-in/social", {provider: "google", callbackURL: "/", errorCallbackURL: "/"})).data.url)
+  assert.equal(to.host, "accounts.google.com")
+  assert.equal(to.searchParams.get("redirect_uri"), "https://watch.example/api/auth/callback/google")
+})
+test("a first Google sign-in needs an invite too", async () => {
+  const real = globalThis.fetch
+  const {privateKey, publicKey} = generateKeyPairSync("rsa", {modulusLength: 2048})
+  const {SignJWT, exportJWK} = await import("jose")
+  let nonce
+  globalThis.fetch = async (to, init) => {
+    const url = String(to?.url ?? to)
+    if (url.startsWith(base)) return real(to, init)
+    if (url.includes("certs")) return Response.json({keys: [{...await exportJWK(publicKey), kid: "k", alg: "RS256", use: "sig"}]})
+    const id_token = await new SignJWT({email: "gina@example.com", email_verified: true, name: "Gina", picture: "", ...(nonce && {nonce})})
+      .setProtectedHeader({alg: "RS256", kid: "k"}).setIssuer("https://accounts.google.com").setAudience("g").setSubject("42").setIssuedAt().setExpirationTime("1h").sign(privateKey)
+    return Response.json({access_token: "a", token_type: "Bearer", expires_in: 3600, id_token})
+  }
+  try {
+    const google = async extra => {
+      const start = await call("/api/auth/sign-in/social", {provider: "google", callbackURL: "/", errorCallbackURL: "/"})
+      const asked = new URL(start.data.url).searchParams
+      nonce = asked.get("nonce")
+      const r = await real(`${base}/api/auth/callback/google?code=c&state=${asked.get("state")}`, {redirect: "manual", headers: {"X-Client-Ip": "10.1.1.1", Cookie: [start.cookies, extra].filter(Boolean).join("; ")}})
+      return {to: r.headers.get("location"), cookies: r.headers.getSetCookie().map(c => c.split(";")[0]).join("; ")}
+    }
+    const refused = await google()
+    assert.match(refused.to, /error=/)
+    assert.equal((await call("/internal/session", null, refused.cookies)).data, null)
+    const welcome = await google(await accept((await call("/internal/people", {invite: "Gina"})).data.link))
+    assert.equal((await call("/internal/session", null, welcome.cookies)).data?.role, "member", welcome.to)
+    assert.equal((await call("/internal/session", null, (await google()).cookies)).data?.role, "member", "no invite needed the second time")
+  } finally { globalThis.fetch = real }
+})
+test("secrets are kept private", () => assert.match(readFileSync(join(process.env.DATA_DIR, "secret"), "utf8"), /^[0-9a-f]{64}$/))
