@@ -2,7 +2,7 @@
 
 Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends.
 
-Go serves the site, talks to your media servers and carries the video. Accounts are handled by
+Go serves the site, talks to your media servers and carries the video. The pages are TypeScript. Accounts are handled by
 [Better Auth](https://better-auth.com), a small Node service that the Go program starts and stops itself.
 
 ## Set up
@@ -77,7 +77,7 @@ left off, but watching here doesn't yet update your place on the server.
 ## On Android and Android TV
 
 The app is in [Binjy for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
-remote move around in them (`web/remote.js`).
+remote move around in them (`ui/remote.ts`).
 
 ## Watch together
 
@@ -101,6 +101,7 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
 ## Test
 
 ```sh
+npm ci --prefix ui && npm run build --prefix ui   # the pages are TypeScript in ui/, compiled into web/
 go test ./...
 cd auth && npm ci && npm test
 ```

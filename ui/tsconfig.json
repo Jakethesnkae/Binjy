@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUnusedLocals": true,
+    "target": "es2022",
+    "lib": ["es2023", "dom", "dom.iterable", "dom.asynciterable"],
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "legacy",
+    "types": [],
+    "rootDir": ".",
+    "outDir": "../web",
+    "noEmitOnError": true
+  },
+  "include": ["*.ts"]
+}

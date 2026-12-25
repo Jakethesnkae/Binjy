@@ -25,7 +25,9 @@ import (
 	"time"
 )
 
-//go:embed web
+// ui.js is named so that building without the compiled interface fails here, not in the browser.
+//
+//go:embed web web/ui.js
 var webFiles embed.FS
 
 const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src 'self' blob:; " +

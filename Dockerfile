@@ -1,7 +1,15 @@
+FROM node:24-alpine AS ui
+WORKDIR /src/ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/*.ts ui/tsconfig.json ./
+RUN npm run build
+
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod *.go ./
 COPY web web
+COPY --from=ui /src/web web
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /binjy .
 
 FROM node:24-alpine

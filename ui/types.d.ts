@@ -1,0 +1,50 @@
+// What the server sends, and the parts of the two bundled libraries that are used. The files here are plain scripts that share one scope.
+
+type Kind = "movie" | "show" | "episode"
+type ServerType = "plex" | "jellyfin" | "emby" | "silo"
+type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, poster: string, library?: string, server: string, serverName: string}
+type Track = {id: string, lang: string, label: string, default: boolean}
+type Episode = {id: string, season: number | null, episode: number | null, title: string}
+type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[]}
+type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
+type Shelf = {title: string, serverName: string, items: Card[]}
+type Problem = {server: string, error: string}
+type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
+type Watching = Card & {user: string, device: string, paused: boolean}
+
+type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[]}
+type User = {id: string, name: string, email: string, role: string}
+type Invited = {id: string, note: string}
+type Team = {people: User[], invites: Invited[]}
+type Server = {id: string, type: ServerType, name: string, url: string, account: string, mine: boolean, shared: string[]}
+type SignIns = {google?: boolean, setup?: false | "open" | "closed"}
+type Settings = {address: string, fixed: boolean, google: {id: string} | null, mail: {host: string, port: number, username: string, from: string} | null}
+
+type Tracks = {audio: string | null, sub: string | null}
+type Source = Partial<Tracks> & {server?: string, id?: string, room?: string}
+type Play = {play: string, url: string, hls: boolean, how: string, subs: boolean, broken?: (text: string) => void}
+
+type Person = {name: string, host: boolean, ready: boolean, you: boolean}
+type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,
+  people: Person[], missing: string[], host: boolean, everyone: boolean, next?: {title: string, at: number} | null}
+type Room = {me: {room: string, member: string, name: string, host: string}, is: RoomView | null, take: number, stop: AbortController, beat?: number, tick?: number, soon?: number,
+  jumped?: number, told?: number, leapt?: number, going?: boolean, refused?: boolean, names?: string, drawn?: string}
+type Hosting = {room: string, host: string, name?: string, server?: string, id?: string, show?: string | null}
+
+interface Window { ManagedMediaSource?: typeof MediaSource, Hls?: typeof Hls }
+interface HTMLVideoElement { webkitEnterFullscreen?(): void }
+declare class Hls {
+  static isSupported(): boolean
+  static Events: {ERROR: string}
+  static ErrorTypes: {MEDIA_ERROR: string}
+  static ErrorDetails: {MANIFEST_INCOMPATIBLE_CODECS_ERROR: string, BUFFER_ADD_CODEC_ERROR: string}
+  constructor(options: Record<string, number | boolean>)
+  on(event: string, heard: (event: string, data: {fatal: boolean, type: string, details: string}) => void): void
+  loadSource(url: string): void
+  attachMedia(video: HTMLVideoElement): void
+  recoverMediaError(): void
+  startLoad(): void
+  destroy(): void
+}
+type Pen = {ready: Promise<unknown>, renderer: {setTrack(text: string): unknown}, destroy(): unknown}
+type PenKind = new (options: Record<string, unknown>) => Pen

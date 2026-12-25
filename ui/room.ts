@@ -1,38 +1,38 @@
 // Watch-together rooms. The server's room says what plays, where, and from when; this page follows it.
 // room: this page is in one. hosting: a room this browser made, remembered while its host looks for something to watch.
-let hosting = null
-try { hosting = JSON.parse(sessionStorage.getItem("hosting")) } catch {}
-function setHosting(h) { hosting = h; try { h ? sessionStorage.setItem("hosting", JSON.stringify(h)) : sessionStorage.removeItem("hosting") } catch {} }
+let hosting: Hosting | null = null
+try { hosting = JSON.parse(sessionStorage.getItem("hosting")!) } catch {}
+function setHosting(h: Hosting | null) { hosting = h; try { h ? sessionStorage.setItem("hosting", JSON.stringify(h)) : sessionStorage.removeItem("hosting") } catch {} }
 
 // ---------- one clock for everyone
 // The fastest of the last few round trips says best how far this device's clock is from the server's.
-const clocks = []
-function learnClock(now, sent) {
+const clocks: {trip: number, off: number}[] = []
+function learnClock(now: number, sent: number) {
   const got = performance.now()
   clocks.push({trip: got - sent, off: now - (sent + got) / 2})
   if (clocks.length > 8) clocks.shift()
 }
 const serverNow = () => performance.now() + clocks.reduce((a, b) => b.trip < a.trip ? b : a).off
-const roomPlace = () => { const r = room.is; return r.playing ? r.pos + Math.max(0, serverNow() - r.at) / 1000 : r.pos }
-const roomGoing = () => !!room.is && (room.is.playing || room.is.waiting) && !room.refused
+const roomPlace = () => { const r = room!.is!; return r.playing ? r.pos + Math.max(0, serverNow() - r.at) / 1000 : r.pos }
+const roomGoing = () => !!room?.is && (room.is.playing || room.is.waiting) && !room.refused
 
-async function act(what, more = {}) {
+async function act(what: string, more = {}) {
   const r = room, sent = performance.now()
   if (!r) return
   try {
-    const is = await api("/api/room/act", {...r.me, do: what, ...more})
+    const is = await api<RoomView>("/api/room/act", {...r.me, do: what, ...more})
     if (r !== room) return
     learnClock(is.now, sent); heard(is)
-  } catch (e) { if (r === room && what) toast(e.message) }
+  } catch (e) { if (r === room && what) toast(reason(e)) }
 }
-const roomToggle = () => !room.is ? null : room.refused ? video.play().then(() => { room.refused = false }).catch(() => {}) : act(room.is.playing || room.is.waiting && room.going ? "pause" : "play")
-const roomSeek = pos => act("seek", {pos})
+const roomToggle = () => !room?.is ? null : room.refused ? video.play().then(() => { if (room) room.refused = false }).catch(() => {}) : act(room.is.playing || room.is.waiting && room.going ? "pause" : "play")
+const roomSeek = (pos: number) => act("seek", {pos})
 
 // ---------- joining and leaving
-async function joinRoom(id, name) {
+async function joinRoom(id: string, name: string) {
   leaveRoom()
   const me = {room: id, member: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join("-"), name, host: hosting?.room === id ? hosting.host : ""}
-  const r = room = {me, is: null, take: 0, stop: new AbortController()}
+  const r: Room = room = {me, is: null, take: 0, stop: new AbortController()}
   r.beat = setInterval(() => act(""), 5000)   // measures the clock, and catches anything a flaky connection dropped
   r.tick = setInterval(follow, 400)
   for (let wait = 500; r === room; wait = Math.min(wait * 2, 8000)) {
@@ -41,13 +41,13 @@ async function joinRoom(id, name) {
       const answer = await fetch("/api/room/events", {method: "POST", signal: r.stop.signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(me)})
       if (answer.status === 404) return roomOver()
       if (!answer.ok) throw Error((await answer.json()).error)
-      const lines = answer.body.pipeThrough(new TextDecoderStream()).getReader()
+      const lines = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
       for (let text = ""; ;) {
         const {done, value} = await lines.read()
         if (done || r !== room) break
         text += value
-        const whole = text.split("\n"); text = whole.pop()
-        for (const line of whole) if (line) { const is = JSON.parse(line); if (!clocks.length) learnClock(is.now, sent); heard(is) }
+        const whole = text.split("\n"); text = whole.pop()!
+        for (const line of whole) if (line) { const is: RoomView = JSON.parse(line); if (!clocks.length) learnClock(is.now, sent); heard(is) }
         wait = 500
       }
     } catch (e) { if (r !== room) return }
@@ -65,11 +65,11 @@ function roomOver() {
   show(el("div", {className: "gate"}, logo(), el("h1", {}, "This room has ended"), el("p", {}, "Ask for a new link, or go to your own Binjy."), el("a", {href: "#/", className: "main"}, "Go to Home")))
 }
 // The host takes everyone back to the lobby. Anyone else just leaves.
-const backToLobby = () => room.is?.host ? act("lobby") : location.hash = "#/"
+const backToLobby = () => room?.is?.host ? act("lobby") : location.hash = "#/"
 
 // ---------- following
-function heard(is) {
-  const r = room, was = r.is
+function heard(is: RoomView) {
+  const r = room!, was = r.is
   if (was && is.now < was.now) return   // an older answer that took the slow way
   r.is = is
   if (is.step !== was?.step) { r.jumped = 0; r.told = 0 }
@@ -86,42 +86,42 @@ function heard(is) {
 }
 // Names, notes and who may press what, on top of the player.
 function dress() {
-  const {people, missing, next, host, everyone} = room.is
+  const r = room!, {people, missing, next, host, everyone} = r.is!
   const names = people.map(p => p.name).join("\n")
-  if (names !== room.names) { room.names = names; $("seats").replaceChildren(...people.map(p => avatar(p.name))) }
+  if (names !== r.names) { r.names = names; $("seats").replaceChildren(...people.map(p => avatar(p.name))) }
   box.classList.toggle("watcher", !host && !everyone)
-  const left = next && Math.max(0, Math.ceil((next.at - serverNow()) / 1000))
+  const left = next ? Math.max(0, Math.ceil((next.at - serverNow()) / 1000)) : 0
   $("people").replaceChildren(...(next ? [`Up next in ${left} s: ${next.title}`, ...(host ? [el("button", {onclick: () => act("stay")}, "Stay here")] : [])]
-    : [room.refused ? "Press play to join in" : missing.length && !(missing.length === 1 && people.length === 1) ? `Waiting for ${missing.join(", ")}` : `${people.length} watching${!host && !everyone ? `. ${people.find(p => p.host)?.name ?? "The host"} has the remote` : ""}`]))
+    : [r.refused ? "Press play to join in" : missing.length && !(missing.length === 1 && people.length === 1) ? `Waiting for ${missing.join(", ")}` : `${people.length} watching${!host && !everyone ? `. ${people.find(p => p.host)?.name ?? "The host"} has the remote` : ""}`]))
   if (next) wake()
 }
-const start = () => video.play().then(() => { room.refused = false }, e => { if (room && e.name === "NotAllowedError") { room.refused = true; dress(); state(); wake() } })
+const start = () => video.play().then(() => { if (room) room.refused = false }, e => { if (room && e.name === "NotAllowedError") { room.refused = true; dress(); state(); wake() } })
 function follow() {
-  const is = room?.is
-  if (!is?.started || !play || video.readyState < 1) return
+  const r = room, is = r?.is
+  if (!r || !is?.started || !play || video.readyState < 1) return
   if (is.next) dress()
   const ahead = is.at - serverNow()
-  if (ahead > 0) { clearTimeout(room.soon); room.soon = setTimeout(follow, ahead) }   // on the moment, not on the next look
+  if (ahead > 0) { clearTimeout(r.soon); r.soon = setTimeout(follow, ahead) }   // on the moment, not on the next look
   const place = Math.min(roomPlace(), (video.duration || Infinity) - .1), off = place - video.currentTime
   if (is.waiting || !is.playing || ahead > 0) {
     // A change that is still ahead: a pause lets the video run up to it.
     if (!is.waiting && !is.playing && ahead > 0 && !video.paused) return
     if (!video.paused) video.pause()
     video.playbackRate = 1
-    if (Math.abs(off) > (is.waiting ? .3 : .06) && !video.seeking && room.jumped !== is.step) { room.jumped = is.step; video.currentTime = place }
-    else if (is.waiting && !video.seeking && video.readyState >= 3 && room.told !== is.step) { room.told = is.step; act("ready", {step: is.step}) }
+    if (Math.abs(off) > (is.waiting ? .3 : .06) && !video.seeking && r.jumped !== is.step) { r.jumped = is.step; video.currentTime = place }
+    else if (is.waiting && !video.seeking && video.readyState >= 3 && r.told !== is.step) { r.told = is.step; act("ready", {step: is.step}) }
     return
   }
   if (video.ended) return
-  if (video.paused && !room.refused) start()
+  if (video.paused && !r.refused) start()
   if (video.seeking) return
   // Small gaps close by a slightly different speed, which nobody hears. Big ones need a jump, but not one after another.
   const gap = Math.abs(off)
-  if (gap > 3 && performance.now() - (room.leapt ?? -1e9) > 8000) { room.leapt = performance.now(); video.currentTime = place }
+  if (gap > 3 && performance.now() - (r.leapt ?? -1e9) > 8000) { r.leapt = performance.now(); video.currentTime = place }
   const speed = gap < .08 ? 1 : 1 + Math.sign(off) * Math.min(.05, Math.max(.01, gap / 10))
   if (Math.abs(video.playbackRate - speed) > .004) video.playbackRate = speed
 }
-let dry
+let dry: number | undefined
 video.addEventListener("waiting", () => {
   clearTimeout(dry)
   dry = setTimeout(() => { if (room?.is?.playing && !video.seeking && video.readyState < 3 && serverNow() > room.is.at + 1500) act("stall", {step: room.is.step}) }, 1200)
@@ -132,37 +132,39 @@ for (const e of ["canplay", "seeked", "loadedmetadata"]) video.addEventListener(
 // ---------- the next episode, chosen by the host's own browser
 video.addEventListener("ended", async () => {
   const r = room
-  if (!r?.is?.host || r.is.next || !hosting?.show) return
+  if (!r?.is?.host || r.is.next || !hosting?.show || !hosting.server) return
+  const {server, show, id} = hosting
   try {
-    const {episodes} = await getItem(hosting.server, hosting.show), n = episodes.findIndex(e => e.id === hosting.id)
-    if (n >= 0 && episodes[n + 1] && r === room) await pickFor(await getItem(hosting.server, episodes[n + 1].id), null, 10)
+    const {episodes} = await getItem(server, show), n = episodes.findIndex(e => e.id === id)
+    if (n >= 0 && episodes[n + 1] && r === room) await pickFor(await getItem(server, episodes[n + 1].id), null, 10)
   } catch (e) { toast("The next episode couldn't be found") }
 })
-const roomPick = (i, tracks) => ({server: i.server, id: i.id, poster: i.poster, title: [i.title, i.code, i.sub].filter(Boolean).join("  "), ...(tracks ?? usualTracks(i))})
-async function pickFor(i, tracks, delay = 0) {
+const roomPick = (i: Item, tracks?: Tracks | null) => ({server: i.server, id: i.id, poster: i.poster, title: [i.title, i.code, i.sub].filter(Boolean).join("  "), ...(tracks ?? usualTracks(i))})
+async function pickFor(i: Item, tracks?: Tracks | null, delay = 0) {
+  if (!hosting) return
   await api("/api/room/pick", {...roomPick(i, tracks), room: hosting.room, host: hosting.host, delay})
   setHosting({...hosting, server: i.server, id: i.id, show: i.kind === "episode" ? i.poster : null})
 }
 // The "Watch together" button: makes a room, or brings the title to the one that is already open.
-async function together(i, tracks) {
-  if (hosting) try { await pickFor(i, tracks); return location.hash = "#/room/" + hosting.room } catch { setHosting(null) }
-  const made = await api("/api/room/new", roomPick(i, tracks))
-  setHosting({...made, name: me.name, server: i.server, id: i.id, show: i.kind === "episode" ? i.poster : null})
+async function together(i: Item, tracks?: Tracks) {
+  if (hosting) try { await pickFor(i, tracks); location.hash = "#/room/" + hosting.room; return } catch { setHosting(null) }
+  const made = await api<{room: string, host: string}>("/api/room/new", roomPick(i, tracks))
+  setHosting({...made, name: me!.name, server: i.server, id: i.id, show: i.kind === "episode" ? i.poster : null})
   location.hash = "#/room/" + made.room
 }
 
 // ---------- the lobby
 function lobby() {
-  const {title, poster, people, host, everyone} = room.is, id = room.me.room, me = people.find(p => p.you)
+  const r = room!, {title, poster, people, host, everyone} = r.is!, id = r.me.room, me = people.find(p => p.you)!
   const ready = people.filter(p => !p.host && p.ready).length, guests = people.filter(p => !p.host).length
   const key = JSON.stringify([title, poster, people, everyone])
-  if (room.drawn === key && main.querySelector(".lobby")) return
-  room.drawn = key; frame(false)
-  const pic = size => `/api/room/${id}/picture?size=${size}&of=${encodeURIComponent(poster)}`
+  if (r.drawn === key && main.querySelector(".lobby")) return
+  r.drawn = key; frame(false)
+  const pic = (size: string) => `/api/room/${id}/picture?size=${size}&of=${encodeURIComponent(poster)}`
   const img = el("img", {className: "scene", alt: "", src: pic("wide")})
   img.onload = () => tint(img)
   img.onerror = () => { img.onerror = () => img.remove(); img.classList.add("soft"); img.src = pic("") }
-  const old = main.querySelector(".lobby .scene")
+  const old = main.querySelector<HTMLImageElement>(".lobby .scene")
   show(el("section", {className: "hero lobby"}, old?.src.includes("of=" + encodeURIComponent(poster)) ? old : img, el("div", {className: "words"}, el("h1", {}, title),
     el("p", {className: "about"}, el("span", {}, host ? guests ? `${ready} of ${guests} ${guests === 1 ? "guest is" : "guests are"} ready` : "Invite someone, then start when everyone is here." : `Starts when ${people.find(p => p.host)?.name ?? "the host"} presses Start.`)),
     el("div", {className: "acts"}, host ? el("button", {className: "main", onclick: () => act("start")}, icon("play"), "Start") : el("button", {className: me.ready ? "" : "main", ariaPressed: String(me.ready), onclick: () => act("ready", {on: !me.ready})}, me.ready ? "Not ready yet" : "I'm ready"),
@@ -171,7 +173,7 @@ function lobby() {
       ...(host ? [option("Everyone has the remote", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: everyone, onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
 }
 async function invite() {
-  const url = `${location.origin}/#/room/${room.me.room}`
+  const url = `${location.origin}/#/room/${room!.me.room}`
   if (navigator.share) return navigator.share({title: "Watch together", url}).catch(() => {})
   try { await navigator.clipboard.writeText(url); toast("Invite link copied") } catch { prompt("Send this link", url) }
 }

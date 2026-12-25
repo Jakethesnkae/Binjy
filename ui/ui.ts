@@ -1,19 +1,25 @@
-const $ = id => document.getElementById(id)
+const $ = (id: string) => document.getElementById(id)!
 const main = $("main")
 // Titles and errors come from remote servers, so everything goes in as text, never as HTML.
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
-const show = (...kids) => main.replaceChildren(...kids)
-const store = {get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} }}
+type Kid = Node | string
+type Props<T> = {[P in keyof T]?: P extends "style" | "autocomplete" ? string : NonNullable<T[P]> extends (this: any, e: infer E extends Event) => any ? ((e: E & {target: T}) => unknown) | null
+  : T[P] extends string ? T[P] | number : T[P]}
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<HTMLElementTagNameMap[K]> = {}, ...kids: Kid[]) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
+const show = (...kids: Kid[]) => main.replaceChildren(...kids)
+const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
 
 // The Android app adds its name to the browser's, and on a TV also that. It handles binjy: links itself.
 const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent)
-if (APP && !TV) navigator.share = async ({url}) => { location.href = "binjy:share?" + encodeURIComponent(url) }
+if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "binjy:share?" + encodeURIComponent(url ?? "") }
 if (TV) document.documentElement.dataset.tv = ""
 
-async function api(path, body) {
+class Failure extends Error { status?: number }
+const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
+const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
+async function api<T = unknown>(path: string, body?: object): Promise<T> {
   const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
   const d = await r.json().catch(() => null)
-  if (!r.ok) throw Object.assign(Error(d?.error || d?.message || "Something went wrong"), {status: r.status})
+  if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
   return d
 }
 
@@ -25,46 +31,47 @@ const ICONS = {settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2
   mail: "M5.5 5.5h13A2 2 0 0 1 20.5 7.5v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.5l8 5.5 8-5.5", plus: "M12 5v14M5 12h14", link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   close: "M6 6l12 12M18 6 6 18", sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9a4.5 4.5 0 0 1 0 6M18.8 6.5a8 8 0 0 1 0 11", muted: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16.5 9.5l5 5M21.5 9.5l-5 5", full: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   rewind: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5M10 9.5v5.5M13 11v2.5a1.5 1.5 0 0 0 3 0V11a1.5 1.5 0 0 0-3 0z", forward: "M20 12a8 8 0 1 1-2.5-5.8M20 4v4.5h-4.5M9 9.5v5.5M12 11v2.5a1.5 1.5 0 0 0 3 0V11a1.5 1.5 0 0 0-3 0z"}
-function icon(name) {
-  const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
+type Icon = keyof typeof ICONS
+function icon(name: Icon) {
+  const [svg, path] = (["svg", "path"] as const).map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
   svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[name]); svg.append(path)
   if (name === "play") svg.setAttribute("class", "solid")
   return svg
 }
-const round = (name, ariaLabel, onclick) => el("button", {className: "round", ariaLabel, title: ariaLabel, onclick}, icon(name))
-const itemLink = i => `#/item/${i.server}/${encodeURIComponent(i.id)}`
-const facts = (...list) => el("p", {className: "facts"}, ...list.filter(Boolean).map(t => el("span", {}, t)))
-const picture = (server, id, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
+const round = (name: Icon, ariaLabel: string, onclick?: () => unknown) => el("button", {className: "round", ariaLabel, title: ariaLabel, onclick}, icon(name))
+const itemLink = (i: {server: string, id: string}) => `#/item/${i.server}/${encodeURIComponent(i.id)}`
+const facts = (...list: (string | false | undefined)[]) => el("p", {className: "facts"}, ...list.filter((t): t is string => !!t).map(t => el("span", {}, t)))
+const picture = (server: string, id: string, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
 // A picture that falls back to the poster, then to the title in words.
-function art(i, size, id = i.poster) {
+function art(i: Card, size = "", id = i.poster) {
   const img = el("img", {alt: "", loading: "lazy", src: picture(i.server, id, size)})
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; img.src = picture(i.server, i.poster) }
   return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []))
 }
-const card = (i, server) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
-const wideCard = i => el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub))
-const grid = (items, server) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
-function shelf(r, many) {
+const card = (i: Card, server?: boolean) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
+const wideCard = (i: Card) => el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub))
+const grid = (items: Card[], server?: boolean) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
+function shelf(r: Shelf, many: boolean) {
   const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" ? wideCard(i) : card(i)))
-  const [back, next] = [["back", "Scroll back", -1], ["next", "Scroll forward", 1]].map(([name, label, way]) =>
+  const [back, next] = ([["back", "Scroll back", -1], ["next", "Scroll forward", 1]] as const).map(([name, label, way]) =>
     round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
   return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), el("h2", {}, r.title), ...(many ? [el("small", {}, r.serverName)] : []), back, next), row)
 }
-function avatar(name) {
-  const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt()) % 360, 7)
+function avatar(name: string) {
+  const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7)
   return el("div", {className: "avatar", title: name, style: `--h:${hue}`}, [...name.trim()][0]?.toUpperCase() ?? "?")
 }
-const problems = errors => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
-const clock = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
+const problems = (errors: Problem[]) => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
+const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
 
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
-function tint(img) {
+function tint(img?: HTMLImageElement) {
   const root = document.documentElement.style
   if (!img || prefs.color === false) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
   try {
-    const c = el("canvas", {width: 24, height: 24}).getContext("2d", {willReadFrequently: true})
+    const c = el("canvas", {width: 24, height: 24}).getContext("2d", {willReadFrequently: true})!
     c.drawImage(img, 0, 0, 24, 24)
     const px = c.getImageData(0, 0, 24, 24).data, bins = Array.from({length: 18}, () => [0, 0, 0])
     for (let n = 0; n < px.length; n += 4) {
@@ -80,33 +87,34 @@ function tint(img) {
   } catch { tint() }
 }
 // The artwork behind a title, loaded: wide if there is one, otherwise the poster out of focus.
-async function scene(i) {
+async function scene(i: Card) {
   for (const size of ["wide", ""]) {
     const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})
     try { await img.decode(); return img } catch {}
   }
 }
-function titled(i) {
+function titled(i: Card) {
   const h = el("h1", {}, i.title), logo = el("img", {alt: i.title, src: picture(i.server, i.poster, "logo")})
   logo.onload = () => h.replaceChildren(logo)
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
-const words = (i, ...kids) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName),
+const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName),
   ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...kids)
-function hero(i, ...kids) {
+function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, words(i, ...kids))
   scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
   return box
 }
 // The top of the home page: the first few titles, one at a time.
-function featured(items) {
-  const loaded = new Map(), many = items.length > 1
-  const load = n => loaded.get(n) ?? loaded.set(n, getItem(items[n].server, items[n].id).then(async i => [i, await scene(i)]).catch(() => null)).get(n)
-  const stage = el("div", {className: "stage"}), dots = items.map((i, n) => el("button", {ariaLabel: `Show ${i.title}`, onclick: () => go(n)}))
-  let at = 0, turn = 0, timer, moving = many && !calm.matches && prefs.featured !== false
+function featured(items: Card[]) {
+  type Loaded = Promise<[Item, HTMLImageElement | undefined] | null>
+  const loaded = new Map<number, Loaded>(), many = items.length > 1
+  const load = (n: number): Loaded => loaded.get(n) ?? loaded.set(n, getItem(items[n].server, items[n].id).then(async (i): Loaded => [i, await scene(i)]).catch(() => null)).get(n)!
+  const stage = el("div", {className: "stage"}), dots: HTMLButtonElement[] = items.map((i, n) => el("button", {ariaLabel: `Show ${i.title}`, onclick: () => go(n)}))
+  let at = 0, turn = 0, timer: number | undefined, moving = many && !calm.matches && prefs.featured !== false
   const pause = el("button", {className: "round", onclick: () => { moving = !moving; plan() }})
-  const box = el("section", {className: "hero featured", ariaLabel: "Featured"}, stage, el("div", {className: "pager", hidden: !many}, pause, ...dots))
+  const box: HTMLElement = el("section", {className: "hero featured", ariaLabel: "Featured"}, stage, el("div", {className: "pager", hidden: !many}, pause, ...dots))
   function plan() {
     clearTimeout(timer)
     pause.replaceChildren(icon(moving ? "pause" : "play")); pause.ariaLabel = moving ? "Stop changing titles" : "Change titles by itself"
@@ -117,10 +125,10 @@ function featured(items) {
       document.hidden || !$("player").hidden || stage.matches(":focus-within") || matchMedia("(hover: hover)").matches && stage.matches(":hover") ? plan() : go((at + 1) % items.length)
     }, 9000)
   }
-  async function go(n, first) {
+  async function go(n: number, first?: boolean): Promise<HTMLElement | null | void> {
     const mine = ++turn, got = await load(n)
     if (mine !== turn || !(first || box.isConnected)) return
-    if (!got) return first ? null : (at = n, plan())
+    if (!got) return first ? null : void (at = n, plan())
     at = n
     const [i, img] = got
     stage.replaceChildren(...(img ? [img] : []), words(i, ...controls(i)))
@@ -130,7 +138,7 @@ function featured(items) {
     plan()
     return box
   }
-  let from
+  let from: Touch
   box.addEventListener("touchstart", e => { from = e.touches[0] }, {passive: true})
   box.addEventListener("touchend", e => {
     const dx = e.changedTouches[0].clientX - from.clientX, dy = e.changedTouches[0].clientY - from.clientY
@@ -138,13 +146,13 @@ function featured(items) {
   }, {passive: true})
   return go(0, true)
 }
-const LANGUAGES = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
-const speaks = (track, want) => ({fra: "fre", deu: "ger", zho: "chi"}[track.lang] ?? track.lang) === want
-const preferred = (tracks, want) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
-const usualTracks = i => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
-function controls(i, chooseTracks) {
+const LANGUAGES: Record<string, string> = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
+const speaks = (track: Track, want: string) => (({fra: "fre", deu: "ger", zho: "chi"} as Record<string, string>)[track.lang] ?? track.lang) === want
+const preferred = (tracks: Track[], want?: string) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+const usualTracks = (i: Item): Tracks => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
+function controls(i: Item, chooseTracks?: boolean) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
-  const pick = (label, tracks, want, none) => {
+  const pick = (label: string, tracks: Track[], want?: string, none?: boolean): [HTMLSelectElement, HTMLElement[]] => {
     const chosen = preferred(tracks, want)
     const s = el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
     return [s, tracks.length > (none ? 0 : 1) ? [el("label", {className: "pick"}, el("span", {}, label), s)] : []]
@@ -174,149 +182,151 @@ function controls(i, chooseTracks) {
 }
 
 // ---------- lists and sheets, for everything that isn't watching
-const group = (...rows) => el("div", {className: "group"}, ...rows)
-function line({lead, title, sub, href, onclick, trail}) {
+const group = (...rows: Kid[]) => el("div", {className: "group"}, ...rows)
+function line({lead, title, sub, href, onclick, trail}: {lead?: Node, title: string, sub?: string, href?: string, onclick?: (() => unknown) | null, trail?: Node}) {
   const inside = [...(lead ? [lead] : []), el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), ...(trail ? [trail] : []), ...(href || onclick ? [icon("next")] : [])]
   return href ? el("a", {href}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
 }
-const badge = kind => el("i", {className: "badge"}, KINDS[kind][0][0])
-function sheet(title, ...kids) {
-  const box = el("dialog", {ariaLabel: title}, el("div", {className: "head"}, el("h2", {}, title), round("close", "Close", () => box.close())), ...kids)
+const badge = (kind: ServerType) => el("i", {className: "badge"}, KINDS[kind][0][0])
+function sheet(title: string, ...kids: Kid[]) {
+  const box: HTMLDialogElement = el("dialog", {ariaLabel: title}, el("div", {className: "head"}, el("h2", {}, title), round("close", "Close", () => box.close())), ...kids)
   box.onclick = e => { if (e.target === box) box.close() }
   box.onclose = () => box.remove()
   document.body.append(box); box.showModal()
   return box
 }
 // Asks again on the button itself before doing something that can't be undone.
-function sureButton(label, sure, act) {
-  const b = el("button", {type: "button", className: "danger", onclick: () => { if (b.textContent === sure) return act(); b.textContent = sure }, onblur: () => { b.textContent = label }}, label)
+function sureButton(label: string, sure: string, act: () => unknown) {
+  const b: HTMLButtonElement = el("button", {type: "button", className: "danger", onclick: () => { if (b.textContent === sure) return act(); b.textContent = sure }, onblur: () => { b.textContent = label }}, label)
   return b
 }
-function linkBox(about, url) {
-  const send = el("button", {type: "button", className: "main", onclick: async () => {
+function linkBox(about: string, url: string) {
+  const send: HTMLButtonElement = el("button", {type: "button", className: "main", onclick: async () => {
     if (navigator.share) return navigator.share({url}).catch(() => {})
-    try { await navigator.clipboard.writeText(url); send.textContent = "Copied" } catch { getSelection().selectAllChildren(code) }
-  }}, icon("link"), navigator.share ? "Share link" : "Copy link"), code = el("code", {}, url)
+    try { await navigator.clipboard.writeText(url); send.textContent = "Copied" } catch { getSelection()?.selectAllChildren(code) }
+  }}, icon("link"), "share" in navigator ? "Share link" : "Copy link"), code: HTMLElement = el("code", {}, url)
   return [el("p", {}, about), code, send]
 }
-// A form that says what happened. submit returns words to show, or nothing.
-function form(kids, label, submit) {
+// A form that says what went wrong, if anything did.
+function form(kids: Kid[], label: string, submit: () => Promise<unknown>) {
   const note = el("p", {role: "status"}), button = el("button", {className: "main"}, label)
   const f = el("form", {className: "form"}, ...kids, button, note)
   f.onsubmit = async e => {
     e.preventDefault(); button.disabled = true; note.className = ""; note.textContent = "Checking…"
-    try { note.textContent = await submit() || "" } catch (err) { note.className = "bad"; note.textContent = err.message }
+    try { await submit(); note.textContent = "" } catch (err) { note.className = "bad"; note.textContent = reason(err) }
     button.disabled = false
   }
   return f
 }
-function field(label, props, hint) {
+type Field = HTMLLabelElement & {input: HTMLInputElement}
+function field(label: string, props: Props<HTMLInputElement>, hint?: string): Field {
   const input = el("input", {required: true, ...props})
   return Object.assign(el("label", {}, label, input, ...(hint ? [el("small", {}, hint)] : [])), {input})
 }
 
 // ---------- pages
-let home, me
-let prefs = {}
-try { prefs = JSON.parse(store.get("prefs")) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const THEMES = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
-const posterSize = () => +prefs.poster || (innerWidth < 700 ? 124 : 168)
+let home: Home | null = null, me: User | undefined
+let prefs: Prefs = {}
+try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
+const THEMES: Record<string, string> = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
+const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
 function applyPrefs() {
-  document.documentElement.dataset.theme = THEMES[prefs.theme] ? prefs.theme : "charcoal"
+  document.documentElement.dataset.theme = prefs.theme && THEMES[prefs.theme] ? prefs.theme : "charcoal"
   document.documentElement.style.setProperty("--poster", posterSize() + "px")
   store.set("prefs", JSON.stringify(prefs))
 }
-let saving
-function setPref(name, value) {
+let saving = 0
+function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
   prefs = {...prefs, [name]: value}; applyPrefs()
   clearTimeout(saving)
-  saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("That wasn't saved: " + e.message)) }, 400)
+  saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("That wasn't saved: " + reason(e))) }, 400)
 }
-function toast(text) {
+function toast(text: string) {
   document.querySelector(".toast")?.remove()
   const t = el("p", {className: "toast", role: "alert"}, text)
   document.body.append(t); setTimeout(() => t.remove(), 5000)
 }
-const libraryKey = l => l.server + "/" + l.id
+const libraryKey = (l: Library) => l.server + "/" + l.id
 // A person's libraries in their own order. Ones they haven't placed yet come last.
-function myLibraries(all) {
-  const order = prefs.order ?? [], place = l => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
-  return home.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => place(a) - place(b))
+function myLibraries(all?: boolean) {
+  const order = prefs.order ?? [], place = (l: Library) => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
+  return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => place(a) - place(b))
 }
 async function loadHome() {
-  me = (await api("/api/auth/get-session"))?.user
-  if (!me) throw Object.assign(Error("Sign in first"), {status: 401})
-  const [mine, page] = await Promise.all([api("/api/prefs"), api("/api/home")])
+  me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
+  if (!me) throw failure("Sign in first", 401)
+  const [mine, page] = await Promise.all([api<Prefs | null>("/api/prefs"), api<Home>("/api/home")])
   if (!saving) prefs = mine ?? {}   // unless a change is still on its way
   home = page; applyPrefs()
   const hidden = prefs.hidden ?? []
   home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
-  $("side").replaceChildren(...[["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(me.role === "owner" ? [["activity", "Activity", "activity"]] : []), ["settings", "Settings", "settings"]]
-    .map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
+  const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(me.role === "owner" ? [["activity", "Activity", "activity"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
+  $("side").replaceChildren(...links.map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
 }
-const libraryLink = l => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
-const getItem = (server, id) => api("/api/item?" + new URLSearchParams({server, id}))
-const pages = {
+const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
+const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
+type Page = (() => void) | void
+const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async ""() {
     await loadHome()
-    const top = home.rows.length && await featured(home.rows[0].items.slice(0, 6))   // the page still works without it
-    const many = new Set(home.rows.map(r => r.serverName)).size > 1
+    const page = home!, top = page.rows.length && await featured(page.rows[0].items.slice(0, 6))   // the page still works without it
+    const many = new Set(page.rows.map(r => r.serverName)).size > 1
     return () => {
-      show(...(top ? [top] : []), ...problems(home.errors), ...home.rows.map(r => shelf(r, many)))
-      if (!home.rows.length && !home.errors.length) show(el("div", {className: "empty"}, ...(home.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
+      show(...(top ? [top] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
+      if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
         : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
     }
   },
-  async lib(server, id, kind) {
-    const lib = home.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
+  async lib(server, id) {
+    const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const all = grid([]), more = el("button", {}, "Show more")
     let start = 0
     const load = async () => {
       more.disabled = true
-      const d = await api(`/api/library?${new URLSearchParams({server: lib.server, id: lib.id, kind: lib.kind, start})}`)
+      const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: lib.server, id: lib.id, kind: lib.kind, start: String(start)})}`)
       all.append(...d.items.map(i => card(i))); start += d.items.length
       more.disabled = false; more.hidden = !d.more
     }
     more.onclick = () => load().catch(fail)
     await load()
-    const twice = l => home.libraries.some(o => o !== l && o.title === l.title)
+    const twice = (l: Library) => home!.libraries.some(o => o !== l && o.title === l.title)
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...myLibraries().map(l => {
       const a = el("a", {href: libraryLink(l)}, icon(l.kind), twice(l) ? `${l.title} (${l.serverName})` : l.title)
       if (l === lib) a.setAttribute("aria-current", "page")
       return a
     }))
-    const size = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
+    const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
     return () => { show(el("div", {className: "head"}, el("h1", {}, lib.title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
-    let turn = 0, wait
+    let turn = 0, wait: number | undefined
     const look = async () => {
       const q = box.value.trim(), mine = ++turn
       history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
       if (!q) return found.replaceChildren()
       try {
-        const d = await api("/api/search?" + new URLSearchParams({q}))
+        const d = await api<{items: Card[], errors: Problem[]}>("/api/search?" + new URLSearchParams({q}))
         if (mine === turn) found.replaceChildren(...problems(d.errors), d.items.length ? grid(d.items, true) : el("p", {}, `Nothing found for “${q}”. Check the spelling, or try fewer words.`))
-      } catch (e) { if (mine === turn) e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, e.message)) }
+      } catch (e) { if (mine === turn) e instanceof Failure && e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, reason(e))) }
     }
     box.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 300) }
     return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); q ? look() : box.focus() }
   },
   async activity() {
-    const d = await api("/api/activity")
+    const d = await api<{items: Watching[], errors: Problem[]}>("/api/activity")
     return () => show(el("h1", {}, "Activity"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
   async item(server, id) {
     const i = await getItem(server, id)
     if (i.kind !== "show") return () => show(hero(i, ...controls(i, true)))
-    const seasons = new Map()
+    const seasons = new Map<number | null, Episode[]>()
     for (const e of i.episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
-    const name = n => n === 0 ? "Specials" : `Season ${n ?? "?"}`
+    const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"})
-    const open = n => {
+    const open = (n: number | null) => {
       for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
       list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, art(i, "still", e.id),
         el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))))))
@@ -325,15 +335,15 @@ const pages = {
     open([...seasons.keys()].find(n => n !== 0) ?? 0)
     return () => show(hero(i), tabs, list)
   },
-  settings: (name, ...rest) => (SETTINGS[name] ?? SETTINGS.menu)(...rest),
+  settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
-    if (KINDS[kind]) return () => connectForm(kind)
-    return () => show(bar("Add a server", "#/settings/servers"), group(...Object.entries(KINDS).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))))
+    if (kind in KINDS) return () => connectForm(kind as ServerType)
+    return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))))
   },
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
-    catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
+    catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, reason(e)), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
     welcome("Join Binjy", "You're invited. Choose how to sign in from now on.", (error, back) => {
       const [name, email, password] = accountFields()
       gate("Join Binjy", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
@@ -366,30 +376,30 @@ const pages = {
 const PUBLIC = ["room", "invite", "forgot", "reset"]
 const logo = () => el("img", {src: "/icon.svg", alt: "", className: "logo"})
 // A page with one form on it, for people who aren't signed in.
-function gate(title, kids, submit, note = el("p", {className: "bad", role: "alert"})) {
+function gate(title: string, kids: Kid[], submit: () => unknown, note = el("p", {className: "bad", role: "alert"})) {
   frame(false)
   const f = el("form", {className: "gate"}, logo(), el("h1", {}, title), ...kids, note)
   f.onsubmit = async e => {
-    e.preventDefault(); note.textContent = ""; e.submitter.disabled = true
-    try { await submit() } catch (err) { note.textContent = err.message }
-    e.submitter.disabled = false
+    e.preventDefault(); const button = e.submitter as HTMLButtonElement; note.textContent = ""; button.disabled = true
+    try { await submit() } catch (err) { note.textContent = reason(err) }
+    button.disabled = false
   }
   show(f)
   return note
 }
-async function toGoogle(path, callbackURL) {
-  location.href = (await api(path, {provider: "google", callbackURL, errorCallbackURL: "/", disableRedirect: true})).url
+async function toGoogle(path: string, callbackURL: string) {
+  location.href = (await api<{url: string}>(path, {provider: "google", callbackURL, errorCallbackURL: "/", disableRedirect: true})).url
 }
 // The first thing people see: one big button for each way in. With only email set up, that is just the form.
-async function welcome(title, lead, form, error = "") {
+async function welcome(title: string, lead: string, form: (error: string, back: Kid[]) => unknown, error = ""): Promise<void> {
   frame(false)
-  const can = await api("/api/auth/options").catch(() => ({}))
+  const can = await api<SignIns>("/api/auth/options").catch((): SignIns => ({}))
   if (can.setup) return setup(can.setup)
   // Google refuses to show its sign-in inside other apps.
-  if (!can.google || APP) return form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”.")] : [])
+  if (!can.google || APP) return void form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”.")] : [])
   const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
   show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
-    el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
+    el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = reason(e) })}, "Continue with Google"),
     el("button", {onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in")])}, icon("mail"), "Continue with email"), note))
 }
 // Google sends people back with ?error=… when signing in didn't work.
@@ -400,7 +410,7 @@ function socialError() {
   if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Settings."
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
 }
-async function setup(state) {
+async function setup(state: string) {
   if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Binjy can only be claimed in its first hour. Restart it, then open this page again.")))
   const [name, email, password] = accountFields()
   gate("Set up Binjy", [el("p", {}, "This account will own this Binjy. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
@@ -410,7 +420,7 @@ async function setup(state) {
 }
 const accountFields = () => [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
   field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
-async function signUp(name, email, password) {
+async function signUp(name: Field, email: Field, password: Field) {
   const username = name.input.value
   await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
   location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
@@ -427,39 +437,39 @@ function login() {
 }
 
 // ---------- people, for the owner
-const refresh = box => { box?.close(); return route() }
-const inviteLine = i => line({lead: avatar(i.note), title: i.note, sub: "Invited, not joined yet", onclick: () => {
+const refresh = (box?: HTMLDialogElement) => { box?.close(); return route() }
+const inviteLine = (i: Invited) => line({lead: avatar(i.note), title: i.note, sub: "Invited, not joined yet", onclick: () => {
   const box = sheet(i.note, el("p", {}, "The link was only shown once. If it got lost, cancel this and make a new one."), sureButton("Cancel invite", "Tap again to cancel it", () => api("/api/people", {cancel: i.id}).then(() => refresh(box))))
 }})
-const personLine = p => line({lead: avatar(p.name), title: p.name, sub: p.role === "owner" ? "Owner" : p.email, onclick: p.role === "owner" ? null : () => {
-  const reset = el("button", {type: "button", onclick: async () => { const d = await api("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
+const personLine = (p: User) => line({lead: avatar(p.name), title: p.name, sub: p.role === "owner" ? "Owner" : p.email, onclick: p.role === "owner" ? null : () => {
+  const reset: HTMLButtonElement = el("button", {type: "button", onclick: async () => { const d = await api<{reset: string}>("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
   const box = sheet(p.name, el("p", {}, p.email), reset, sureButton(`Remove ${p.name}`, "Tap again to remove them", () => api("/api/people", {remove: p.id}).then(() => refresh(box))))
 }})
 function inviteSheet() {
   const name = field("Who is it for?", {maxLength: 60})
-  const f = form([name], "Create link", async () => { const d = await api("/api/people", {invite: name.input.value}); f.replaceWith(...linkBox("Send them this link. It works once, for 7 days.", d.link)); box.addEventListener("close", () => route()) })
+  const f: HTMLFormElement = form([name], "Create link", async () => { const d = await api<{link: string}>("/api/people", {invite: name.input.value}); f.replaceWith(...linkBox("Send them this link. It works once, for 7 days.", d.link)); box.addEventListener("close", () => route()) })
   const box = sheet("Invite someone", f)
 }
 
 // ---------- media servers
-const KINDS = {plex: ["Plex", "Approve Binjy on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
+const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Binjy on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
   emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
-function serverLine(c, everyone) {
+function serverLine(c: Server, everyone?: User[]) {
   const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
   return line({lead: badge(c.type), title: c.name, sub: c.mine ? [kind, shared].filter(Boolean).join(", ") : `${kind}, shared with you`, onclick: c.mine ? () => serverSheet(c, everyone) : null})
 }
-function serverSheet(c, everyone) {
+function serverSheet(c: Server, everyone?: User[]) {
   const note = el("p", {className: "bad", role: "alert"}), toggles = el("div", {className: "group"})
   const others = (everyone ?? []).filter(p => p.role !== "owner")
   const draw = () => {
     const all = c.shared.includes("*")
-    const toggle = (id, title, sub, off) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])),
+    const toggle = (id: string, title: string, sub: string, off = false) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])),
       el("input", {type: "checkbox", role: "switch", value: id, checked: off || c.shared.includes(id), disabled: off}))
     toggles.replaceChildren(toggle("*", "Everyone I invite", "Now and later"), ...others.map(p => toggle(p.id, p.name, "", all)))
   }
   toggles.onchange = async e => {
-    const people = e.target.value === "*" ? (e.target.checked ? ["*"] : []) : [...toggles.querySelectorAll("input:checked")].map(b => b.value)
-    try { c.shared = (await api("/api/connections", {share: c.id, with: people})).connections.find(x => x.id === c.id).shared } catch (err) { note.textContent = err.message }
+    const on = e.target as HTMLInputElement, people = on.value === "*" ? (on.checked ? ["*"] : []) : [...toggles.querySelectorAll<HTMLInputElement>("input:checked")].map(b => b.value)
+    try { c.shared = (await api<{connections: Server[]}>("/api/connections", {share: c.id, with: people})).connections.find(x => x.id === c.id)!.shared } catch (err) { note.textContent = reason(err) }
     draw()
   }
   draw()
@@ -467,7 +477,7 @@ function serverSheet(c, everyone) {
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { home = null; refresh(box) })))
   box.addEventListener("close", () => route())
 }
-function connectForm(kind) {
+function connectForm(kind: ServerType) {
   const address = field("Server address", {placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
@@ -476,53 +486,54 @@ function connectForm(kind) {
   }))
 }
 async function startPlex() {
-  const {key, client, code} = await api("/api/connect/plex", {})
+  const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", {})
   const back = `${location.origin}/?plex=${key}`
   history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
   location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Binjy", forwardUrl: back})
 }
-async function pickPlex(key) {
-  let d
+async function pickPlex(key: string) {
+  type Found = {id: string, name: string, owned: boolean}
+  let d: {approved: boolean, servers: Found[]} = {approved: false, servers: []}
   for (let tries = 0; tries < 5; tries++) {   // Plex can take a moment to pass the approval on
     d = await api("/api/connect/plex/" + encodeURIComponent(key))
     if (d.approved) break
     await new Promise(r => setTimeout(r, 1000))
   }
-  const sorry = (title, text) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
+  const sorry = (title: string, text: string) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
   if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Binjy.")
   if (!d.servers.length) return sorry("No Plex servers", "That Plex account has no servers of its own and none shared with it.")
   const note = el("p", {role: "status"})
-  const pick = async s => {
+  const pick = async (s: Found) => {
     note.className = ""; note.textContent = `Looking for ${s.name}…`
-    try { await api("/api/connect", {type: "plex", key, server: s.id}); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = e.message }
+    try { await api("/api/connect", {type: "plex", key, server: s.id}); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = reason(e) }
   }
   return () => show(bar("Choose a Plex server", "#/connect"), group(...d.servers.map(s => line({lead: badge("plex"), title: s.name, sub: s.owned ? "Your server" : "Shared with you", onclick: () => pick(s)}))), note)
 }
 
 // ---------- settings
-const bar = (title, back) => el("div", {className: "titlebar"}, el("a", {href: back, className: "round", ariaLabel: "Back"}, icon("back")), el("h1", {}, title))
-const pic = name => el("i", {className: "pic"}, icon(name))
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-const option = (title, sub, control) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
-const choose = (name, choices, number) => el("select", {className: "set", onchange: e => setPref(name, number ? +e.target.value : e.target.value)},
+const bar = (title: string, back: string) => el("div", {className: "titlebar"}, el("a", {href: back, className: "round", ariaLabel: "Back"}, icon("back")), el("h1", {}, title))
+const pic = (name: Icon) => el("i", {className: "pic"}, icon(name))
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
+const choose = (name: "theme" | "audio" | "subs" | "quality", choices: [string | number, string][]) => el("select", {className: "set", onchange: e => setPref(name, name === "quality" ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
-const onOff = name => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
-const QUALITY = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
+const onOff = (name: "color" | "featured") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
+const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
-const SETTINGS = {
+const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
-    const owner = me.role === "owner"
-    const [servers, team, set] = await Promise.all([api("/api/connections"), owner && api("/api/people"), owner && api("/api/settings")])
-    const hidden = home.libraries.length - myLibraries().length
+    const {name, email, role} = me!, owner = role === "owner"
+    const [servers, team, set] = await Promise.all([api<{connections: Server[]}>("/api/connections"), owner ? api<Team>("/api/people") : null, owner ? api<Settings>("/api/settings") : null])
+    const hidden = home!.libraries.length - myLibraries().length
     return () => show(el("h1", {}, "Settings"),
-      group(line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
+      group(line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
-        ...(owner ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
-      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"}),
+        ...(team ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
+      el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
-      ...(owner ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []))
+      ...(set ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []))
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     option("Theme", "", choose("theme", Object.entries(THEMES))),
@@ -530,14 +541,14 @@ const SETTINGS = {
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
     option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
   playback: () => () => show(bar("Video playback", "#/settings"), group(
-    option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY, true)),
+    option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
   libraries() {
     const list = el("div", {className: "group"})
-    const draw = focus => {
+    const draw = (focus?: [number, number]) => {
       const mine = myLibraries(true), hidden = prefs.hidden ?? []
-      const move = (n, by) => { const keys = mine.map(libraryKey); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; setPref("order", keys); draw([n + by, by]) }
+      const move = (n: number, by: number) => { const keys = mine.map(libraryKey); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; setPref("order", keys); draw([n + by, by]) }
       list.replaceChildren(...mine.map((l, n) => {
         const key = libraryKey(l), up = round("up", `Move ${l.title} up`, () => move(n, -1)), down = round("down", `Move ${l.title} down`, () => move(n, 1))
         up.disabled = !n; down.disabled = n === mine.length - 1
@@ -547,39 +558,39 @@ const SETTINGS = {
       }))
     }
     draw()
-    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, home.libraries.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(home.libraries.length ? [list] : []))
+    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, home!.libraries.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(home!.libraries.length ? [list] : []))
   },
   async servers() {
-    const [servers, team] = await Promise.all([api("/api/connections"), me.role === "owner" && api("/api/people")])
+    const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
     return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()))
   },
   async people() {
-    if (me.role !== "owner") return SETTINGS.menu()
-    const team = await api("/api/people")
+    if (me!.role !== "owner") return SETTINGS.menu()
+    const team = await api<Team>("/api/people")
     return () => show(bar("People", "#/settings"), group(...team.people.map(personLine), ...team.invites.map(inviteLine), line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Invite someone", sub: "Makes a link that works once", onclick: inviteSheet})))
   },
   async account() {
-    const [links, can] = await Promise.all([api("/api/auth/list-accounts"), api("/api/auth/options")])
+    const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
       : can.google && !APP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
     const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; prefs = {}; applyPrefs(); location.hash = "#/"; route() }
-    return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(me.name), el("div", {}, el("h2", {}, me.name), el("p", {}, me.email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
+    return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
 }
-function settingLines(s) {
-  const state = on => el("small", {}, on ? "On" : "Off")
-  const save = (box, body) => api("/api/settings", body).then(() => refresh(box))
-  const off = (what, label) => sureButton(label, "Tap again to turn it off", () => save(document.querySelector("dialog"), {[what]: null}))
+function settingLines(s: Settings) {
+  const state = (on: unknown) => el("small", {}, on ? "On" : "Off")
+  const save = (box: HTMLDialogElement, body: object) => api("/api/settings", body).then(() => refresh(box))
+  const off = (what: "google" | "mail", label: string) => sureButton(label, "Tap again to turn it off", () => save(document.querySelector("dialog")!, {[what]: null}))
   return [
     line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
       const here = location.origin
-      const box = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),
+      const box: HTMLDialogElement = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),
         ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Binjy runs.")]
           : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
     }}),
     line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {
       const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
-      const box = sheet("Google sign-in", el("p", {}, "In the Google Cloud console, make an OAuth client of type Web with this redirect address:"), el("code", {}, `${s.address}/api/auth/callback/google`),
+      const box: HTMLDialogElement = sheet("Google sign-in", el("p", {}, "In the Google Cloud console, make an OAuth client of type Web with this redirect address:"), el("code", {}, `${s.address}/api/auth/callback/google`),
         ...(s.address.startsWith("https:") ? [] : [el("p", {}, "Google only accepts https addresses, so set one as the main address first.")]),
         form([id, key], "Save", () => save(box, {google: {id: id.input.value, secret: key.input.value}})), ...(s.google ? [off("google", "Turn off Google sign-in")] : []))
     }}),
@@ -587,14 +598,14 @@ function settingLines(s) {
       const host = field("Mail server", {value: s.mail?.host ?? "", placeholder: "smtp.example.com"}), port = field("Port", {type: "number", min: 1, max: 65535, value: s.mail?.port ?? 465})
       const user = field("Username", {value: s.mail?.username ?? "", required: false, autocomplete: "off"}), pass = field("Password", {type: "password", autocomplete: "off", required: false, placeholder: s.mail ? "Saved" : ""})
       const from = field("Send from", {type: "email", value: s.mail?.from ?? ""})
-      const box = sheet("Email", el("p", {}, "Without it, you can still make reset links for people yourself."), form([host, port, user, pass, from], "Save",
+      const box: HTMLDialogElement = sheet("Email", el("p", {}, "Without it, you can still make reset links for people yourself."), form([host, port, user, pass, from], "Save",
         () => save(box, {mail: {host: host.input.value, port: +port.input.value, username: user.input.value, password: pass.input.value, from: from.input.value}})), ...(s.mail ? [off("mail", "Turn off email")] : []))
     }})]
 }
 
 // ---------- getting around
-const fail = e => e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again")))
-const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
+const fail = (e: unknown) => e instanceof Failure && e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {onclick: route}, "Try again")))
+const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 let visit = 0
 async function route() {
@@ -610,15 +621,15 @@ async function route() {
     if (!home && name) await loadHome()
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
-    if (name === "connect" && args[0] === "plex" && !args[1]) return   // on the way to Plex
+    if (!render) return   // on the way to Plex
     const paint = () => {
       frame(true); render()
       if (!main.querySelector(".hero")) tint()
       document.body.dataset.page = name
-      for (const a of $("side").children) a.hash === "#/" + (name === "connect" ? "settings" : name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+      for (const a of $("side").querySelectorAll("a")) a.hash === "#/" + (name === "connect" ? "settings" : name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
       scrollTo(0, 0)
     }
-    document.startViewTransition && !calm.matches ? document.startViewTransition(paint) : paint()
+    "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint) : paint()
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
