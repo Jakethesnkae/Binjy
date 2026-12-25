@@ -247,7 +247,11 @@ func (a *App) routes() http.Handler {
 		if err := read(w, r, &d); err != nil {
 			return nil, err
 		}
-		return a.hub.JoinPlay(r.Context(), d.Room, d.want())
+		var mine sources // none for guests without an account
+		if u, err := a.user(r); err == nil {
+			mine = u.all
+		}
+		return a.hub.JoinPlay(r.Context(), d.Room, d.want(), mine)
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))

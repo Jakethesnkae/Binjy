@@ -764,9 +764,33 @@ func TestDirect(t *testing.T) {
 	}
 
 	made := h.NewRoom(roomTitle{on: adapterFor(c), id: "7"}).(object)
-	answer, err := h.JoinPlay(t.Context(), made["room"].(string), Want{})
+	friend := c
+	friend.Token = "friend-" + token
+	answer, err := h.JoinPlay(t.Context(), made["room"].(string), Want{}, sources{adapterFor(friend)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, _ := url.Parse(fmt.Sprint(answer.(object)["direct"])); u.Query().Get("X-Plex-Token") != friend.Token {
+		t.Error("a friend with their own sign-in goes straight to the server, with that sign-in: ", u)
+	}
+	answer, err = h.JoinPlay(t.Context(), made["room"].(string), Want{}, sources{adapterFor(shared)})
 	if raw, _ := json.Marshal(answer); err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "direct") {
 		t.Errorf("a room guest got the host's sign-in: %s %v", raw, err)
+	}
+
+	named := func(kind, body string) Adapter {
+		s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { io.WriteString(rw, body) }))
+		t.Cleanup(s.Close)
+		return adapterFor(Connection{Type: kind, URL: s.URL, Trusted: true, Own: true})
+	}
+	plex, jelly := `{"MediaContainer":{"machineIdentifier":"one"}}`, `{"Id":"one"}`
+	other, here, box := named("plex", `{"MediaContainer":{"machineIdentifier":"two"}}`), named("plex", plex), named("jellyfin", jelly)
+	all := sources{other, box, here}
+	if all.same(t.Context(), named("plex", plex).Conn()) != here || all.same(t.Context(), named("jellyfin", jelly).Conn()) != box {
+		t.Error("the same server at another address")
+	}
+	if all.same(t.Context(), named("plex", "{}").Conn()) != nil || all.same(t.Context(), named("emby", jelly).Conn()) != nil {
+		t.Error("not the same server")
 	}
 	for _, kind := range []string{"jellyfin", "silo", "emby"} {
 		if q := adapterFor(Connection{Type: kind, Token: token}).Pass("d"); q.Get("api_key") != token || (q.Get("ApiKey") == token) == (kind == "emby") {

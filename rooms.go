@@ -184,13 +184,23 @@ func (h *Hub) roomTitle(key string) (roomTitle, error) {
 	return roomTitle{}, errGone
 }
 
-func (h *Hub) JoinPlay(ctx context.Context, room string, w Want) (any, error) {
+// JoinPlay starts the room's title for one member. Someone with their own sign-in to the same media server gets
+// the video straight from it, so the room itself only carries the remote. Everyone else gets it through Binjy.
+func (h *Hub) JoinPlay(ctx context.Context, room string, w Want, mine sources) (any, error) {
 	t, err := h.roomTitle(room)
 	if err != nil {
 		return nil, err
 	}
 	w.ID, w.Audio, w.Sub = t.id, t.audio, t.sub
-	answer, _, err := h.StartPlay(ctx, t.on, w) // always through Binjy: a guest must never hold the host's sign-in
+	if on := mine.same(ctx, t.on.Conn()); on != nil {
+		if answer, play, err := h.StartPlay(ctx, on, w); err == nil {
+			if at := play.direct(ctx); at != "" {
+				answer["direct"] = at
+				return answer, nil
+			}
+		}
+	}
+	answer, _, err := h.StartPlay(ctx, t.on, w) // never direct: a guest must not get the host's sign-in
 	return answer, err
 }
 

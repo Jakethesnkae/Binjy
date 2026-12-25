@@ -61,6 +61,32 @@ func (all sources) find(server string, ids ...string) (Adapter, error) {
 	return nil, errBadID
 }
 
+// same is this person's own sign-in to the media server that c is on, or nil. People may use different addresses for it.
+func (all sources) same(ctx context.Context, c *Connection) Adapter {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	for _, a := range all {
+		if a.Conn().Own && a.Conn().Type == c.Type && a.Conn().URL == c.URL {
+			return a
+		}
+	}
+	id := ""
+	for _, a := range all {
+		if !a.Conn().Own || a.Conn().Type != c.Type {
+			continue
+		}
+		if id == "" {
+			if id = c.serverID(ctx); id == "" {
+				return nil
+			}
+		}
+		if a.Conn().serverID(ctx) == id {
+			return a
+		}
+	}
+	return nil
+}
+
 type job[T any] struct {
 	on  Adapter
 	run func(context.Context) (T, error)

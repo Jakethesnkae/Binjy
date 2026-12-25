@@ -212,6 +212,22 @@ func (c *Connection) client() *http.Client {
 	return outside
 }
 
+// serverID is what the media server calls itself, whatever address it is reached at, or "".
+func (c *Connection) serverID(ctx context.Context) string {
+	var info struct {
+		ID             string `json:"Id"`
+		MediaContainer struct{ MachineIdentifier string }
+	}
+	path := "/System/Info/Public"
+	if c.Type == "plex" {
+		path = "/identity"
+	}
+	if fetch(ctx, c.client(), "GET", c.URL+path, nil, nil, &info) != nil {
+		return ""
+	}
+	return info.ID + info.MediaContainer.MachineIdentifier
+}
+
 func send(ctx context.Context, client *http.Client, method, address string, h http.Header, body any) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {

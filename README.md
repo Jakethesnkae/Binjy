@@ -50,11 +50,12 @@ Binjy handles sign-in, browsing and rooms. Video goes straight from your media s
 |---|---|
 | Someone who connected the media server with their own login | Straight from it, if it has a public address (`https`, when Binjy has that too) |
 | The same person, but their browser can't reach the server | Through Binjy, by itself |
-| Someone a server is shared with, or a guest in a room | Through Binjy, because going straight there would hand them the owner's login |
+| Someone in a watch-together room who has their own login to that server | Straight from it too. The room only carries the remote |
+| Someone a server is shared with, or a room guest without a login of their own | Through Binjy, because going straight there would hand them the owner's login |
 | Any server on a private network | Through Binjy, which then runs on that network too |
 
 So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
-traffic. Rooms and shared servers do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles always come through Binjy.
+traffic, in rooms too. Shared servers and guests without a login do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles always come through Binjy.
 
 To reach Binjy from outside, put an HTTPS reverse proxy or a private network such as Tailscale in front.
 
