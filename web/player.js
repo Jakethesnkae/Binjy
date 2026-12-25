@@ -95,6 +95,8 @@ function closePlayer(another) {
 
 // ---------- subtitles, drawn over the video with their own fonts and positions
 const LIB = "/lib/jassub-2.5.39/"
+// Android's in-app browser never shows what a worker draws with WebGL, so in the app the library has to do without. The app's own test checks this.
+const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace('"webgl2"', '"none"')], {type: "text/javascript"})) : LIB + "worker.js"
 async function draws(p) {
   const stopped = new AbortController()
   drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
@@ -103,7 +105,7 @@ async function draws(p) {
     if (!r.ok) throw Error("HTTP " + r.status)
     return r
   }
-  const [{default: JASSUB}, r] = await Promise.all([import(LIB + "jassub.js"), get("subs")])
+  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js"), get("subs"), penWorker()])
   const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
   let text = "", shown = 0
   const update = async () => {
@@ -114,7 +116,7 @@ async function draws(p) {
     const fonts = await (await get("fonts")).json()
     if (stopped.signal.aborted) return
     mine.pen = new JASSUB({video, subContent: whole, fonts: fonts.map(n => new URL(`${base}font/${n}`, location.href).href), queryFonts: false, defaultFont: "liberation sans",
-      availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl: LIB + "worker.js", wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
+      availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
       wasmWorkerUrl: LIB + "jassub-worker.js", modernWasmWorkerUrl: LIB + "jassub-worker-modern.js"})
     await mine.pen.ready
   }
