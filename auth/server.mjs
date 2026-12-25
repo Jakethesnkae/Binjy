@@ -20,8 +20,7 @@ if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString(
 const secret = readFileSync(secretFile, "utf8")
 
 // ---------- storage
-// Both names below are from when this was called Watchcloud. Changing either loses everyone's accounts and servers.
-const db = new DatabaseSync(join(data, "watchcloud.db"))
+const db = new DatabaseSync(join(data, "binjy.db"))
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, note TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -32,7 +31,7 @@ CREATE TABLE IF NOT EXISTS share (connection TEXT NOT NULL REFERENCES connection
 const all = (sql, ...a) => db.prepare(sql).all(...a), one = (sql, ...a) => db.prepare(sql).get(...a), run = (sql, ...a) => db.prepare(sql).run(...a)
 
 // Server tokens, the Google secret and the mail password are locked with the key in the secret file.
-const lock = Buffer.from(hkdfSync("sha256", secret, "", "watchcloud storage", 32))
+const lock = Buffer.from(hkdfSync("sha256", secret, "", "binjy storage", 32))
 function seal(text) {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", lock, iv)
   return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]).toString("base64")

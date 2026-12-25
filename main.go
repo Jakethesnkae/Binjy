@@ -372,7 +372,7 @@ func (a *App) roomPicture(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any, error) {
-	h := on.Headers("watchcloud")
+	h := on.Headers("binjy")
 	h.Set("Accept", "image/*")
 	address := on.Conn().URL + on.Picture(id, r.URL.Query().Get("size"))
 	res, err := send(r.Context(), on.Conn().client(), "GET", address, h, nil)

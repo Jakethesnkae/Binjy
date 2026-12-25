@@ -415,7 +415,7 @@ func plexCards(ms []plexItem) []Card {
 }
 
 func (p *Plex) Libraries(ctx context.Context) ([]Library, error) {
-	c, err := p.get(ctx, "/library/sections", "watchcloud", nil)
+	c, err := p.get(ctx, "/library/sections", "binjy", nil)
 	var out []Library
 	for _, d := range c.Directory {
 		if d.Type == "movie" || d.Type == "show" {
@@ -447,7 +447,7 @@ func (p *Plex) Rows(libraries []Library) []RowJob {
 
 // hubs reads the rows Plex shows on its own home page, collections included.
 func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
-	c, err := p.get(ctx, path, "watchcloud", url.Values{"count": {"20"}})
+	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}})
 	if errors.Is(err, statusError(404)) { // older Plex versions
 		return nil, nil
 	}
@@ -461,7 +461,7 @@ func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
 }
 
 func (p *Plex) section(ctx context.Context, library, kind, sort string, start, size int) ([]Card, error) {
-	c, err := p.get(ctx, "/library/sections/"+library+"/all", "watchcloud", url.Values{"type": {kind}, "sort": {sort},
+	c, err := p.get(ctx, "/library/sections/"+library+"/all", "binjy", url.Values{"type": {kind}, "sort": {sort},
 		"X-Plex-Container-Start": {strconv.Itoa(start)}, "X-Plex-Container-Size": {strconv.Itoa(size)}})
 	return plexCards(c.Metadata), err
 }
@@ -482,7 +482,7 @@ func (p *Plex) Items(ctx context.Context, library, kind string, start, size int)
 }
 
 func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
-	c, err := p.get(ctx, "/hubs/search", "watchcloud", url.Values{"query": {text}, "limit": {"20"}})
+	c, err := p.get(ctx, "/hubs/search", "binjy", url.Values{"query": {text}, "limit": {"20"}})
 	var out []Card
 	for _, h := range c.Hub {
 		if h.Type == "movie" || h.Type == "show" {
@@ -493,7 +493,7 @@ func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
 }
 
 func (p *Plex) metadata(ctx context.Context, id string) (plexItem, error) {
-	c, err := p.get(ctx, "/library/metadata/"+id, "watchcloud", nil)
+	c, err := p.get(ctx, "/library/metadata/"+id, "binjy", nil)
 	if err == nil && len(c.Metadata) == 0 {
 		err = statusError(404)
 	}
@@ -510,7 +510,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	}
 	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
 	if m.Type == "show" {
-		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "watchcloud", nil)
+		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "binjy", nil)
 		if err != nil {
 			return nil, err
 		}
@@ -695,7 +695,7 @@ func (p *Plex) Ping(ctx context.Context, play *Play) error { return p.tell(ctx, 
 func (p *Plex) Stop(ctx context.Context, play *Play) error { return p.tell(ctx, "stop", play) }
 
 func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
-	c, err := p.get(ctx, "/status/sessions", "watchcloud", nil)
+	c, err := p.get(ctx, "/status/sessions", "binjy", nil)
 	var out []Watching
 	for _, m := range c.Metadata {
 		if m.RatingKey != "" {
@@ -812,7 +812,7 @@ func (e *EmbyFamily) Headers(device string) http.Header {
 
 func (e *EmbyFamily) get(ctx context.Context, path string, q url.Values, out any) error {
 	q.Set("userId", e.UserID)
-	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("watchcloud"), nil, out)
+	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("binjy"), nil, out)
 }
 
 func embyCard(i embyItem) Card {

@@ -12,9 +12,6 @@ docker build -t binjy .
 docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v binjy:/data binjy
 ```
 
-Coming from Watchcloud, the old name? Keep its volume, so your accounts and servers come along: run `docker rm -f watchcloud`, then the command above
-with `-v watchcloud:/data` in place of `-v binjy:/data`.
-
 Open `http://YOUR-COMPUTER:8000` and create the owner account. Do this at home before making Binjy reachable from
 outside: a new one belongs to whoever opens it first. After an hour without an owner it locks until restarted.
 
@@ -79,7 +76,7 @@ left off, but watching here doesn't yet update your place on the server.
 
 ## On Android and Android TV
 
-The app is in [Binjy for Android](https://github.com/Jakethesnkae/Watchcloud-android). It shows these same pages full screen, and on a TV the arrows of the
+The app is in [Binjy for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
 remote move around in them (`web/remote.js`).
 
 ## Watch together

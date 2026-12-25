@@ -143,7 +143,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 	if err := read(w, r, &struct{}{}); err != nil {
 		return nil, err
 	}
-	pin := &plexPin{user: u.ID, client: "watchcloud-" + u.ID, made: time.Now()}
+	pin := &plexPin{user: u.ID, client: "binjy-" + u.ID, made: time.Now()}
 	var answer struct {
 		ID   int
 		Code string
