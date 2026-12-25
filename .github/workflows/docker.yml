@@ -1,0 +1,18 @@
+# Runs the README's command as it stands, then checks that Binjy answers and keeps its things in the folder.
+name: Docker
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read}
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo install -d -o 1000 -g 1000 /opt/binjy && sudo docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v /opt/binjy:/data $(sudo docker build -q https://github.com/${{ github.repository }}.git#${{ github.sha }})
+          for i in $(seq 30); do curl -fs localhost:8000/api/auth/options && break; sleep 1; done
+          curl -fs localhost:8000/player.js | grep -q openPlayer
+          sudo ls -la /opt/binjy | tee files; grep -q binjy.db files
+          echo "::notice::$(sudo docker stats --no-stream --format '{{.MemUsage}}' binjy), $(sudo docker image inspect --format '{{.Size}}' $(sudo docker inspect --format '{{.Image}}' binjy)) bytes, $(tail -n +4 files | awk '{print $NF}' | xargs)"
+      - if: failure()
+        run: echo "::error::$(sudo docker logs binjy 2>&1 | tail -20 | sed ':a;N;$!ba;s/\n/%0A/g')"

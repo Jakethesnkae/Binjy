@@ -8,9 +8,11 @@ Go serves the site, talks to your media servers and carries the video. The pages
 ## Set up
 
 ```sh
-docker build -t binjy .
-docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v binjy:/data binjy
+sudo install -d -o 1000 -g 1000 /opt/binjy && sudo docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v /opt/binjy:/data $(sudo docker build -q https://github.com/Jakethesnkae/Binjy.git#main)
 ```
+
+Everything Binjy keeps is in `/opt/binjy`. To update, run `sudo docker rm -f binjy` and then the same line again. If another app uses port 8000,
+change the first number, as in `-p 8123:8000`.
 
 Open `http://YOUR-COMPUTER:8000` and create the owner account. Do this at home before making Binjy reachable from
 outside: a new one belongs to whoever opens it first. After an hour without an owner it locks until restarted.
