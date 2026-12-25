@@ -19,23 +19,42 @@ function art(server, id, title) {
   img.onerror = () => img.replaceWith(el("div", {className: "art"}, title))
   return img
 }
-const card = i => el("a", {className: "card", href: itemLink(i)}, art(i.server, i.poster, i.title), el("b", {}, i.title), el("small", {}, i.sub || i.serverName))
+const card = i => el("a", {className: "card", href: itemLink(i)}, art(i.server, i.poster, i.title), el("b", {}, i.title), el("small", {}, i.sub || i.serverName), ...(i.code ? [el("small", {}, i.code)] : []))
+const line = i => [i.title, i.code, i.sub].filter(Boolean).join(" · ")
+const ICONS = {home: "M3 11 12 3l9 8M5 9.5V21h5v-6h4v6h5V9.5", movie: "M4 3h16v18H4zM8 3v18M16 3v18M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4",
+  show: "M3 5h18v12H3zM8 21h8", activity: "M3 12h4l3-8 4 16 3-8h4", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7"}
+function icon(name) {
+  const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("aria-hidden", "true"); path.setAttribute("d", ICONS[name]); svg.append(path)
+  return svg
+}
+function shelf(r, many) {
+  const row = el("div", {className: "row"}, ...r.items.map(card))
+  const [back, next] = [["back", "Scroll back", -1], ["next", "Scroll forward", 1]].map(([name, ariaLabel, way]) =>
+    el("button", {ariaLabel, onclick: () => row.scrollBy({left: way * row.clientWidth * .85, behavior: "smooth"})}, icon(name)))
+  const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
+  row.onscroll = ends; new ResizeObserver(ends).observe(row)
+  return [el("div", {className: "head"}, el("h2", {}, r.title, ...(many ? [" ", el("small", {}, r.serverName)] : [])), back, next), row]
+}
 const problems = errors => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
 
 let home
 async function loadHome() {
   home = await api("/api/home")
-  $("nav").replaceChildren(...[["#/", "Home"], ...home.libraries.map(l => [`#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`,
-    home.libraries.some(o => o !== l && o.title === l.title) ? `${l.title} (${l.serverName})` : l.title]), ["#/activity", "Activity"]]
-    .map(([href, text]) => el("a", {href}, text)))
+  $("side").replaceChildren(...[["#/", "Home", "home"], ...home.libraries.map(l => [`#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`,
+    home.libraries.some(o => o !== l && o.title === l.title) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ["#/activity", "Activity", "activity"]]
+    .map(([href, text, name]) => el("a", {href}, icon(name), text)))
 }
 
 const pages = {
   async ""() {
     await loadHome()
-    show(...problems(home.errors), ...home.libraries.filter(l => l.recent.length).flatMap(l => [
-      el("h2", {}, `Recently added in ${l.title}`, " ", el("small", {}, l.serverName)), el("div", {className: "row"}, ...l.recent.map(card))]))
-    if (!main.children.length) show(el("p", {}, "No movie or show libraries found on your servers."))
+    const many = new Set(home.rows.map(r => r.serverName)).size > 1
+    return () => {
+      $("where").textContent = "Home"
+      show(...problems(home.errors), ...home.rows.flatMap(r => shelf(r, many)))
+      if (!main.children.length) show(el("p", {}, "No movie or show libraries found on your servers."))
+    }
   },
   async lib(server, id, kind) {
     const lib = home.libraries.find(l => l.server == server && l.id == id)
@@ -49,24 +68,25 @@ const pages = {
     }
     more.onclick = () => load().catch(fail)
     await load()
-    return () => show(el("h1", {}, lib?.title ?? "Library"), grid, el("div", {className: "acts"}, more))
+    return () => { $("where").textContent = lib?.title ?? "Library"; show(grid, el("div", {className: "acts"}, more)) }
   },
   async search(q) {
     const d = await api("/api/search?" + new URLSearchParams({q}))
-    return () => show(el("h1", {}, `Results for “${q}”`), ...problems(d.errors), d.items.length ? el("div", {className: "grid"}, ...d.items.map(i => card({...i, sub: [i.sub, i.serverName].filter(Boolean).join(" · ")}))) : el("p", {}, "Nothing found."))
+    return () => { $("where").textContent = `Results for “${q}”`; show(...problems(d.errors), d.items.length ? el("div", {className: "grid"}, ...d.items.map(i => card({...i, sub: [i.sub, i.serverName].filter(Boolean).join(" · ")}))) : el("p", {}, "Nothing found.")) }
   },
   async activity() {
     const d = await api("/api/activity")
-    return () => show(el("h1", {}, "Now playing"), ...problems(d.errors), d.items.length ? el("ul", {className: "eps"}, ...d.items.map(p => el("li", {},
-      el("b", {}, p.title), el("small", {}, " " + [p.sub, p.paused && "Paused", p.user, p.device, p.serverName].filter(Boolean).join(" · ")),
-      el("progress", {max: 100, value: p.percent, ariaLabel: `${p.title} progress`})))) : el("p", {}, "Nobody is watching right now."))
+    return () => { $("where").textContent = "Now playing"; show(...problems(d.errors), d.items.length ? el("ul", {className: "eps"}, ...d.items.map(p => el("li", {},
+      el("b", {}, p.title), el("small", {}, " " + [p.code, p.sub, p.paused && "Paused", p.user, p.device, p.serverName].filter(Boolean).join(" · ")),
+      el("progress", {max: 100, value: p.percent, ariaLabel: `${p.title} progress`})))) : el("p", {}, "Nobody is watching right now.")) }
   },
   async item(server, id) {
     const i = await api("/api/item?" + new URLSearchParams({server, id}))
-    const body = el("div", {}, el("h1", {}, i.title), el("p", {className: "dim"}, [i.sub, i.serverName].filter(Boolean).join(" · ")))
+    const body = el("div", {}, el("h1", {}, i.title), el("p", {className: "dim"}, [i.code, i.sub, i.serverName].filter(Boolean).join(" · ")))
+    const page = (...kids) => () => { $("where").textContent = i.kind === "movie" ? "Movie" : i.kind === "show" ? "Show" : "Episode"; show(...kids) }
     if (i.kind === "show") {
       const seasons = Map.groupBy ? Map.groupBy(i.episodes, e => e.season) : i.episodes.reduce((m, e) => m.set(e.season, [...m.get(e.season) ?? [], e]), new Map())
-      return () => show(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview),
+      return page(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview),
         ...[...seasons].flatMap(([n, eps]) => [el("h2", {}, n === 0 ? "Specials" : `Season ${n ?? "?"}`), el("ul", {className: "eps"},
           ...eps.map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, `${e.episode ?? "–"}. ${e.title}`))))]))
     }
@@ -76,19 +96,21 @@ const pages = {
     }
     const [audio, audioLabel] = pick("Audio", i.audio), [sub, subLabel] = pick("Subtitles", i.subs, true)
     const choice = () => ({server: +server, id, audio: audio.value || null, sub: sub.value || null})
-    const title = [i.title, i.sub].filter(Boolean).join(" · ")
-    const play = el("button", {className: "main"}, "Play"), together = el("button", {}, "Watch together")
-    play.onclick = () => openPlayer(title, choice()).catch(playerFail)
+    const title = line(i)
+    const at = Math.floor(i.resume), clock = [at / 3600, at / 60 % 60, at % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:/, "")
+    const play = el("button", {className: "main"}, at ? `Resume at ${clock}` : "Play"), again = el("button", {hidden: !at}, "From the start"), together = el("button", {}, "Watch together")
+    play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
+    again.onclick = () => openPlayer(title, choice()).catch(playerFail)
     together.onclick = async () => {
       together.disabled = true
       try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
     }
-    body.append(el("div", {className: "acts"}, audioLabel, subLabel), el("div", {className: "acts"}, play, together))
-    return () => show(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview))
+    body.append(el("div", {className: "acts"}, audioLabel, subLabel), el("div", {className: "acts"}, play, again, together))
+    return page(el("div", {className: "detail"}, art(i.server, i.poster, i.title), body), el("p", {}, i.overview))
   },
   room(id) {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
-    document.body.className = ""; document.querySelector("header").hidden = true
+    frame(false)
     const name = el("input", {required: true, maxLength: 30, value: store.get("name") ?? "", autocomplete: "nickname"})
     const form = el("form", {className: "gate"}, el("h1", {}, "Watch together"), el("label", {}, "Your name", name), el("button", {className: "main"}, "Join"))
     form.onsubmit = e => { e.preventDefault(); store.set("name", name.value); joinRoom(id, name.value).catch(playerFail) }
@@ -97,7 +119,7 @@ const pages = {
 }
 
 function login() {
-  document.body.className = ""; document.querySelector("header").hidden = true
+  frame(false)
   const password = el("input", {type: "password", required: true, autocomplete: "current-password"}), note = el("p", {className: "bad", role: "alert"})
   const form = el("form", {className: "gate"}, el("h1", {}, "Watchcloud"), el("label", {}, "Password", password), el("button", {className: "main"}, "Sign in"), note)
   form.onsubmit = async e => {
@@ -108,6 +130,7 @@ function login() {
 }
 const fail = e => e.status === 401 ? login() : show(el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again"))
 
+const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = $("top").hidden = !on }
 let visit = 0
 async function route() {
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
@@ -119,8 +142,8 @@ async function route() {
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     render?.()
-    document.body.className = "in"; document.querySelector("header").hidden = false
-    for (const a of $("nav").children) a.getAttribute("href") === (location.hash || "#/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+    frame(true)
+    for (const a of $("side").children) a.getAttribute("href") === (location.hash || "#/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
     scrollTo(0, 0)
   } catch (e) { if (mine === visit) fail(e) }
 }
@@ -218,6 +241,9 @@ $("share").onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); $("share").textContent = "Copied" } catch { prompt("Send this link", location.href) }
 }
 
+const resize = px => document.documentElement.style.setProperty("--poster", px + "px")
+$("size").value = store.get("poster") ?? (innerWidth < 700 ? 112 : 158); resize($("size").value)
+$("size").oninput = e => { resize(e.target.value); store.set("poster", e.target.value) }
 $("search").onsubmit = e => { e.preventDefault(); const q = e.target.q.value.trim(); if (q) location.hash = "#/search/" + encodeURIComponent(q) }
 addEventListener("hashchange", route)
 route()

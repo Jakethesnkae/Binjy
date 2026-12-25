@@ -38,11 +38,18 @@ network as your media servers. In a cloud host, every stream would leave your ho
 again, and you would pay for that traffic. To reach it from outside, put an HTTPS reverse proxy or a private
 network such as Tailscale in front, and make sure the proxy sends `X-Forwarded-Proto`.
 
+## Home page
+
+Plex servers show the same rows as Plex's own home page, including continue watching and collections you pinned there.
+Jellyfin, Emby and Silo show recently added for each library.
+
 ## Playback
 
 H.264/AAC MP4 files play as they are. Everything else (MKV, HEVC, 10-bit anime, chosen subtitles) is converted by the
 media server, up to 1080p and 12 Mbps. Each person watching gets their own conversion, so three people need three.
 On Plex, choosing an audio or subtitle track also changes the remembered choice on the token owner's account.
+
+Plex titles resume where Plex left off, but watching here doesn't yet update your place in Plex.
 
 ## Watch together
 

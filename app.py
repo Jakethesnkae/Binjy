@@ -53,10 +53,12 @@ class Hub:
     def home(self):
         found, errors = self.gather([(n, a.libraries) for n, a in enumerate(self.adapters)])
         libraries = [lib for n, rows, _ in found for lib in self.tag(n, rows)]
-        rows, more = self.gather([(lib["server"], lambda lib=lib: self.adapters[lib["server"]].recent(lib["id"], lib["kind"]))
-                                  for lib in libraries])
-        return {"libraries": [{**lib, "recent": self.tag(n, items)} for lib, (n, items, _) in zip(libraries, rows)],
-                "errors": errors + more}
+        jobs = [(n, job) for n, a in enumerate(self.adapters) for job in a.rows([lib for lib in libraries if lib["server"] == n])
+                if not any(e["server"] == self.names[n] for e in errors)]
+        found, more = self.gather(jobs)
+        rows = [{"title": r["title"], "serverName": self.names[n], "items": self.tag(n, r["items"])}
+                for n, group, _ in found for r in group if r["items"]]
+        return {"libraries": libraries, "rows": rows, "errors": errors + more}
 
     def across(self, call):
         found, errors = self.gather([(n, lambda a=a: call(a)) for n, a in enumerate(self.adapters)])

@@ -53,13 +53,18 @@ def percent(position, duration):
     return min(100, round(100 * position / duration)) if position and duration else 0
 
 
-def card(id, kind, title, sub="", poster=None):
-    return {"id": str(id), "kind": kind, "title": title or "Unknown", "sub": str(sub or ""), "poster": str(poster or id)}
+def card(id, kind, title, sub="", poster=None, code=""):
+    return {"id": str(id), "kind": kind, "title": title or "Unknown", "sub": str(sub or ""), "code": code, "poster": str(poster or id)}
 
 
-def episode_sub(season, episode, title):
-    code = f"S{season} · E{episode}" if season is not None and episode is not None else ""
-    return " · ".join(filter(None, [code, title]))
+def episode_code(season, episode):
+    return f"S{season} · E{episode}" if season is not None and episode is not None else ""
+
+
+def recent_rows(adapter, libraries):
+    """One job per library, so a broken library never hides the others."""
+    return [lambda lib=lib: [{"title": f"Recently Added in {lib['title']}", "items": adapter.recent(lib["id"], lib["kind"])}]
+            for lib in libraries]
 
 
 class Plex:
@@ -75,13 +80,31 @@ class Plex:
 
     def card(self, m):
         if m.get("type") == "episode":
-            return card(m["ratingKey"], "episode", m.get("grandparentTitle"),
-                        episode_sub(m.get("parentIndex"), m.get("index"), m.get("title")), m.get("grandparentRatingKey"))
+            return card(m["ratingKey"], "episode", m.get("grandparentTitle"), m.get("title"), m.get("grandparentRatingKey"),
+                        episode_code(m.get("parentIndex"), m.get("index")))
+        if m.get("type") == "season":
+            return card(m["parentRatingKey"], "show", m.get("parentTitle"), m.get("title"), m["ratingKey"])
         return card(m["ratingKey"], m.get("type"), m.get("title"), m.get("year"))
 
     def libraries(self):
         return [{"id": d["key"], "title": d["title"], "kind": d["type"]}
                 for d in self.get("/library/sections").get("Directory", []) if d["type"] in ("movie", "show")]
+
+    def rows(self, libraries):
+        return [lambda: self.hubs("/hubs/continueWatching"),
+                lambda: self.hubs("/hubs/promoted") or [r for job in recent_rows(self, libraries) for r in job()]]
+
+    def hubs(self, path):
+        """The rows Plex shows on its own home page, collections included."""
+        try:
+            hubs = self.get(path, count=20).get("Hub", [])
+        except HTTPError as e:
+            if e.code == 404:  # older Plex versions
+                return []
+            raise
+        rows = [{"title": h["title"], "items": [self.card(m) for m in h.get("Metadata", [])
+                                                if m.get("type") in ("movie", "show", "season", "episode")]} for h in hubs]
+        return [r for r in rows if r["items"]]
 
     def items(self, library, kind, start, size):
         return self.section(library, 1 if kind == "movie" else 2, "titleSort", start, size)
@@ -100,7 +123,8 @@ class Plex:
 
     def item(self, id):
         m = self.get(f"/library/metadata/{id}")["Metadata"][0]
-        out = {**self.card(m), "overview": m.get("summary", ""), "episodes": [], "audio": [], "subs": []}
+        out = {**self.card(m), "overview": m.get("summary", ""), "resume": m.get("viewOffset", 0) / 1000,
+               "episodes": [], "audio": [], "subs": []}
         if m["type"] == "show":
             out["episodes"] = [{"id": e["ratingKey"], "season": e.get("parentIndex"), "episode": e.get("index"),
                                 "title": e.get("title", "")}
@@ -190,14 +214,17 @@ class EmbyFamily:
 
     def card(self, i):
         if i.get("Type") == "Episode":
-            return card(i["Id"], "episode", i.get("SeriesName"),
-                        episode_sub(i.get("ParentIndexNumber"), i.get("IndexNumber"), i.get("Name")), i.get("SeriesId"))
+            return card(i["Id"], "episode", i.get("SeriesName"), i.get("Name"), i.get("SeriesId"),
+                        episode_code(i.get("ParentIndexNumber"), i.get("IndexNumber")))
         return card(i["Id"], "show" if i.get("Type") == "Series" else "movie", i.get("Name"), i.get("ProductionYear"))
 
     def libraries(self):
         kinds = {"movies": "movie", "tvshows": "show"}
         return [{"id": f["ItemId"], "title": f["Name"], "kind": kinds[f["CollectionType"]]}
                 for f in self.get("/Library/VirtualFolders") if f.get("CollectionType") in kinds]
+
+    def rows(self, libraries):
+        return recent_rows(self, libraries)
 
     def list(self, **query):
         return [self.card(i) for i in self.get("/Items", Recursive="true", **query)["Items"]]
@@ -215,7 +242,7 @@ class EmbyFamily:
 
     def item(self, id):
         i = self.get("/Items", Ids=id, Fields="Overview,MediaSources,MediaStreams")["Items"][0]
-        out = {**self.card(i), "overview": i.get("Overview", ""), "episodes": [], "audio": [], "subs": []}
+        out = {**self.card(i), "overview": i.get("Overview", ""), "resume": 0, "episodes": [], "audio": [], "subs": []}
         if out["kind"] == "show":
             out["episodes"] = [{"id": e["Id"], "season": e.get("ParentIndexNumber"), "episode": e.get("IndexNumber"),
                                 "title": e.get("Name", "")} for e in self.get(f"/Shows/{id}/Episodes")["Items"]]
@@ -271,7 +298,8 @@ class Silo(EmbyFamily):
     def playing(self):
         rows = fetch(self.s["admin_url"] + "/api/v2/admin/sessions", {"Authorization": f"Bearer {self.s['token']}"})["items"]
         return [{**card(x.get("media_item_id"), x.get("media_type"), x.get("series_title") or x.get("media_title"),
-                        episode_sub(x.get("season_number"), x.get("episode_number"), x.get("media_title")) if x.get("series_title") else ""),
+                        x.get("media_title") if x.get("series_title") else "",
+                        code=episode_code(x.get("season_number"), x.get("episode_number"))),
                  "user": x.get("profile_name") or x.get("username", ""), "device": x.get("client_name", ""),
                  "paused": x.get("is_paused", False), "percent": percent(x.get("position_seconds"), x.get("file_duration"))}
                 for x in rows]

@@ -5,39 +5,49 @@
 <meta name="color-scheme" content="dark">
 <title>Watchcloud</title>
 <style>
-:root{--bg:#101417;--panel:#1a2024;--line:#2b3338;--text:#eef2f3;--dim:#9caab1;--accent:#5fd0b5;--bad:#ff9d92}
+:root{--bg:#1b1c1e;--side:#151618;--panel:#292b2e;--line:#34373b;--text:#f1f2f3;--dim:#a3a7ac;--accent:#5fd0b5;--bad:#ff9d92;--poster:112px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
-a{color:inherit;text-decoration:none}h1{font-size:1.5rem;margin:.2rem 0 .5rem}h2{font-size:1.1rem;margin:1.6rem 0 .6rem}
+body.in{display:grid;grid-template-columns:72px minmax(0,1fr)}
+a{color:inherit;text-decoration:none}h1{font-size:1.5rem;margin:.2rem 0 .5rem}
 button,input,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.6rem .9rem;min-height:44px;max-width:100%}
-button{cursor:pointer}button.main{background:var(--accent);border-color:var(--accent);color:#06231c;font-weight:600}
+button{cursor:pointer}button:disabled{opacity:.3;cursor:default}button.main{background:var(--accent);border-color:var(--accent);color:#06231c;font-weight:600}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:.6rem 1rem}
-header form{display:flex;gap:.6rem;align-items:center}header form a{font-weight:700;white-space:nowrap}header input{flex:1;min-width:0}
-nav{display:flex;gap:.4rem;overflow-x:auto;padding-top:.5rem;scrollbar-width:none}
-nav a{white-space:nowrap;padding:.45rem .8rem;border-radius:99px;color:var(--dim)}nav a[aria-current]{background:var(--panel);color:var(--accent)}
-main{padding:0 1rem 3rem}
-.row{display:flex;gap:.8rem;overflow-x:auto;padding:3px 3px .6rem;margin:0 -3px;scroll-snap-type:x proximity}
-.row .card{flex:0 0 clamp(108px,30vw,160px);scroll-snap-align:start}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:1rem .8rem;margin-top:1rem}
-.card{display:block;min-width:0;border-radius:8px}.card b,.card small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.card b{font-size:.9rem;font-weight:500;margin-top:.4rem}small,.dim{color:var(--dim);font-size:.82rem}
-.art{display:grid;place-items:center;aspect-ratio:2/3;width:100%;background:var(--panel);border-radius:8px;object-fit:cover;color:var(--dim);font-size:.8rem;text-align:center;padding:0}
-.bad{color:var(--bad)}.detail{display:grid;grid-template-columns:minmax(90px,200px) 1fr;gap:1rem;margin-top:1rem;align-items:start}
-.detail p{overflow-wrap:anywhere;max-width:65ch}.acts{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0}label{display:block;color:var(--dim);font-size:.85rem}label select,label input{display:block;margin-top:.2rem;color:var(--text)}
-.eps{list-style:none;padding:0;margin:0}.eps a{display:block;padding:.75rem 0;border-top:1px solid var(--line)}
+#side{position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;background:var(--side);padding:.5rem 0;scrollbar-width:none}
+#side a{display:grid;justify-items:center;gap:.2rem;padding:.65rem .25rem;border-left:3px solid transparent;font-size:.72rem;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+#side a[aria-current]{border-color:var(--accent);color:var(--accent)}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#top{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;background:var(--bg);padding:.5rem .8rem}
+#where{flex:1;font-size:1rem;font-weight:500;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#top input[type=range]{width:84px;padding:0;border:0;background:none;accent-color:var(--text)}#search{flex:1 1 100%}#search input{width:100%}
+main{padding:0 .8rem 3rem}
+.head{display:flex;align-items:center;gap:.4rem;margin-top:1.1rem}.head h2,h2{font-size:1.1rem;margin:0}.head h2{flex:1;min-width:0}main>h2{margin:1.6rem 0 .6rem}
+.head button{border:0;background:none;padding:0;width:44px;display:grid;place-items:center}
+.row{display:flex;gap:.9rem;overflow-x:auto;padding:3px 3px .4rem;margin:0 -3px;scroll-snap-type:x proximity;scrollbar-width:none}
+.row .card{flex:0 0 var(--poster);scroll-snap-align:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--poster),45%),1fr));gap:1.2rem .9rem;margin-top:1rem}
+.card{display:block;min-width:0;border-radius:6px}.card b,.card small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card b{font-size:.9rem;font-weight:500;margin-top:.45rem}small,.dim{color:var(--dim);font-size:.82rem}
+.art{display:grid;place-items:center;aspect-ratio:2/3;width:100%;background:var(--panel);border-radius:6px;object-fit:cover;color:var(--dim);font-size:.8rem;text-align:center}
+.bad{color:var(--bad)}.detail{display:grid;grid-template-columns:clamp(90px,30%,200px) minmax(0,1fr);gap:1rem;margin-top:1rem;align-items:start}
+.detail p,.detail h1{overflow-wrap:anywhere;max-width:65ch}.acts label{min-width:0;max-width:100%}.acts{display:flex;flex-wrap:wrap;gap:.6rem;margin:.8rem 0}label{display:block;color:var(--dim);font-size:.85rem}label select,label input{display:block;margin-top:.2rem;color:var(--text)}
+.eps{list-style:none;padding:0;margin:0}.eps a,.eps li>b:first-child{display:block;padding-top:.75rem}.eps a{padding-bottom:.75rem;border-top:1px solid var(--line)}
 progress{width:100%;height:5px;accent-color:var(--accent)}
 #player{position:fixed;inset:0;z-index:5;background:#000;display:flex;flex-direction:column}
 #player video{flex:1;min-height:0;width:100%;background:#000}
 .bar{display:flex;gap:.6rem;align-items:center;padding:.5rem .8rem;background:var(--bg)}.bar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gate{max-width:22rem;margin:18vh auto 0;padding:0 1rem;display:grid;gap:.9rem}
-@media(min-width:900px){body.in{display:grid;grid-template-columns:220px 1fr}body.in header{height:100vh;border:0;border-right:1px solid var(--line)}header form{flex-wrap:wrap}header input{flex-basis:100%}nav{flex-direction:column}nav a{border-radius:8px}main{min-width:0;padding:0 2rem 3rem}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+@media(min-width:700px){body.in{grid-template-columns:230px minmax(0,1fr)}#side a{display:flex;align-items:center;gap:.9rem;padding:.7rem 1.1rem;font-size:.95rem;text-align:left}#top{padding:.6rem 1.8rem}#search{flex:0 1 260px;order:-1}#where{order:-2}#top input[type=range]{width:110px}main{padding:0 1.8rem 3rem}}
 </style>
-<header hidden>
-  <form id="search" role="search"><a href="#/">Watchcloud</a><input type="search" name="q" aria-label="Search all servers" placeholder="Search all servers"></form>
-  <nav id="nav" aria-label="Libraries"></nav>
-</header>
-<main id="main" aria-live="polite"></main>
+<nav id="side" aria-label="Libraries" hidden></nav>
+<div>
+  <header id="top" hidden>
+    <h1 id="where"></h1>
+    <input id="size" type="range" min="84" max="220" aria-label="Poster size">
+    <form id="search" role="search"><input type="search" name="q" aria-label="Search all servers" placeholder="Search all servers"></form>
+  </header>
+  <main id="main" aria-live="polite"></main>
+</div>
 <section id="player" aria-label="Player" hidden>
   <div class="bar"><button id="close">Back</button><span id="what"></span><button id="share" hidden>Invite</button></div>
   <video id="video" controls playsinline></video>

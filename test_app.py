@@ -29,6 +29,10 @@ def film(**media):
 PLEX = {"/library/sections": {"MediaContainer": {"Directory": [{"key": "1", "title": "Movies", "type": "movie"}, {"key": "2", "title": "Photos", "type": "photo"}]}},
         "/status/sessions": {"MediaContainer": {"size": 0}}, "/library/sections/1/all": film(), "/library/metadata/7": film(), "/library/metadata/8": film(container="mkv"),
         "/hubs/search": {"MediaContainer": {"Hub": [{"type": "movie", "Metadata": [{"type": "movie", "ratingKey": "7", "title": "Film"}]}]}},
+        "/hubs/continueWatching": {"MediaContainer": {"Hub": [{"title": "Continue Watching", "Metadata": [
+            {"type": "episode", "ratingKey": "9", "title": "Pilot", "grandparentTitle": "Show", "grandparentRatingKey": "3", "parentIndex": 1, "index": 2}]}]}},
+        "/hubs/promoted": {"MediaContainer": {"Hub": [{"title": "Holiday List", "Metadata": film()["MediaContainer"]["Metadata"]}, {"title": "Songs", "Metadata": [{"type": "album", "ratingKey": "4"}]},
+            {"title": "New Seasons", "Metadata": [{"type": "season", "ratingKey": "5", "parentRatingKey": "3", "title": "Season 1", "parentTitle": "Show"}]}]}},
         "/library/parts/5": None, "/library/parts/5/1/file.mp4": VIDEO, "/video/:/transcode/universal/decision": {"MediaContainer": {"generalDecisionCode": 1001}},
         "/video/:/transcode/universal/start.m3u8": b"#EXTM3U\n", "/video/:/transcode/universal/ping": None, "/video/:/transcode/universal/stop": None}
 seen = []
@@ -116,7 +120,13 @@ cookie = r.headers["Set-Cookie"].split(";")[0]
 home = call("/api/home")
 assert [(l["serverName"], l["title"]) for l in home["libraries"]] == [("P", "Movies"), ("J", "Anime"), ("E", "Anime"), ("S", "Anime")], home
 assert {e["server"] for e in home["errors"]} == {"down", "redir"} and not leaks
-assert home["libraries"][1]["recent"][0] == {"id": "e1", "kind": "episode", "title": "Show", "sub": "S1 · E2 · Pilot", "poster": "s1", "server": 1, "serverName": "J"}
+assert [(r["serverName"], r["title"]) for r in home["rows"]] == [("P", "Continue Watching"), ("P", "Holiday List"), ("P", "New Seasons"),
+    ("J", "Recently Added in Anime"), ("E", "Recently Added in Anime"), ("S", "Recently Added in Anime")], home["rows"]
+assert home["rows"][3]["items"][0] == {"id": "e1", "kind": "episode", "title": "Show", "sub": "Pilot", "code": "S1 · E2", "poster": "s1", "server": 1, "serverName": "J"}
+assert home["rows"][2]["items"][0]["id"] == "3", "a season opens its show"
+hubs = {k: PLEX.pop(k) for k in list(PLEX) if k.startswith("/hubs/") and k != "/hubs/search"}
+assert call("/api/home")["rows"][0]["title"] == "Recently Added in Movies", "older Plex servers fall back to recently added"
+PLEX.update(hubs)
 item = call("/api/item?server=1&id=e1")
 assert item["audio"][0]["default"] and item["subs"] == [{"id": "3", "label": "English", "default": False}]
 assert len(call("/api/search?q=film")["items"]) == 4
