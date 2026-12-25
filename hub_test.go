@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -25,9 +27,12 @@ var video = bytes.Repeat([]byte("0123456789abcdef"), 640)
 const jfItem = `{"Id":"e1","Type":"Episode","Name":"Pilot","SeriesName":"Show","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":200,"UserData":{"PlayedPercentage":50,"PlaybackPositionTicks":70000000},
 "MediaSources":[{"Id":"e1","DefaultAudioStreamIndex":1,"MediaStreams":[{"Type":"Audio","Index":1,"DisplayTitle":"Japanese"},{"Type":"Subtitle","Index":3,"Language":"eng","DisplayTitle":"English"}]}]}`
 
-func plexFilm(id, container string) string {
-	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"h264","audioCodec":"aac","bitrate":9000,
-"Part":[{"id":5,"key":"/library/parts/5/1/file.mp4","Stream":[{"streamType":2,"id":11,"displayTitle":"English","selected":true},{"streamType":3,"id":12,"displayTitle":"English subs"}]}]}]}`, id, container)
+func plexFilm(id, container string) string { return plexVideo(id, container, "h264", 8, 9000) }
+func plexVideo(id, container, codec string, depth, bitrate int) string {
+	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"%s","audioCodec":"aac","bitrate":%d,
+"Part":[{"id":5,"key":"/library/parts/5/1/file.%s","Stream":[{"streamType":1,"id":10,"index":0,"codec":"%s","bitDepth":%d},{"streamType":2,"id":11,"index":1,"codec":"aac","displayTitle":"English","selected":true},
+{"streamType":2,"id":14,"index":2,"codec":"ac3","displayTitle":"Japanese"},{"streamType":3,"id":12,"index":3,"codec":"pgs","displayTitle":"English signs"},{"streamType":3,"id":13,"index":2,"codec":"ass","displayTitle":"English"},
+{"streamType":3,"id":15,"codec":"srt","key":"/library/streams/15","displayTitle":"English file"}]}]}]}`, id, container, codec, bitrate, container, codec, depth)
 }
 func plexBox(kind, inner string) string { return `{"MediaContainer":{"` + kind + `":[` + inner + `]}}` }
 
@@ -55,6 +60,10 @@ func plexRoutes() map[string]string {
 		"/library/sections/1/all":     plexBox("Metadata", plexFilm("7", "mp4")),
 		"/library/metadata/7":         plexBox("Metadata", plexFilm("7", "mp4")),
 		"/library/metadata/8":         plexBox("Metadata", plexFilm("8", "mkv")),
+		"/library/metadata/20":        plexBox("Metadata", plexVideo("20", "mkv", "hevc", 10, 9000)),
+		"/library/metadata/21":        plexBox("Metadata", plexVideo("21", "mkv", "h264", 10, 9000)),
+		"/library/metadata/22":        plexBox("Metadata", plexVideo("22", "mkv", "hevc", 8, 60000)),
+		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
 		"/hubs/promoted":              plexBox("Hub", `{"title":"Holiday List","Metadata":[`+plexFilm("7", "mp4")+`]},{"title":"Songs","Metadata":[{"type":"album","ratingKey":"4"}]},{"title":"New Seasons","Metadata":[{"type":"season","ratingKey":"5","parentRatingKey":"3","title":"Season 1","parentTitle":"Show"}]}`),
@@ -317,6 +326,128 @@ func TestPlaying(t *testing.T) {
 	w.call("", 404, p.URL, nil)
 	w.call("member", 400, "/api/play", object{"server": "J", "id": "../x"})
 	w.call("member", 400, "/api/play", object{"server": "J", "id": "e1", "audio": "x"})
+}
+
+// How a file reaches the browser decides how fast it starts: as it is, repackaged, or converted.
+func TestPlexChoices(t *testing.T) {
+	w := newWorld(t)
+	modern := []string{"hevc", "hevc-10", "h264-10", "mkv:h264", "ac3"}
+	for _, c := range []struct {
+		name, id, audio, sub string
+		can                  []string
+		draw                 bool
+		quality              int
+		how                  string
+		subs                 bool
+		profile, burn, put   string // parts of the request to Plex
+	}{
+		{name: "mkv the browser can open", id: "8", can: modern, how: "original"},
+		{name: "mkv it can't", id: "8", how: "copy", profile: "container=mpegts&videoCodec=h264&", burn: "none"},
+		{name: "subtitles drawn by the browser", id: "8", sub: "13", can: modern, draw: true, how: "original", subs: true},
+		{name: "subtitles it can't draw", id: "8", sub: "13", can: modern, how: "convert", burn: "burn", put: "subtitleStreamID=13"},
+		{name: "picture subtitles", id: "8", sub: "12", can: modern, draw: true, how: "convert", burn: "burn", put: "subtitleStreamID=12"},
+		{name: "another soundtrack", id: "8", audio: "14", can: modern, how: "copy", profile: "aac,mp3,ac3)", put: "audioStreamID=14"},
+		{name: "10-bit HEVC it plays", id: "20", can: modern, how: "copy", profile: "container=mp4&videoCodec=h264,hevc&"},
+		{name: "10-bit HEVC it doesn't", id: "20", can: []string{"hevc"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "10-bit anime it plays", id: "21", can: modern, how: "original"},
+		{name: "10-bit anime it doesn't", id: "21", can: []string{"mkv:h264"}, how: "convert", profile: "video.bitDepth&value=8"},
+		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
+		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
+	} {
+		w.mu.Lock()
+		w.seen = nil
+		w.mu.Unlock()
+		var p struct {
+			started
+			How  string
+			Subs bool
+		}
+		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
+		var decision, put string
+		for _, u := range w.seen {
+			if strings.HasSuffix(u.Path, "/decision") {
+				q, _ := url.ParseQuery(u.RawQuery)
+				decision = q.Get("X-Plex-Client-Profile-Extra")
+				if c.burn != "" && q.Get("subtitles") != c.burn {
+					t.Errorf("%s: subtitles=%s", c.name, q.Get("subtitles"))
+				}
+			}
+			if u.Path == "/library/parts/5" {
+				put = u.RawQuery
+			}
+		}
+		if p.How != c.how || p.Subs != c.subs || p.HLS != (c.how != "original") || !strings.Contains(decision, c.profile) || put != c.put {
+			t.Errorf("%s: %+v, profile %q, remembered %q", c.name, p, decision, put)
+		}
+	}
+}
+
+func TestJellyfinProfile(t *testing.T) {
+	jelly, emby := EmbyFamily{Connection{Type: "jellyfin"}}, EmbyFamily{Connection{Type: "emby"}}
+	text := func(e EmbyFamily, w Want) string { raw, _ := json.Marshal(e.browserProfile(w)); return string(raw) }
+	modern := Want{Can: []string{"hevc", "mkv:h264", "opus"}, Draw: true}
+	for _, c := range []struct {
+		name, got string
+		has, not  string
+	}{
+		{"modern", text(jelly, modern), `"AudioCodec":"aac,mp3,opus","Container":"mkv","Type":"Video","VideoCodec":"h264"`, `"Format":"ass","Method":"Encode"`},
+		{"modern pieces", text(jelly, modern), `"VideoCodec":"h264,hevc"`, `"Container":"ts"`},
+		{"emby", text(emby, modern), `"Container":"ts"`, `"Container":"mp4","Context"`},
+		{"plain", text(jelly, Want{}), `"Format":"ass","Method":"Encode"`, "hevc,"},
+		{"limited", text(jelly, Want{Kbps: 4000}), `"MaxStreamingBitrate":4000000`, "mkv"},
+	} {
+		if !strings.Contains(c.got, c.has) || strings.Contains(c.got, c.not) {
+			t.Errorf("%s: %s", c.name, c.got)
+		}
+	}
+}
+
+func TestSubtitles(t *testing.T) {
+	if !canExtract {
+		t.Skip("needs ffmpeg")
+	}
+	w := newWorld(t)
+	dir := t.TempDir()
+	os.WriteFile(dir+"/s.ass", []byte("[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Sign,My Font,40\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.10,0:00:00.90,Sign,,0,0,0,,{\\pos(1,2)}Hello\n"), 0o600)
+	os.WriteFile(dir+"/f.ttf", append([]byte("\x00\x01\x00\x00"), "font bytes"...), 0o600)
+	os.WriteFile(dir+"/cover.txt", []byte("not a font"), 0o600)
+	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", "-f", "lavfi", "-i", "sine=d=1", "-i", dir+"/s.ass", "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-c:a", "aac", "-c:s", "ass",
+		"-attach", dir+"/cover.txt", "-metadata:s:t:0", "mimetype=text/plain", "-attach", dir+"/f.ttf", "-metadata:s:t:1", "mimetype=font/ttf", "-metadata:s:t:1", "filename=../../escape.ttf", dir+"/v.mkv").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	file, _ := os.ReadFile(dir + "/v.mkv")
+	w.mu.Lock()
+	w.plex["/library/parts/5/1/file.mkv"] = string(file)
+	w.mu.Unlock()
+	play := func(sub string) string {
+		var p started
+		w.json("member", "/api/play", object{"server": "P", "id": "8", "sub": sub, "can": []string{"mkv:h264"}, "draw": true}, &p)
+		return "/play/" + p.Play + "/-/"
+	}
+	inside := play("13")
+	if got := string(w.call("", 200, inside+"subs", nil)); !strings.Contains(got, "{\\pos(1,2)}Hello") || !strings.Contains(got, "Style: Sign,My Font") {
+		t.Errorf("styling lost: %s", got)
+	}
+	var fonts []int
+	w.json("", inside+"fonts", nil, &fonts)
+	if !slices.Equal(fonts, []int{1}) {
+		t.Errorf("only real fonts count: %v", fonts)
+	}
+	if got := w.call("", 200, inside+"font/1", nil); !strings.HasSuffix(string(got), "font bytes") {
+		t.Errorf("%q", got)
+	}
+	for _, bad := range []string{"font/0", "font/9", "font/-1", "font/x"} {
+		w.call("", 404, inside+bad, nil)
+	}
+	if got := string(w.call("", 200, play("15")+"subs", nil)); !strings.Contains(got, "From a file") || !strings.Contains(got, "[Events]") {
+		t.Errorf("a plain subtitle file must arrive in the same format: %s", got)
+	}
+	w.mu.Lock()
+	w.plex["/library/parts/5/1/file.mkv"] = "not a video"
+	w.mu.Unlock()
+	w2 := play("12") // picture subtitles are burned in, so there is nothing to draw
+	w.call("", 404, w2+"subs", nil)
 }
 
 func TestRooms(t *testing.T) {

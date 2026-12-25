@@ -11,6 +11,7 @@ Order matters more than dates. Each phase is worth using on its own.
 - [x] Plex home rows: recently released, pinned collections
 - [x] Browser playback with audio and subtitle choice
 - [x] Settings: theme, playback quality, languages and library order, saved per person
+- [x] Fast start: original files, copied video, and subtitles drawn by the browser
 - [x] Watch-together rooms by invite link
 - [x] Go backend
 - [x] Accounts by invite: username or email, Google
@@ -21,7 +22,7 @@ Order matters more than dates. Each phase is worth using on its own.
 Nothing later matters until this is true.
 
 - [ ] Build the Docker image and run it
-- [ ] Plex: browse, play an MP4, play an MKV, burn in anime subtitles, resume
+- [ ] Plex: browse, play an MP4, play an MKV, show anime subtitles, resume
 - [ ] Repeat for Jellyfin, Emby and Silo
 - [ ] Two people in a room on different networks
 - [ ] HTTPS access from outside the home

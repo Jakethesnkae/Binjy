@@ -56,11 +56,23 @@ continue watching and recently added for each library.
 
 ## Playback
 
-H.264/AAC MP4 files play as they are. Everything else (MKV, HEVC, 10-bit anime, chosen subtitles) is converted by the
-media server, up to 1080p and 12 Mbps. Each person watching gets their own conversion, so three people need three.
-On Plex, choosing an audio or subtitle track also changes the remembered choice on the token owner's account.
+Watchcloud asks each browser what it can play, then picks the quickest way that works:
 
-Titles resume where the server left off, but watching here doesn't yet update your place on the server.
+1. **Original:** the file is sent as it is. This includes MKV in browsers that open it, such as current Chrome.
+2. **Original picture:** the server copies the video and only repackages it, or changes the sound.
+3. **Converted:** the server re-encodes the video. This is the slow one, and only a last resort.
+
+The player shows which one it used and how long it took to start, next to the time. If a quick way fails on some device,
+the player switches to a converted version by itself.
+
+Text subtitles (SRT, ASS, WebVTT) are drawn by the browser over the video, with the styling, positions and fonts from the file, so they don't
+force a conversion. For a Plex file with built-in subtitles, Watchcloud reads through the file once to collect them. That is quick
+when it runs on the same network as Plex, and lines appear as they are found. Picture subtitles (PGS, VobSub) still have to be converted into the video,
+as do all subtitles on iPhones.
+
+Under Settings, a quality below Original limits the data used, which usually means converting. On Plex, choosing another
+soundtrack, or subtitles that get converted, also changes the remembered choice on that Plex account. Titles resume where the server
+left off, but watching here doesn't yet update your place on the server.
 
 ## Watch together
 
@@ -81,5 +93,7 @@ go test ./...
 cd auth && npm ci && npm test
 ```
 
-Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/hls.LICENSE`).
+Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/lib/hls.LICENSE`).
 Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typeface, SIL Open Font License (`web/font.LICENSE`).
+Includes [JASSUB](https://github.com/ThaUnknown/jassub) 2.5.39, which draws subtitles with libass. It is bundled from the published npm package with
+esbuild, and its parts are under several licenses, including LGPL-2.1-or-later. Its files in `web/lib/jassub-2.5.39` can be replaced with your own build.

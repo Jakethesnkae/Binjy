@@ -145,6 +145,13 @@ function controls(i, chooseTracks) {
   const [audio, audioLabel] = pick("Audio", i.audio, prefs.audio), [sub, subLabel] = pick("Subtitles", i.subs, prefs.subs, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = [i.title, i.code, i.sub].filter(Boolean).join("  "), at = Math.floor(i.resume)
+  if (chooseTracks) {
+    const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice()) }, 250)
+    // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
+    const usual = () => !audio.value || audio.value === (i.audio.find(t => t.default) ?? i.audio[0])?.id
+    audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
+    if (usual()) soon()
+  }
   const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`
   const play = at && i.length > at ? el("button", {className: "main", ariaLabel: `Resume, ${time}`}, icon("play"), el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time)
     : el("button", {className: "main"}, icon("play"), "Play")
@@ -489,7 +496,7 @@ const option = (title, sub, control) => el("label", {}, el("span", {}, el("b", {
 const choose = (name, choices, number) => el("select", {className: "set", onchange: e => setPref(name, number ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
 const onOff = name => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
-const QUALITY = [[0, "Best"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
+const QUALITY = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 const SETTINGS = {
   async menu() {
@@ -511,7 +518,7 @@ const SETTINGS = {
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
     option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
   playback: () => () => show(bar("Video playback", "#/settings"), group(
-    option("Quality", "Best is up to 1080p at 12 Mbps, High 8, Medium 720p at 4, Low 480p at 1.5", choose("quality", QUALITY, true)),
+    option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY, true)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
   libraries() {

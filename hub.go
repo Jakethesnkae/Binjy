@@ -49,9 +49,12 @@ type Hub struct {
 	// shortcut: rooms live in memory, so a restart ends them; store them if that ever matters
 	plays map[string]*Play
 	rooms map[string]*Room
+	subs  map[string]*subJob
 }
 
-func newHub() *Hub { return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}} }
+func newHub() *Hub {
+	return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}, subs: map[string]*subJob{}}
+}
 
 // sources are the servers one person may use.
 type sources []Adapter
@@ -183,6 +186,12 @@ func (h *Hub) prune() { // call with mu held
 			delete(h.plays, k)
 		}
 	}
+	for k, j := range h.subs {
+		if j.idle(time.Hour) {
+			j.remove()
+			delete(h.subs, k)
+		}
+	}
 	for k, r := range h.rooms {
 		if r.used.Before(old) {
 			delete(h.rooms, k)
@@ -190,20 +199,24 @@ func (h *Hub) prune() { // call with mu held
 	}
 }
 
-func (h *Hub) StartPlay(ctx context.Context, a Adapter, id, audio, sub string, kbps int) (any, error) {
-	device := rand.Text() // one per viewer, so two people never share or kill one conversion
-	play, err := a.Play(ctx, id, audio, sub, device, quality(kbps))
+func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (any, error) {
+	if w.Kbps != 0 {
+		w.Kbps = max(w.Kbps, 500)
+	}
+	w.Draw = w.Draw && canExtract
+	w.Device = rand.Text() // one per viewer, so two people never share or kill one conversion
+	play, err := a.Play(ctx, w)
 	if err != nil {
 		return nil, err
 	}
-	play.on, play.Device, play.used = a, device, time.Now()
+	play.on, play.Device, play.used = a, w.Device, time.Now()
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.prune()
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
-	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS}, nil
+	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, nil
 }
 
 func (h *Hub) play(key string) (*Play, error) {
@@ -269,14 +282,15 @@ func (h *Hub) NewRoom(a Adapter, id, title, audio, sub string) any {
 	return object{"room": key}
 }
 
-func (h *Hub) JoinPlay(ctx context.Context, room string, kbps int) (any, error) {
+func (h *Hub) JoinPlay(ctx context.Context, room string, w Want) (any, error) {
 	h.mu.Lock()
 	r := h.rooms[room]
 	h.mu.Unlock()
 	if r == nil {
 		return nil, errGone
 	}
-	return h.StartPlay(ctx, r.on, r.id, r.audio, r.sub, kbps) // these never change after the room is made
+	w.ID, w.Audio, w.Sub = r.id, r.audio, r.sub // these never change after the room is made
+	return h.StartPlay(ctx, r.on, w)
 }
 
 type change struct {
