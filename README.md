@@ -89,6 +89,13 @@ left off, but watching here doesn't yet update your place on the server.
 The app is in [Binjy for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
 remote move around in them (`ui/remote.ts`).
 
+## Watching
+
+- **Your place is kept on the media server**, so Continue Watching there and in its other apps goes on from where you stopped. Only for people who
+  connected with their own login: what a guest watches never changes the owner's list.
+- **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
+- **Skipping:** tap twice on the left or right side, or use the arrow keys.
+
 ## Watch together
 
 Open a title, press **Watch together**, then **Invite**. Anyone with the link can join without an account and only sees what the room is watching.

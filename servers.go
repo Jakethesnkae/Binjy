@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -135,6 +136,34 @@ type Play struct {
 	Subs                           *Subtitles
 	on                             Adapter
 	used                           time.Time
+
+	item       string
+	mine       bool // the viewer's own sign-in, so the server may remember where they stopped
+	telling    sync.Mutex
+	told, done bool // whether the server knows it started, and that it stopped
+}
+
+// Place is where a viewer is, in seconds.
+type Place struct {
+	At, Length float64
+	Paused     bool
+}
+
+// remember tells the media server where its own person is, for Continue Watching and for what they have seen.
+func (p *Play) remember(ctx context.Context, at Place, stopped bool) error {
+	p.telling.Lock() // so a late report never follows the last one
+	defer p.telling.Unlock()
+	if !p.mine || p.done || at.At < 0 || at.Length <= 0 || stopped && !p.told {
+		return nil
+	}
+	state := "progress"
+	if stopped {
+		state = "stop"
+	} else if !p.told {
+		state = "start"
+	}
+	p.told, p.done = true, stopped
+	return p.on.Remember(ctx, p, at, state)
 }
 
 type RowJob func(context.Context) ([]Row, error)
@@ -152,6 +181,8 @@ type Adapter interface {
 	Play(ctx context.Context, w Want) (*Play, error)
 	// Pass signs a request in through its address, for a browser that goes to the server itself.
 	Pass(device string) url.Values
+	// Remember takes "start", "progress" or "stop".
+	Remember(ctx context.Context, play *Play, at Place, state string) error
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -722,6 +753,18 @@ func (p *Plex) tell(ctx context.Context, what string, play *Play) error {
 func (p *Plex) Ping(ctx context.Context, play *Play) error { return p.tell(ctx, "ping", play) }
 func (p *Plex) Stop(ctx context.Context, play *Play) error { return p.tell(ctx, "stop", play) }
 
+func (p *Plex) Remember(ctx context.Context, play *Play, at Place, state string) error {
+	now := "playing"
+	if state == "stop" {
+		now = "stopped"
+	} else if at.Paused {
+		now = "paused"
+	}
+	ms := func(s float64) string { return strconv.Itoa(int(s * 1000)) }
+	q := url.Values{"ratingKey": {play.item}, "key": {"/library/metadata/" + play.item}, "state": {now}, "time": {ms(at.At)}, "duration": {ms(at.Length)}}
+	return fetch(ctx, p.client(), "GET", p.URL+"/:/timeline?"+q.Encode(), p.Headers(play.Device), nil, nil)
+}
+
 func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 	c, err := p.get(ctx, "/status/sessions", "binjy", nil)
 	var out []Watching
@@ -1049,6 +1092,12 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 }
 
 // These servers restart a conversion themselves when the player asks for the next piece.
+func (e *EmbyFamily) Remember(ctx context.Context, play *Play, at Place, state string) error {
+	path := map[string]string{"progress": "/Progress", "stop": "/Stopped"}[state]
+	body := object{"ItemId": play.item, "PlaySessionId": play.Session, "PositionTicks": int64(at.At * 1e7), "IsPaused": at.Paused, "CanSeek": true}
+	return fetch(ctx, e.client(), "POST", e.URL+"/Sessions/Playing"+path, e.Headers(play.Device), body, nil)
+}
+
 func (e *EmbyFamily) Ping(context.Context, *Play) error { return nil }
 
 func (e *EmbyFamily) Stop(ctx context.Context, play *Play) error {

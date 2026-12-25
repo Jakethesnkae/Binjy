@@ -151,6 +151,7 @@ const LANGUAGES: Record<string, string> = {eng: "English", jpn: "Japanese", spa:
 const speaks = (track: Track, want: string) => (({fra: "fre", deu: "ger", zho: "chi"} as Record<string, string>)[track.lang] ?? track.lang) === want
 const preferred = (tracks: Track[], want?: string) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
 const usualTracks = (i: Item): Tracks => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
+const titleOf = (i: Item) => [i.title, i.code, i.sub].filter(Boolean).join("  ")
 function controls(i: Item, chooseTracks?: boolean) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
   const pick = (label: string, tracks: Track[], want?: string, none?: boolean): [HTMLSelectElement, HTMLElement[]] => {
@@ -160,7 +161,7 @@ function controls(i: Item, chooseTracks?: boolean) {
   }
   const [audio, audioLabel] = pick("Audio", i.audio, prefs.audio), [sub, subLabel] = pick("Subtitles", i.subs, prefs.subs, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
-  const title = [i.title, i.code, i.sub].filter(Boolean).join("  "), at = Math.floor(i.resume)
+  const title = titleOf(i)
   if (chooseTracks) {
     const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice()) }, 250)
     // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
@@ -168,18 +169,26 @@ function controls(i: Item, chooseTracks?: boolean) {
     audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
     if (usual()) soon()
   }
-  const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`
-  const play = at && i.length > at ? el("button", {className: "main", ariaLabel: `Resume, ${time}`}, icon("play"), el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time)
-    : el("button", {className: "main"}, icon("play"), "Play")
-  const again = round("again", "Start over"), party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
-  play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
-  again.onclick = () => openPlayer(title, choice()).catch(playerFail)
+  const play = el("button", {className: "main"}), again = round("again", "Start over")
+  let at = 0
+  const stopped = (where: number) => {
+    at = Math.floor(where)
+    const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`, partly = !!at && i.length > at
+    play.ariaLabel = partly ? `Resume, ${time}` : null
+    play.replaceChildren(icon("play"), ...(partly ? [el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time] : ["Play"]))
+    again.hidden = !chooseTracks || !at
+  }
+  stopped(i.resume)
+  onWatched = (id, where) => { if (id === i.id) stopped(where) }
+  const party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
+  play.onclick = () => openPlayer(title, choice(), at, i).catch(playerFail)
+  again.onclick = () => openPlayer(title, choice(), 0, i).catch(playerFail)
   party.onclick = async () => {
     party.disabled = true
     const {audio, sub} = choice()
     try { await together(i, {audio, sub}) } catch (e) { fail(e) }
   }
-  return [el("div", {className: "acts"}, play, party, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+  return [el("div", {className: "acts"}, play, party, again), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
 }
 
 // ---------- lists and sheets, for everything that isn't watching

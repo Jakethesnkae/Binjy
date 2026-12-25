@@ -223,7 +223,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if err != nil {
 		return nil, nil, err
 	}
-	play.on, play.Device, play.used = a, w.Device, time.Now()
+	play.on, play.item, play.Device, play.used = a, w.ID, w.Device, time.Now()
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -231,6 +231,19 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
 	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, play, nil
+}
+
+// StartOwn is StartPlay for the person whose sign-in this is, unless it is shared with them.
+func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
+	answer, play, err := h.StartPlay(ctx, a, w)
+	if err != nil {
+		return nil, err
+	}
+	play.mine = a.Conn().Own
+	if at := play.direct(ctx); at != "" {
+		answer["direct"] = at
+	}
+	return answer, nil
 }
 
 // alsoPublic lists hosts that count as public in tests.

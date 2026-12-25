@@ -798,3 +798,39 @@ func TestDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestRemember(t *testing.T) {
+	var said []string
+	s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		q := r.URL.Query()
+		said = append(said, r.URL.Path+" "+q.Get("ratingKey")+q.Get("state")+q.Get("time")+"/"+q.Get("duration")+string(body))
+	}))
+	defer s.Close()
+	for kind, want := range map[string][]string{
+		"plex": {"/:/timeline 7playing1500/60000", "/:/timeline 7paused2000/60000", "/:/timeline 7stopped3000/60000"},
+		"jellyfin": {`/Sessions/Playing /{"CanSeek":true,"IsPaused":false,"ItemId":"7","PlaySessionId":"","PositionTicks":15000000}`,
+			`/Sessions/Playing/Progress /{"CanSeek":true,"IsPaused":true,"ItemId":"7","PlaySessionId":"","PositionTicks":20000000}`,
+			`/Sessions/Playing/Stopped /{"CanSeek":true,"IsPaused":false,"ItemId":"7","PlaySessionId":"","PositionTicks":30000000}`}} {
+		on := adapterFor(Connection{Type: kind, URL: s.URL, Token: token, Trusted: true})
+		watch := func(p *Play) []string {
+			said = nil
+			p.remember(t.Context(), Place{1.5, 60, false}, false)
+			p.remember(t.Context(), Place{2, 60, true}, false)
+			p.remember(t.Context(), Place{3, 60, false}, true)
+			p.remember(t.Context(), Place{4, 60, false}, false) // late
+			return said
+		}
+		if got := watch(&Play{on: on, item: "7", mine: true}); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", kind, got)
+		}
+		if got := watch(&Play{on: on, item: "7"}); len(got) > 0 {
+			t.Error("someone else's sign-in must not remember what a guest watched: ", got)
+		}
+		said = nil
+		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false}, true)
+		if len(said) > 0 {
+			t.Error("a title nobody started must not lose its place: ", said)
+		}
+	}
+}

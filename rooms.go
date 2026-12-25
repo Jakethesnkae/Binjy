@@ -193,14 +193,11 @@ func (h *Hub) JoinPlay(ctx context.Context, room string, w Want, mine sources) (
 	}
 	w.ID, w.Audio, w.Sub = t.id, t.audio, t.sub
 	if on := mine.same(ctx, t.on.Conn()); on != nil {
-		if answer, play, err := h.StartPlay(ctx, on, w); err == nil {
-			if at := play.direct(ctx); at != "" {
-				answer["direct"] = at
-				return answer, nil
-			}
+		if answer, err := h.StartOwn(ctx, on, w); err == nil {
+			return answer, nil
 		}
 	}
-	answer, _, err := h.StartPlay(ctx, t.on, w) // never direct: a guest must not get the host's sign-in
+	answer, _, err := h.StartPlay(ctx, t.on, w) // never as their own: a guest must not get the host's sign-in
 	return answer, err
 }
 

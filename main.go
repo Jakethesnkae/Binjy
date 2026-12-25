@@ -300,13 +300,7 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		answer, play, err := a.hub.StartPlay(r.Context(), on, d.want())
-		if err == nil {
-			if at := play.direct(r.Context()); at != "" {
-				answer["direct"] = at
-			}
-		}
-		return answer, err
+		return a.hub.StartOwn(r.Context(), on, d.want())
 	}))
 	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
 		return a.hub.NewRoom(d.title(on)), nil
@@ -345,15 +339,23 @@ func (a *App) routes() http.Handler {
 	})
 }
 
-func (a *App) ping(_ http.ResponseWriter, r *http.Request) (any, error) {
+func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
+	var at Place
+	if err := read(w, r, &at); err != nil {
+		return nil, err
+	}
 	play, err := a.hub.play(r.PathValue("key"))
 	if err != nil {
 		return nil, err
 	}
-	return object{}, play.on.Ping(r.Context(), play)
+	return object{}, errors.Join(play.on.Ping(r.Context(), play), play.remember(r.Context(), at, false))
 }
 
-func (a *App) stop(_ http.ResponseWriter, r *http.Request) (any, error) {
+func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
+	var at Place
+	if err := read(w, r, &at); err != nil {
+		return nil, err
+	}
 	play, err := a.hub.play(r.PathValue("key"))
 	if err != nil {
 		return nil, err
@@ -362,7 +364,8 @@ func (a *App) stop(_ http.ResponseWriter, r *http.Request) (any, error) {
 	delete(a.hub.plays, r.PathValue("key"))
 	a.hub.mu.Unlock()
 	// The page may already be closing, so its going away must not cancel this.
-	return object{}, play.on.Stop(context.WithoutCancel(r.Context()), play)
+	ctx := context.WithoutCancel(r.Context())
+	return object{}, errors.Join(play.remember(ctx, at, true), play.on.Stop(ctx, play))
 }
 
 func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
