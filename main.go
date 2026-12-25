@@ -231,7 +231,7 @@ func (d playRequest) want() Want {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
-	mux.Handle("/", http.FileServerFS(web))
+	mux.Handle("/", website(web))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
 	mux.Handle("/api/auth/", a.authProxy())
 	// Guests hold a room or play key and nothing else, so these check the key and not the account.
