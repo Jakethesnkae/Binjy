@@ -11,7 +11,7 @@ Order matters more than dates. Each phase is worth using on its own.
 - [x] Browser playback with audio and subtitle choice
 - [x] Watch-together rooms by invite link
 - [x] Go backend
-- [x] Accounts by invite: username or email, Google, Apple
+- [x] Accounts by invite: username or email, Google
 
 ## 1. Works on real servers
 
@@ -22,7 +22,7 @@ Nothing later matters until this is true.
 - [ ] Repeat for Jellyfin, Emby and Silo
 - [ ] Two people in a room on different networks
 - [ ] HTTPS access from outside the home
-- [ ] Google and Apple sign-in with real keys
+- [ ] Google sign-in with real keys
 - [ ] Run the tests on GitHub for every change
 
 Done when: a full episode plays start to finish on each server, and a friend outside the house can join.

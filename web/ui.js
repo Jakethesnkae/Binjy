@@ -14,7 +14,7 @@ async function api(path, body) {
 
 // ---------- pieces
 const ICONS = {home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", movie: "M4 5h16v14H4zM8 5v14M16 5v14M4 12h4M16 12h4", show: "M3 6h18v11H3zM8 21h8M8 2l4 4 4-4",
-  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
+  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", mail: "M3 5h18v14H3zM3 6l9 7 9-7", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
   play: "M7 4v16l13-8z", seats: "M6 12V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M3 11v8h18v-8M6 15h12M6 19v2M18 19v2"}
 function icon(name) {
   const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
@@ -131,23 +131,24 @@ const pages = {
     return () => show(hero(i, "h1"), about, tabs, list)
   },
   async account() {
-    const linked = (await api("/api/auth/list-accounts")).map(a => a.providerId), can = await api("/api/auth/options")
-    const others = Object.keys(PROVIDERS).filter(p => can[p]).map(p => linked.includes(p) ? el("p", {}, `${PROVIDERS[p]} is connected`)
-      : el("button", {onclick: () => leaveFor("/api/auth/link-social", p, "/#/account").catch(fail)}, `Connect ${PROVIDERS[p]}`))
+    const linked = (await api("/api/auth/list-accounts")).some(a => a.providerId === "google"), can = await api("/api/auth/options")
+    const google = linked ? [el("p", {}, "Google is connected")] : can.google ? [el("button", {onclick: () => toGoogle("/api/auth/link-social", "/#/account").catch(fail)}, "Connect Google")] : []
     const out = el("button", {onclick: async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; location.hash = "#/"; route() }}, "Sign out")
     const team = me.role === "owner" ? await peopleList() : []
-    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...others, out), ...team)
+    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...google, out), ...team)
   },
-  invite(token) {
-    const note = el("p", {className: "bad", role: "alert"})
-    const [name, email, password] = [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
-      field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
-    gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account")], async () => {
-      const username = name.input.value
-      await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
-      location.hash = "#/"
-    }, note)
-    api("/api/auth/invite", {token}).then(() => social(note), e => show(el("h1", {}, e.message), el("p", {}, "Ask for a new link, or "), el("a", {href: "#/", className: "main"}, "Sign in")))
+  async invite(token) {
+    try { await api("/api/auth/invite", {token}) }
+    catch (e) { frame(false); return show(el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in")) }
+    welcome("Join Watchcloud", "You're invited. Choose how to sign in from now on.", (error, back) => {
+      const [name, email, password] = [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
+        field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
+      gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], async () => {
+        const username = name.input.value
+        await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
+        location.hash = "#/"
+      }).textContent = error
+    })
   },
   forgot() {
     const email = field("Email", {type: "email", autocomplete: "email"})
@@ -176,7 +177,6 @@ const pages = {
 }
 
 // ---------- accounts
-const PROVIDERS = {google: "Google", apple: "Apple"}
 const PUBLIC = ["room", "invite", "forgot", "reset"]
 function field(label, props, hint) {
   const input = el("input", {required: true, ...props})
@@ -194,14 +194,21 @@ function gate(title, kids, submit, note = el("p", {className: "bad", role: "aler
   show(form, ...after)
   return note
 }
-async function leaveFor(path, provider, callbackURL) {
-  location.href = (await api(path, {provider, callbackURL, errorCallbackURL: "/", disableRedirect: true})).url
+async function toGoogle(path, callbackURL) {
+  location.href = (await api(path, {provider: "google", callbackURL, errorCallbackURL: "/", disableRedirect: true})).url
 }
-async function social(note) {
+// The first thing people see: one big button for each way in. With only email set up, that is just the form.
+async function welcome(title, lead, form, error = "") {
+  frame(false)
   const can = await api("/api/auth/options").catch(() => ({}))
-  note.before(...Object.keys(PROVIDERS).filter(p => can[p]).map(p => el("button", {type: "button", onclick: () => leaveFor("/api/auth/sign-in/social", p, "/").catch(e => note.textContent = e.message)}, `Continue with ${PROVIDERS[p]}`)))
+  if (!can.google) return form(error, [])
+  const note = el("p", {className: "bad", role: "alert"}, error)
+  const again = () => welcome(title, lead, form)
+  show(el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), seat(), seat(), seat()), el("div", {className: "gate ways"}, el("h1", {}, title), el("p", {}, lead),
+    el("button", {className: "white", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
+    el("button", {className: "main", onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in")])}, icon("mail"), "Continue with email"), note))
 }
-// Google and Apple send people back with ?error=… when signing in didn't work.
+// Google sends people back with ?error=… when signing in didn't work.
 function socialError() {
   const code = new URLSearchParams(location.search).get("error")
   if (!code) return ""
@@ -210,14 +217,14 @@ function socialError() {
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
 }
 function login() {
-  const who = field("Username or email", {autocomplete: "username"}), password = field("Password", {type: "password", autocomplete: "current-password"})
-  const note = gate("Watchcloud", [who, password, el("button", {className: "main"}, "Sign in")], async () => {
-    const id = who.input.value.trim()
-    await api(id.includes("@") ? "/api/auth/sign-in/email" : "/api/auth/sign-in/username", {[id.includes("@") ? "email" : "username"]: id, password: password.input.value})
-    route()
-  }, undefined, el("p", {}, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")))
-  note.textContent = socialError()
-  social(note)
+  return welcome("Watchcloud", "Sign in to start watching.", (error, back) => {
+    const who = field("Username or email", {autocomplete: "username"}), password = field("Password", {type: "password", autocomplete: "current-password"})
+    gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back], async () => {
+      const id = who.input.value.trim(), kind = id.includes("@") ? "email" : "username"
+      await api("/api/auth/sign-in/" + kind, {[kind]: id, password: password.input.value})
+      route()
+    }, undefined, el("p", {}, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?"))).textContent = error
+  }, socialError())
 }
 async function peopleList() {
   const box = el("section", {}), name = el("input", {placeholder: "Who is it for?", ariaLabel: "Who is the invite for?", required: true, maxLength: 60})

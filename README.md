@@ -32,17 +32,11 @@ made under **Account**. Each invite works once, for 7 days.
 Use an API key as the token for Jellyfin and Emby. Silo also needs `admin_url`: `url` is its Jellyfin-compatible
 port (8096 by default), `admin_url` its web port (8090), and the token an unscoped account key owned by an admin.
 
-### Google and Apple
+### Google sign-in
 
-Both are off until you set them up, and both need `PUBLIC_URL` to be an `https://` address with a real domain.
-
-| Setting | Where it comes from |
-|---|---|
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud console, OAuth client of type Web. Redirect address: `PUBLIC_URL/api/auth/callback/google` |
-| `APPLE_CLIENT_ID` | Apple Developer (paid), a Services ID. Return address: `PUBLIC_URL/api/auth/callback/apple` |
-| `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` | Apple Developer, a Sign in with Apple key. Put the `.p8` file on one line with `\n` for line breaks |
-
-Apple sign-in needs a restart at least every six months, because its pass is made at startup.
+Off until you set it up. It needs `PUBLIC_URL` to be an `https://` address with a real domain. In the Google Cloud console, create an
+OAuth client of type Web with the redirect address `PUBLIC_URL/api/auth/callback/google`, then set `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`. Until then, the sign-in page shows only the email form.
 
 ### Other settings
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {generateKeyPairSync, verify} from "node:crypto"
+import {generateKeyPairSync} from "node:crypto"
 import {once} from "node:events"
 import {mkdtempSync, readFileSync} from "node:fs"
 import {tmpdir} from "node:os"
@@ -8,9 +8,7 @@ import {after, test} from "node:test"
 
 const said = [], log = console.log
 console.log = (...a) => said.push(a.join(" "))
-const keys = generateKeyPairSync("ec", {namedCurve: "P-256"})
-Object.assign(process.env, {AUTH_PORT: "0", PUBLIC_URL: "https://watch.example", DATA_DIR: mkdtempSync(join(tmpdir(), "wc-")), GOOGLE_CLIENT_ID: "g", GOOGLE_CLIENT_SECRET: "s",
-  APPLE_CLIENT_ID: "app", APPLE_TEAM_ID: "team", APPLE_KEY_ID: "kid", APPLE_PRIVATE_KEY: keys.privateKey.export({type: "pkcs8", format: "pem"}).replaceAll("\n", "\\n")})
+Object.assign(process.env, {AUTH_PORT: "0", PUBLIC_URL: "https://watch.example", DATA_DIR: mkdtempSync(join(tmpdir(), "wc-")), GOOGLE_CLIENT_ID: "g", GOOGLE_CLIENT_SECRET: "s"})
 const {server, auth} = await import("./server.mjs")
 if (!server.listening) await once(server, "listening")
 const base = `http://127.0.0.1:${server.address().port}`
@@ -74,14 +72,10 @@ test("password reset works once and signs out other devices", async () => {
   assert.notEqual((await call("/api/auth/reset-password", {token, newPassword: "a third password"})).status, 200)
   assert.equal((await call("/api/auth/sign-in/username", {username: "jake", password: "a newer password"})).status, 200)
 })
-test("Google and Apple hand over to the right place", async () => {
-  for (const [provider, host] of [["google", "accounts.google.com"], ["apple", "appleid.apple.com"]]) {
-    const to = new URL((await call("/api/auth/sign-in/social", {provider, callbackURL: "/", errorCallbackURL: "/"})).data.url)
-    assert.equal(to.host, host)
-    assert.equal(to.searchParams.get("redirect_uri"), `https://watch.example/api/auth/callback/${provider}`)
-  }
-  const [head, claims, signature] = auth.options.socialProviders.apple.clientSecret.split(".")
-  assert.ok(verify("sha256", Buffer.from(`${head}.${claims}`), {key: keys.publicKey, dsaEncoding: "ieee-p1363"}, Buffer.from(signature, "base64url")))
+test("Google hands over to the right place", async () => {
+  const to = new URL((await call("/api/auth/sign-in/social", {provider: "google", callbackURL: "/", errorCallbackURL: "/"})).data.url)
+  assert.equal(to.host, "accounts.google.com")
+  assert.equal(to.searchParams.get("redirect_uri"), "https://watch.example/api/auth/callback/google")
 })
 test("a first Google sign-in needs an invite too", async () => {
   const real = globalThis.fetch

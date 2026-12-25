@@ -1,5 +1,5 @@
 // Watchcloud's accounts, run by Better Auth. The Go server starts this and is the only thing that can reach it.
-import {createHash, createPrivateKey, randomBytes, sign} from "node:crypto"
+import {createHash, randomBytes} from "node:crypto"
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs"
 import {createServer} from "node:http"
 import {join} from "node:path"
@@ -22,28 +22,8 @@ function secret() {
   return readFileSync(file, "utf8")
 }
 
-// Apple wants a signed pass instead of a fixed password, valid for six months at most.
-// shortcut: made at startup, so Apple sign-in stops after 180 days without a restart; renew on a timer if that ever happens
-function appleSecret() {
-  const part = o => Buffer.from(JSON.stringify(o)).toString("base64url"), now = Math.floor(Date.now() / 1000)
-  const body = part({alg: "ES256", kid: env.APPLE_KEY_ID}) + "." + part({iss: env.APPLE_TEAM_ID, iat: now, exp: now + 180 * 86400,
-    aud: "https://appleid.apple.com", sub: env.APPLE_CLIENT_ID})
-  const key = createPrivateKey(env.APPLE_PRIVATE_KEY.replaceAll("\\n", "\n"))
-  return body + "." + sign("sha256", Buffer.from(body), {key, dsaEncoding: "ieee-p1363"}).toString("base64url")
-}
-
-function providers() {
-  const all = {google: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], apple: ["APPLE_CLIENT_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY"]}
-  const on = Object.keys(all).filter(name => {
-    const missing = all[name].filter(k => !env[k])
-    if (missing.length && missing.length < all[name].length) throw Error(`Sign-in with ${name} also needs ${missing.join(", ")}`)
-    return !missing.length
-  })
-  return {
-    ...(on.includes("google") && {google: {clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: "select_account"}}),
-    ...(on.includes("apple") && {apple: {clientId: env.APPLE_CLIENT_ID, clientSecret: appleSecret()}}),
-  }
-}
+if (!env.GOOGLE_CLIENT_ID !== !env.GOOGLE_CLIENT_SECRET) throw Error("Sign-in with Google needs both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET")
+const social = env.GOOGLE_CLIENT_ID ? {google: {clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, prompt: "select_account"}} : {}
 
 const mailer = env.SMTP_URL && nodemailer.createTransport(env.SMTP_URL)
 async function mail(to, subject, text) {
@@ -64,13 +44,11 @@ function invite(note, role) {
 }
 const cookie = (headers, name) => (headers?.get("cookie") ?? "").split("; ").find(c => c.startsWith(name + "="))?.slice(name.length + 1) ?? ""
 
-const social = providers()
 export const auth = betterAuth({
   appName: "Watchcloud",
   baseURL: publicURL,
   secret: secret(),
   database: db,
-  trustedOrigins: social.apple ? ["https://appleid.apple.com"] : [],
   socialProviders: social,
   emailAndPassword: {
     enabled: true, minPasswordLength: 10, revokeSessionsOnPasswordReset: true,
@@ -84,7 +62,7 @@ export const auth = betterAuth({
   rateLimit: {enabled: true},
   advanced: {ipAddress: {ipAddressHeaders: ["x-client-ip"]}},
   databaseHooks: {user: {create: {before: async (user, ctx) => {
-    // Every way of joining ends here: password, Google and Apple. Using an invite deletes it, so it works once.
+    // Every way of joining ends here: password and Google. Using an invite deletes it, so it works once.
     const found = db.prepare("DELETE FROM invite WHERE id = ? AND expires > ? RETURNING role").get(fingerprint(cookie(ctx?.headers ?? ctx?.request?.headers, "invite")), Date.now())
     if (!found) throw new APIError("FORBIDDEN", {code: "INVITE_NEEDED", message: "You need an invite link to join"})
     return {data: {...user, role: found.role}}
@@ -131,8 +109,8 @@ const better = toNodeHandler(auth)
 export const server = createServer(async (req, res) => {
   const path = req.url.split("?")[0]
   try {
-    if (path === "/api/auth/options") return send(res, 200, {google: !!social.google, apple: !!social.apple})
-    // The invite travels in a cookie, because Google and Apple send people back here without it.
+    if (path === "/api/auth/options") return send(res, 200, {google: !!social.google})
+    // The invite travels in a cookie, because Google sends people back here without it.
     if (path === "/api/auth/invite" && req.method === "POST" && req.headers["content-type"]?.startsWith("application/json")) {
       const {token} = await body(req)
       if (typeof token !== "string" || !db.prepare("SELECT 1 FROM invite WHERE id = ? AND expires > ?").get(fingerprint(token), Date.now())) return send(res, 404, {message: "This invite has expired or was already used"})
