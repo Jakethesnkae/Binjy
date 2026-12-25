@@ -1,42 +1,42 @@
 // The player. ui.js loads before this, room.js after it.
-const video = document.getElementById("video")
-let room = null   // the watch-together room this page is in, kept by room.js
+const video = document.getElementById("video") as HTMLVideoElement
+let room: Room | null = null   // the watch-together room this page is in, kept by room.js
 // ---------- what this browser can do
 // Asked once. The media server then sends the file as it is, or copies the picture, instead of converting it.
 const CAN = (() => {
   const Source = window.ManagedMediaSource ?? window.MediaSource
-  const both = type => video.canPlayType(type) === "probably" && !!Source?.isTypeSupported(type)
-  const picture = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L153.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
-  const sound = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
-  const mkv = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
+  const both = (type: string) => video.canPlayType(type) === "probably" && !!Source?.isTypeSupported(type)
+  const picture: Record<string, string> = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L153.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
+  const sound: Record<string, string> = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
+  const mkv: Record<string, string> = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
   return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
     ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k)]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.
 const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
-const HOW = {original: "Original", copy: "Copied", convert: "Converted"}
+const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
-const ask = (source, plain) => api(source.room ? "/api/room/play" : "/api/play", {...source, quality: +prefs.quality || 0, ...(plain ? {} : {can: CAN, draw: DRAWS})})
-const forget = p => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true}).catch(() => {})
+const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, quality: prefs.quality || 0, ...(plain ? {} : {can: CAN, draw: DRAWS})})
+const forget = (p?: Play | null) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true}).catch(() => {})
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
-let ready
-function prepare(source) {
+let ready: {key: string, made: number, answer: Promise<Play | null>} | null = null
+function prepare(source: Source) {
   unprepare()
   ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).catch(() => null)}
 }
 function unprepare() { ready?.answer.then(forget); ready = null }
-function take(source) {
-  if (ready?.key !== JSON.stringify(source) || performance.now() - ready.made > 180000) return null
+function take(source: Source) {
+  if (!ready || ready.key !== JSON.stringify(source) || performance.now() - ready.made > 180000) return null
   const {answer} = ready
   ready = null
   return answer
 }
 
 // ---------- player
-let hls, play, pinger, session = 0, drawing, pressed = 0
-async function openPlayer(title, source, start = 0) {
+let hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+async function openPlayer(title: string, source: Source, start = 0) {
   const answer = take(source)
   pressed = performance.now()
   closePlayer(true)
@@ -45,14 +45,14 @@ async function openPlayer(title, source, start = 0) {
   await begin(source, start, false, answer)
   if (!room) video.play().catch(() => {})
 }
-async function begin(source, start, plain, answer) {
+async function begin(source: Source, start: number, plain?: boolean, answer?: Promise<Play | null> | null) {
   const mine = session
   const p = await answer ?? await ask(source, plain)
   if (mine !== session) return forget(p)
   play = p
   let retries = 3
   // If the quick way doesn't work on this device, ask once more for a plain conversion that plays everywhere.
-  const broken = text => {
+  const broken = (text: string) => {
     if (mine !== session || play !== p) return
     if (plain) return playerFail(Error(text))
     const at = video.currentTime || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
@@ -64,7 +64,7 @@ async function begin(source, start, plain, answer) {
   if (p.hls && window.Hls?.isSupported()) {
     hls = new Hls({startPosition: start, startFragPrefetch: true, maxBufferLength: 60, maxMaxBufferLength: 120, backBufferLength: 60, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
     hls.on(Hls.Events.ERROR, (_, e) => {
-      if (!e.fatal) return
+      if (!e.fatal || !hls) return
       if (e.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || e.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR || !retries--) return broken("The video stopped loading. Go back and try again.")
       e.type === Hls.ErrorTypes.MEDIA_ERROR ? hls.recoverMediaError() : hls.startLoad()
     })
@@ -87,7 +87,7 @@ function unload() {
   video.onerror = null; video.removeAttribute("src"); video.load(); video.playbackRate = 1
   forget(play); play = null; $("how").textContent = ""
 }
-function closePlayer(another) {
+function closePlayer(another?: boolean) {
   session++
   unload(); unprepare()
   box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
@@ -97,23 +97,23 @@ function closePlayer(another) {
 const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
 const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
-async function draws(p) {
+async function draws(p: Play) {
   const stopped = new AbortController()
-  drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
-  const mine = drawing, base = `/play/${p.play}/-/`, get = async path => {
+  const mine: NonNullable<typeof drawing> = drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
+  const base = `/play/${p.play}/-/`, get = async (path: string) => {
     const r = await fetch(base + path, {signal: stopped.signal})
     if (!r.ok) throw Error("HTTP " + r.status)
     return r
   }
-  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js"), get("subs"), penWorker()])
-  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader()
+  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get("subs"), penWorker()])
+  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader()
   let text = "", shown = 0
   const update = async () => {
     const whole = text.slice(0, text.lastIndexOf("\n") + 1)   // never half a line
     if (whole.length === shown || !whole.includes("[Events]")) return
     shown = whole.length
     if (mine.pen) return mine.pen.renderer.setTrack(whole)
-    const fonts = await (await get("fonts")).json()
+    const fonts: string[] = await (await get("fonts")).json()
     if (stopped.signal.aborted) return
     mine.pen = new JASSUB({video, subContent: whole, fonts: fonts.map(n => new URL(`${base}font/${n}`, location.href).href), queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
@@ -130,32 +130,32 @@ async function draws(p) {
     await update()
   } catch (e) { if (!stopped.signal.aborted) throw e }
 }
-const playerFail = e => { box.classList.remove("busy"); $("people").textContent = e.message; wake() }
+const playerFail = (e: unknown) => { box.classList.remove("busy"); $("people").textContent = reason(e); wake() }
 $("close").onclick = () => room ? backToLobby() : closePlayer()
 addEventListener("pagehide", () => { leaveRoom(); closePlayer() })
 addEventListener("pageshow", e => { if (e.persisted) route() })
 
 
 // ---------- the player's own controls
-const box = $("player"), seek = $("seek")
-let hiding, dragging = false
+const box = $("player"), seek = $("seek") as HTMLInputElement
+let hiding: number | undefined, dragging = false
 const wake = () => {
   box.classList.remove("quiet"); clearTimeout(hiding)
   hiding = setTimeout(() => { if (!video.paused && !dragging) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
 const toggle = () => room ? roomToggle() : video.paused ? video.play().catch(() => {}) : video.pause()
-const seekTo = at => { at = Math.max(0, Math.min(at, video.duration || 0)); room ? roomSeek(at) : video.currentTime = at }
-const skip = s => seekTo((room ? roomPlace() : video.currentTime) + s)
+const seekTo = (at: number) => { at = Math.max(0, Math.min(at, video.duration || 0)); room ? roomSeek(at) : video.currentTime = at }
+const skip = (s: number) => seekTo((room ? roomPlace() : video.currentTime) + s)
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
   // iPhones only let the video itself go full screen.
   return box.requestFullscreen ? box.requestFullscreen().catch(() => {}) : video.webkitEnterFullscreen?.()
 }
-const label = (id, name, text) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
+const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 function draw() {
   const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
-  seek.max = long; if (!dragging) seek.value = at
+  seek.max = String(long); if (!dragging) seek.value = String(at)
   seek.style.setProperty("--at", long ? at / long * 100 + "%" : "0%")
   seek.setAttribute("aria-valuetext", clock(at))
   $("time").textContent = `${clock(at)} / ${clock(long)}`
@@ -175,15 +175,15 @@ seek.onchange = () => { dragging = false; seekTo(+seek.value); seek.blur() }
 label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 10 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
 $("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(10); $("mute").onclick = () => { video.muted = !video.muted }; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.
-box.addEventListener("click", e => { if (e.detail) document.activeElement?.blur() })
+box.addEventListener("click", e => { if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 // A finger on the picture shows or hides the controls; a mouse click plays or pauses.
 video.addEventListener("pointerup", e => { if (e.pointerType === "mouse") toggle(); else if (box.classList.contains("quiet")) wake(); else if (!video.paused) box.classList.add("quiet") })
 video.addEventListener("dblclick", screen_)
 // Headset and lock screen buttons do the same as the ones on screen.
-for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(10)]]) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
+for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(10)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
   if (box.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target === seek) return
-  const act = {" ": e.target.tagName === "BUTTON" ? null : toggle, k: toggle, MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: screen_, m: () => { video.muted = !video.muted }, Escape: () => { if (!document.fullscreenElement) $("close").click() }}[e.key]
+  const keys: Record<string, (() => unknown) | null> = {" ": (e.target as Element).tagName === "BUTTON" ? null : toggle, k: toggle, MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: screen_, m: () => { video.muted = !video.muted }, Escape: () => { if (!document.fullscreenElement) $("close").click() }}, act = keys[e.key]
   if (act) { e.preventDefault(); act(); wake() }
 })
