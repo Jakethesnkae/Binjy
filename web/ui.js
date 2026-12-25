@@ -5,6 +5,11 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const show = (...kids) => main.replaceChildren(...kids)
 const store = {get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} }}
 
+// The Android app adds its name to the browser's, and on a TV also that. It handles watchcloud: links itself.
+const APP = / WatchcloudApp\//.test(navigator.userAgent), TV = / WatchcloudApp\/\S+ TV/.test(navigator.userAgent)
+if (APP && !TV) navigator.share = async ({url}) => { location.href = "watchcloud:share?" + encodeURIComponent(url) }
+if (TV) document.documentElement.dataset.tv = ""
+
 async function api(path, body) {
   const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
   const d = await r.json().catch(() => null)
@@ -352,7 +357,8 @@ const pages = {
     if (hosting?.room === id) return void joinRoom(id, hosting.name ?? "Host")
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
-    gate("Watch together", [name, el("button", {className: "main"}, "Join the room")], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
+    gate("Watch together", [name, el("button", {className: "main"}, "Join the room"),
+      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "watchcloud:" + location.href}, "Open in the Watchcloud app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -379,7 +385,8 @@ async function welcome(title, lead, form, error = "") {
   frame(false)
   const can = await api("/api/auth/options").catch(() => ({}))
   if (can.setup) return setup(can.setup)
-  if (!can.google) return form(error, [])
+  // Google refuses to show its sign-in inside other apps.
+  if (!can.google || APP) return form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”.")] : [])
   const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
   show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
     el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
@@ -513,7 +520,8 @@ const SETTINGS = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(owner ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
-      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"})),
+      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"}),
+        ...(APP ? [line({lead: pic("home"), title: "Change Watchcloud", sub: location.host, href: "watchcloud:servers"})] : [])),
       ...(owner ? [el("h2", {}, "This Watchcloud"), group(...settingLines(set))] : []))
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
@@ -553,7 +561,7 @@ const SETTINGS = {
   async account() {
     const [links, can] = await Promise.all([api("/api/auth/list-accounts"), api("/api/auth/options")])
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
-      : can.google ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
+      : can.google && !APP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
     const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; prefs = {}; applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(me.name), el("div", {}, el("h2", {}, me.name), el("p", {}, me.email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },

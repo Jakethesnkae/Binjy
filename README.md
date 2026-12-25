@@ -74,6 +74,11 @@ Under Settings, a quality below Original limits the data used, which usually mea
 soundtrack, or subtitles that get converted, also changes the remembered choice on that Plex account. Titles resume where the server
 left off, but watching here doesn't yet update your place on the server.
 
+## On Android and Android TV
+
+The app is in [Watchcloud-android](https://github.com/Jakethesnkae/Watchcloud-android). It shows these same pages full screen, and on a TV the arrows of the
+remote move around in them (`web/remote.js`).
+
 ## Watch together
 
 Open a title, press **Watch together**, then **Invite**. Anyone with the link can join without an account and only sees what the room is watching.

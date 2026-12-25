@@ -65,7 +65,8 @@ Done when: someone else can set it up from the README alone.
 ## Later, if wanted
 
 - Trakt, MyAnimeList and Seerr
-- Native iPhone and Apple TV app on AetherEngine, and an Android app, so the server converts less
+- [x] Android and Android TV app that shows the website
+- Native player in the Android app, and a native iPhone and Apple TV app on AetherEngine, so the server converts less
 - Casting and other TV apps
 - Fully cloud-hosted version with a small agent at home. Video would then cross the host, which costs money for
   every hour watched, so it needs a plan for who pays.

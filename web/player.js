@@ -182,6 +182,6 @@ video.addEventListener("dblclick", screen_)
 for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(10)]]) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
   if (box.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target === seek) return
-  const act = {" ": e.target.tagName === "BUTTON" ? null : toggle, k: toggle, ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: screen_, m: () => { video.muted = !video.muted }, Escape: () => { if (!document.fullscreenElement) $("close").click() }}[e.key]
+  const act = {" ": e.target.tagName === "BUTTON" ? null : toggle, k: toggle, MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: screen_, m: () => { video.muted = !video.muted }, Escape: () => { if (!document.fullscreenElement) $("close").click() }}[e.key]
   if (act) { e.preventDefault(); act(); wake() }
 })

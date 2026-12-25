@@ -122,3 +122,6 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 }
 @media(max-height:480px){.mid{gap:1.2rem}#people{min-height:0}.words{min-height:88vh}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.busy-ring{animation-duration:2s!important}}
+/* ---- on a TV: seen from the sofa, steered with arrows */
+[data-tv]{--pad:48px;--top:44px}[data-tv] :focus{outline:3px solid #fff;outline-offset:4px}[data-tv] .card:focus{outline:0}[data-tv] .card:focus .art{outline:4px solid #fff;outline-offset:3px;scale:1.03}
+[data-tv] .row{margin-top:-14px;padding-top:14px;padding-bottom:14px}[data-tv] section>.head .round,[data-tv] #full{display:none!important}[data-tv] .over>.bar{padding:32px 48px 0}[data-tv] .foot{padding:0 48px 28px}
