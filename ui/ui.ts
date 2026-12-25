@@ -107,10 +107,11 @@ function hero(i: Item, ...kids: Kid[]) {
   return box
 }
 // The top of the home page: the first few titles, one at a time.
-function featured(items: Card[]) {
+function featured(items: Card[], first?: Item) {
   type Loaded = Promise<[Item, HTMLImageElement | undefined] | null>
   const loaded = new Map<number, Loaded>(), many = items.length > 1
   const load = (n: number): Loaded => loaded.get(n) ?? loaded.set(n, getItem(items[n].server, items[n].id).then(async (i): Loaded => [i, await scene(i)]).catch(() => null)).get(n)!
+  if (first?.id === items[0].id && first.server === items[0].server) loaded.set(0, scene(first).then((img): [Item, HTMLImageElement | undefined] => [first, img]))
   const stage = el("div", {className: "stage"}), dots: HTMLButtonElement[] = items.map((i, n) => el("button", {ariaLabel: `Show ${i.title}`, onclick: () => go(n)}))
   let at = 0, turn = 0, timer: number | undefined, moving = many && !calm.matches && prefs.featured !== false
   const pause = el("button", {className: "round", onclick: () => { moving = !moving; plan() }})
@@ -265,17 +266,41 @@ async function loadHome() {
 }
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
+// The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
+type Kept = {user: string, page: Home, top?: Item}
+const forgetHome = () => { home = null; store.set("home", "") }
+async function freshHome(): Promise<Kept> {
+  await loadHome()
+  const page = home!, first = page.rows[0]?.items[0], now = {user: me!.id, page, top: first && await getItem(first.server, first.id).catch(() => undefined)}
+  store.set("home", JSON.stringify(now))
+  return now
+}
+async function homePage({page, top}: Kept) {
+  const hero = page.rows.length && await featured(page.rows[0].items.slice(0, 6), top)   // the page still works without it
+  const many = new Set(page.rows.map(r => r.serverName)).size > 1
+  return () => {
+    show(...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
+    if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
+      : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
+  }
+}
 type Page = (() => void) | void
 const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async ""() {
-    await loadHome()
-    const page = home!, top = page.rows.length && await featured(page.rows[0].items.slice(0, 6))   // the page still works without it
-    const many = new Set(page.rows.map(r => r.serverName)).size > 1
-    return () => {
-      show(...(top ? [top] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
-      if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
-        : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
-    }
+    me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
+    let old: Kept | null = null
+    try { old = JSON.parse(store.get("home")!) } catch {}
+    if (!me || !old || old.user !== me.id || !old.page.rows.length) return homePage(await freshHome())
+    home ??= old.page
+    const mine = visit, was = JSON.stringify(old)
+    // The new page takes over only while nobody has started using this one. Otherwise it waits for the next visit.
+    let used = false
+    for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { used = true }, {once: true, passive: true})
+    freshHome().then(async now => {
+      const paint = JSON.stringify(now) !== was && await homePage(now)
+      if (paint && mine === visit && !used && $("player").hidden) paint()
+    }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Binjy isn't answering, so this may be out of date") })
+    return homePage(old)
   },
   async lib(server, id) {
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
@@ -474,7 +499,7 @@ function serverSheet(c: Server, everyone?: User[]) {
   }
   draw()
   const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), el("code", {}, c.url), ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
-    sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { home = null; refresh(box) })))
+    sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
 function connectForm(kind: ServerType) {
@@ -482,7 +507,7 @@ function connectForm(kind: ServerType) {
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
     await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
-    location.hash = "#/"
+    forgetHome(); location.hash = "#/"
   }))
 }
 async function startPlex() {
@@ -505,7 +530,7 @@ async function pickPlex(key: string) {
   const note = el("p", {role: "status"})
   const pick = async (s: Found) => {
     note.className = ""; note.textContent = `Looking for ${s.name}…`
-    try { await api("/api/connect", {type: "plex", key, server: s.id}); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = reason(e) }
+    try { await api("/api/connect", {type: "plex", key, server: s.id}); forgetHome(); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = reason(e) }
   }
   return () => show(bar("Choose a Plex server", "#/connect"), group(...d.servers.map(s => line({lead: badge("plex"), title: s.name, sub: s.owned ? "Your server" : "Shared with you", onclick: () => pick(s)}))), note)
 }
@@ -573,7 +598,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
       : can.google && !APP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
-    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; prefs = {}; applyPrefs(); location.hash = "#/"; route() }
+    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); prefs = {}; applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
 }
