@@ -1,4 +1,4 @@
-// Watchcloud: browse, play and watch together across Plex, Jellyfin, Emby and Silo.
+// Binjy: browse, play and watch together across Plex, Jellyfin, Emby and Silo.
 package main
 
 import (
@@ -175,7 +175,7 @@ func (a *App) passOn(path string) userHandler {
 			}
 			if address, given := body["address"]; given { // only ever the one they are using right now, so it can't lock anyone out
 				if at, err := url.Parse(fmt.Sprint(address)); err != nil || at.Host != r.Host || !isHTTP(at.String()) {
-					return nil, userError("Open Watchcloud at that address first")
+					return nil, userError("Open Binjy at that address first")
 				}
 			}
 			delete(body, "add") // servers are added through /api/connect, which checks them
@@ -372,7 +372,7 @@ func (a *App) roomPicture(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any, error) {
-	h := on.Headers("watchcloud")
+	h := on.Headers("binjy")
 	h.Set("Accept", "image/*")
 	address := on.Conn().URL + on.Picture(id, r.URL.Query().Get("size"))
 	res, err := send(r.Context(), on.Conn().client(), "GET", address, h, nil)
@@ -491,7 +491,7 @@ func main() {
 		<-ctx.Done()
 		web.Close()
 	}()
-	log.Print("Watchcloud on port ", env("PORT", "8000"))
+	log.Print("Binjy on port ", env("PORT", "8000"))
 	if err := web.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Print(err)
 		stop()

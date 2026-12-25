@@ -1,4 +1,4 @@
-// Watchcloud's accounts, saved servers and settings. Better Auth handles signing in.
+// Binjy's accounts, saved servers and settings. Better Auth handles signing in.
 // The Go server starts this and is the only thing that can reach it.
 import {createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual} from "node:crypto"
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs"
@@ -20,7 +20,7 @@ if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString(
 const secret = readFileSync(secretFile, "utf8")
 
 // ---------- storage
-const db = new DatabaseSync(join(data, "watchcloud.db"))
+const db = new DatabaseSync(join(data, "binjy.db"))
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, note TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS share (connection TEXT NOT NULL REFERENCES connection
 const all = (sql, ...a) => db.prepare(sql).all(...a), one = (sql, ...a) => db.prepare(sql).get(...a), run = (sql, ...a) => db.prepare(sql).run(...a)
 
 // Server tokens, the Google secret and the mail password are locked with the key in the secret file.
-const lock = Buffer.from(hkdfSync("sha256", secret, "", "watchcloud storage", 32))
+const lock = Buffer.from(hkdfSync("sha256", secret, "", "binjy storage", 32))
 function seal(text) {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", lock, iv)
   return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]).toString("base64")
@@ -60,7 +60,7 @@ function invite(note, role, hours) {
 const cookie = (headers, name) => (headers?.get("cookie") ?? "").split("; ").find(c => c.startsWith(name + "="))?.slice(name.length + 1) ?? ""
 const inviteCookie = token => ({"Set-Cookie": `invite=${token}; Path=/api/auth; Max-Age=3600; HttpOnly; SameSite=Lax${address().startsWith("https:") ? "; Secure" : ""}`})
 
-// A new Watchcloud belongs to whoever opens it first, so that only works for an hour after starting.
+// A new Binjy belongs to whoever opens it first, so that only works for an hour after starting.
 const setupEnds = Date.now() + 3600e3
 const isNew = () => !one("SELECT 1 FROM user")
 
@@ -71,7 +71,7 @@ const wanted = new Map()   // reset links the owner asked for, by email address
 async function sendReset({user, token}) {
   const link = `${address()}/#/reset/${token}`, give = wanted.get(user.email), m = setting("mail")
   if (give) return give(link)
-  if (m) await transport(m).sendMail({from: m.from, to: user.email, subject: "Reset your Watchcloud password",
+  if (m) await transport(m).sendMail({from: m.from, to: user.email, subject: "Reset your Binjy password",
     text: `Choose a new password here: ${link}\nIf you didn't ask for this, ignore it.`})
   else console.log(`Email isn't set up, so pass this on yourself.\nPassword reset for ${user.email}: ${link}`)
 }
@@ -82,7 +82,7 @@ let better
 async function build() {
   const google = setting("google"), base = address()
   auth = betterAuth({
-    appName: "Watchcloud",
+    appName: "Binjy",
     baseURL: base,
     secret,
     database: db,
@@ -233,7 +233,7 @@ export const server = createServer(async (req, res) => {
     if (path === "/api/auth/options") return send(res, 200, {google: !!setting("google"), setup: isNew() && (Date.now() < setupEnds ? "open" : "closed")})
     const json = req.method === "POST" && req.headers["content-type"]?.startsWith("application/json")
     if (path === "/api/auth/setup" && json) {
-      if (!isNew() || Date.now() > setupEnds) return send(res, 403, {message: "Watchcloud is already set up"})
+      if (!isNew() || Date.now() > setupEnds) return send(res, 403, {message: "Binjy is already set up"})
       const origin = new URL(text((await read(req)).address)).origin
       if (new URL(origin).host !== req.headers["x-site-host"]) return send(res, 400, {message: "Bad request"})
       set("address", origin)

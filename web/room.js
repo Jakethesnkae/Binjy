@@ -62,7 +62,7 @@ function leaveRoom() {
 function roomOver() {
   if (hosting?.room === room?.me.room) setHosting(null)
   leaveRoom(); closePlayer(); frame(false)
-  show(el("div", {className: "gate"}, logo(), el("h1", {}, "This room has ended"), el("p", {}, "Ask for a new link, or go to your own Watchcloud."), el("a", {href: "#/", className: "main"}, "Go to Home")))
+  show(el("div", {className: "gate"}, logo(), el("h1", {}, "This room has ended"), el("p", {}, "Ask for a new link, or go to your own Binjy."), el("a", {href: "#/", className: "main"}, "Go to Home")))
 }
 // The host takes everyone back to the lobby. Anyone else just leaves.
 const backToLobby = () => room.is?.host ? act("lobby") : location.hash = "#/"

@@ -96,7 +96,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 		return nil, private
 	}
 	if err != nil {
-		return nil, userError("No media server answered at that address. Check it, and that Watchcloud can reach it")
+		return nil, userError("No media server answered at that address. Check it, and that Binjy can reach it")
 	}
 	if c.Name == "" {
 		c.Name = strings.ToUpper(kind[:1]) + kind[1:]
@@ -110,7 +110,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	}
 	// A device of its own per connection, so signing in here never signs another connection out.
 	h := http.Header{}
-	who := `MediaBrowser Client="Watchcloud", Device="Watchcloud", DeviceId="` + rand.Text() + `", Version="3.0"`
+	who := `MediaBrowser Client="Binjy", Device="Binjy", DeviceId="` + rand.Text() + `", Version="3.0"`
 	h.Set("Authorization", who)
 	h.Set("X-Emby-Authorization", who)
 	err = fetch(ctx, c.client(), "POST", c.URL+"/Users/AuthenticateByName", h, object{"Username": username, "Pw": password}, &in)
@@ -127,11 +127,11 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	return a.save(ctx, u, c, in.User.Name)
 }
 
-// ---------- Plex: the person approves Watchcloud on Plex's own site
+// ---------- Plex: the person approves Binjy on Plex's own site
 
 func plexHeaders(client, token string) http.Header {
 	h := http.Header{}
-	h.Set("X-Plex-Product", "Watchcloud")
+	h.Set("X-Plex-Product", "Binjy")
 	h.Set("X-Plex-Client-Identifier", client)
 	if token != "" {
 		h.Set("X-Plex-Token", token)
@@ -143,7 +143,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 	if err := read(w, r, &struct{}{}); err != nil {
 		return nil, err
 	}
-	pin := &plexPin{user: u.ID, client: "watchcloud-" + u.ID, made: time.Now()}
+	pin := &plexPin{user: u.ID, client: "binjy-" + u.ID, made: time.Now()}
 	var answer struct {
 		ID   int
 		Code string
@@ -257,7 +257,7 @@ func (a *App) addPlex(ctx context.Context, u *User, key, id string) (any, error)
 		}
 	}
 	if best < 0 {
-		return nil, userError("Watchcloud couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
+		return nil, userError("Binjy couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
 	}
 	a.mu.Lock()
 	delete(a.pins, key)
