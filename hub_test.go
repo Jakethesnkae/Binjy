@@ -119,12 +119,12 @@ func newWorld(t *testing.T) *world {
 	redirect := httptest.NewServer(http.RedirectHandler(thief.URL, 302))
 	silo := w.fake(jellyfin(), "Authorization")
 	owned := []Connection{
-		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true},
-		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true},
-		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true},
-		{"S", "silo", "S", silo, token, "u1", true},
-		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true},
-		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true}}
+		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false},
+		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false},
+		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false},
+		{"S", "silo", "S", silo, token, "u1", true, false},
+		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false},
+		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false}}
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("who")
 		internal := strings.HasPrefix(r.URL.Path, "/internal/")
@@ -726,4 +726,51 @@ func TestPlexSignIn(t *testing.T) {
 		t.Errorf("must pick the direct address that proved itself: %+v", w.saved)
 	}
 	w.call("owner", 404, "/api/connect/plex/"+pin.Key, nil)
+}
+
+// Video goes straight from the media server only to the person whose sign-in it is.
+func TestDirect(t *testing.T) {
+	w := newWorld(t)
+	at := w.fake(plexRoutes(), "X-Plex-Token")
+	c := Connection{Type: "plex", URL: at, Token: token, Trusted: true, Own: true}
+	h := newHub()
+	link := func(c Connection, kbps int) string {
+		_, play, err := h.StartPlay(t.Context(), adapterFor(c), Want{ID: "7", Kbps: kbps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return play.direct(t.Context())
+	}
+	if got := link(c, 0); got != "" {
+		t.Error("a server on a private network must go through Binjy: ", got)
+	}
+	alsoPublic = strings.TrimPrefix(at, "http://")
+	defer func() { alsoPublic = "" }()
+	for _, kbps := range []int{0, 4000} { // the file itself, and a converted one
+		got := link(c, kbps)
+		res, err := http.Get(strings.Replace(got, "X-Plex-Token=", "ignored=", 1))
+		if err != nil || res.StatusCode != 401 {
+			t.Error("the fake server must want its header: ", got)
+		}
+		u, _ := url.Parse(got)
+		if !strings.HasPrefix(got, at+"/") || u.Query().Get("X-Plex-Token") != token || u.Query().Get("X-Plex-Client-Identifier") == "" || kbps > 0 && u.Query().Get("path") != "/library/metadata/7" {
+			t.Error("not a complete address: ", got)
+		}
+	}
+	shared := c
+	shared.Own = false
+	if got := link(shared, 0); got != "" {
+		t.Error("a shared server's sign-in must stay here: ", got)
+	}
+
+	made := h.NewRoom(roomTitle{on: adapterFor(c), id: "7"}).(object)
+	answer, err := h.JoinPlay(t.Context(), made["room"].(string), Want{})
+	if raw, _ := json.Marshal(answer); err != nil || strings.Contains(string(raw), token) || strings.Contains(string(raw), "direct") {
+		t.Errorf("a room guest got the host's sign-in: %s %v", raw, err)
+	}
+	for _, kind := range []string{"jellyfin", "silo", "emby"} {
+		if q := adapterFor(Connection{Type: kind, Token: token}).Pass("d"); q.Get("api_key") != token || (q.Get("ApiKey") == token) == (kind == "emby") {
+			t.Error(kind, q)
+		}
+	}
 }

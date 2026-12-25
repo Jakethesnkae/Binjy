@@ -30,7 +30,7 @@ import (
 //go:embed web web/ui.js
 var webFiles embed.FS
 
-const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src 'self' blob:; " +
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https: http:; connect-src 'self' https: http:; worker-src 'self' blob:; " + // video may come straight from the media server
 	"img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
@@ -296,7 +296,13 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.StartPlay(r.Context(), on, d.want())
+		answer, play, err := a.hub.StartPlay(r.Context(), on, d.want())
+		if err == nil {
+			if at := play.direct(r.Context()); at != "" {
+				answer["direct"] = at
+			}
+		}
+		return answer, err
 	}))
 	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
 		return a.hub.NewRoom(d.title(on)), nil

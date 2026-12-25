@@ -44,10 +44,19 @@ the original `Host` header. `PORT` and `DATA_DIR` can also be changed.
 
 ## Where to run it
 
-All video passes through Binjy, so your server tokens never reach a browser. Run it on the same
-network as your media servers. In a cloud host, every stream would leave your home, reach the host and leave
-again, and you would pay for that traffic. To reach it from outside, put an HTTPS reverse proxy or a private
-network such as Tailscale in front.
+Binjy handles sign-in, browsing and rooms. Video goes straight from your media server to the viewer, or through Binjy where that can't be done:
+
+| Who is watching | Where the video comes from |
+|---|---|
+| Someone who connected the media server with their own login | Straight from it, if it has a public address (`https`, when Binjy has that too) |
+| The same person, but their browser can't reach the server | Through Binjy, by itself |
+| Someone a server is shared with, or a guest in a room | Through Binjy, because going straight there would hand them the owner's login |
+| Any server on a private network | Through Binjy, which then runs on that network too |
+
+So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
+traffic. Rooms and shared servers do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles always come through Binjy.
+
+To reach Binjy from outside, put an HTTPS reverse proxy or a private network such as Tailscale in front.
 
 ## Home page
 
@@ -96,6 +105,8 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
 - Use HTTPS for anything beyond your home network. Sign-in and video are readable on plain HTTP.
 - Server sign-ins, the Google secret and the mail password are encrypted in the database. The key sits next to it in `/data`, so
   whoever controls this machine can still read them.
+- For video that comes straight from a media server, a person's own login to that server is sent to their own browser, as those servers' own websites do.
+  Nobody else's ever is.
 - Only the owner can invite or remove people, change settings, share servers, and see who is watching.
 
 ## Test

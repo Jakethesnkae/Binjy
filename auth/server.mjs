@@ -135,7 +135,8 @@ const internal = {
     if (!found) return null
     const trusted = ownerURLs()
     return {id: found.user.id, role: found.user.role, ownerUrls: trusted, connections: usable(found.user.id).map(c => ({
-      id: c.id, type: c.type, name: c.name, url: c.url, token: unseal(c.token), userId: c.user_id, trusted: c.by_role === "owner" || trusted.includes(c.url)}))}
+      id: c.id, type: c.type, name: c.name, url: c.url, token: unseal(c.token), userId: c.user_id, trusted: c.by_role === "owner" || trusted.includes(c.url),
+      own: c.person === found.user.id}))}
   },
 
   "GET connections": (_, person) => connections(person),

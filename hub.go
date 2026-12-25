@@ -7,6 +7,9 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
+	"net"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -184,7 +187,7 @@ func (h *Hub) prune() { // call with mu held
 	}
 }
 
-func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (any, error) {
+func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, error) {
 	if w.Kbps != 0 {
 		w.Kbps = max(w.Kbps, 500)
 	}
@@ -192,7 +195,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (any, error) {
 	w.Device = rand.Text() // one per viewer, so two people never share or kill one conversion
 	play, err := a.Play(ctx, w)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	play.on, play.Device, play.used = a, w.Device, time.Now()
 	key := rand.Text()
@@ -201,7 +204,37 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (any, error) {
 	h.prune()
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
-	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, nil
+	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, play, nil
+}
+
+// alsoPublic lists hosts that count as public in tests.
+var alsoPublic string
+
+// direct is where the person's own browser can get this play without Binjy in between, or "".
+// Only for their own sign-in, because the address holds it. A server on a private network is left out:
+// Binjy is then on that network too, and a browser would ask people for permission to look around in theirs.
+func (p *Play) direct(ctx context.Context) string {
+	c := p.on.Conn()
+	server, err := url.Parse(c.URL)
+	if !c.Own || err != nil {
+		return ""
+	}
+	if !slices.Contains(strings.Split(alsoPublic, ","), server.Host) {
+		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", server.Hostname())
+		if err != nil || len(ips) == 0 || slices.ContainsFunc(ips, func(ip netip.Addr) bool { return !publicAddress(ip.Unmap()) }) {
+			return ""
+		}
+	}
+	at, err := url.Parse(c.URL + p.Entry)
+	if err != nil {
+		return ""
+	}
+	q := at.Query()
+	for name, v := range p.on.Pass(p.Device) {
+		q[name] = v
+	}
+	at.RawQuery = q.Encode()
+	return at.String()
 }
 
 func (h *Hub) play(key string) (*Play, error) {

@@ -61,6 +61,8 @@ type Connection struct {
 	UserID string `json:"userId"` // the person's id on a Jellyfin, Emby or Silo server
 	// Trusted connections may point into the home network: the owner added them, or uses the same address.
 	Trusted bool `json:"trusted"`
+	// Own connections are this person's sign-in, so their own browser may use it. Shared ones are somebody else's.
+	Own bool `json:"own"`
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -148,6 +150,8 @@ type Adapter interface {
 	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
 	Picture(id, size string) string
 	Play(ctx context.Context, w Want) (*Play, error)
+	// Pass signs a request in through its address, for a browser that goes to the server itself.
+	Pass(device string) url.Values
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -380,6 +384,14 @@ func (p *Plex) Headers(device string) http.Header {
 	h.Set("X-Plex-Product", "Binjy")
 	h.Set("X-Plex-Platform", "Chrome")
 	return h
+}
+
+func (p *Plex) Pass(device string) url.Values {
+	q := url.Values{}
+	for name, v := range p.Headers(device) {
+		q[name] = v
+	}
+	return q
 }
 
 func (p *Plex) get(ctx context.Context, path, device string, q url.Values) (*plexContainer, error) {
@@ -808,6 +820,14 @@ func (e *EmbyFamily) Headers(device string) http.Header {
 		h.Set("Authorization", who+`, Token="`+e.Token+`"`)
 	}
 	return h
+}
+
+func (e *EmbyFamily) Pass(device string) url.Values {
+	q := url.Values{"api_key": {e.Token}, "DeviceId": {device}}
+	if e.Type != "emby" { // Jellyfin is dropping the older name
+		q.Set("ApiKey", e.Token)
+	}
+	return q
 }
 
 func (e *EmbyFamily) get(ctx context.Context, path string, q url.Values, out any) error {

@@ -17,6 +17,17 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, quality: prefs.quality || 0, ...(plain ? {} : {can: CAN, draw: DRAWS})})
+
+// ---------- straight from the media server
+// Video comes from the person's own Plex, Jellyfin, Emby or Silo when this browser can get to it, and otherwise through Binjy.
+const reached = new Map<string, Promise<boolean>>()
+function reachable(address: string) {
+  const {origin, protocol} = new URL(address)
+  if (location.protocol === "https:" && protocol !== "https:") return Promise.resolve(false)   // browsers refuse to mix the two
+  if (!reached.has(origin)) reached.set(origin, fetch(origin, {mode: "no-cors", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(4000)}).then(() => true, () => false))
+  return reached.get(origin)!
+}
+
 const forget = (p?: Play | null) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true}).catch(() => {})
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
@@ -24,7 +35,7 @@ const forget = (p?: Play | null) => p && fetch("/api/stop/" + p.play, {method: "
 let ready: {key: string, made: number, answer: Promise<Play | null>} | null = null
 function prepare(source: Source) {
   unprepare()
-  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).catch(() => null)}
+  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.direct) reachable(p.direct); return p }).catch(() => null)}
 }
 function unprepare() { ready?.answer.then(forget); ready = null }
 function take(source: Source) {
@@ -48,33 +59,41 @@ async function openPlayer(title: string, source: Source, start = 0) {
 async function begin(source: Source, start: number, plain?: boolean, answer?: Promise<Play | null> | null) {
   const mine = session
   const p = await answer ?? await ask(source, plain)
+  const direct = !!p.direct && await reachable(p.direct), from = direct ? p.direct! : p.url
   if (mine !== session) return forget(p)
   play = p
   let retries = 3
   // If the quick way doesn't work on this device, ask once more for a plain conversion that plays everywhere.
   const broken = (text: string) => {
     if (mine !== session || play !== p) return
-    if (plain) return playerFail(Error(text))
+    if (direct) reached.set(new URL(from).origin, Promise.resolve(false))   // from now on through Binjy, starting with this one
+    else if (plain) return playerFail(Error(text))
     const at = video.currentTime || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
     unload(); box.classList.add("busy"); pressed = performance.now()
-    begin(source, at, true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
+    begin(source, at, direct ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
   }
   p.broken = broken
   video.onerror = () => { if (video.getAttribute("src") && !hls) broken("This browser can't play the video.") }
   if (p.hls && window.Hls?.isSupported()) {
-    hls = new Hls({startPosition: start, startFragPrefetch: true, maxBufferLength: 60, maxMaxBufferLength: 120, backBufferLength: 60, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
+    // The media server's sign-in is in the address, but its playlists don't always repeat it.
+    const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
+    const xhrSetup = name && ((x: XMLHttpRequest, url: string) => {
+      const at = new URL(url)
+      if (at.origin === new URL(from).origin && !at.searchParams.has(name)) { at.searchParams.set(name, pass!); x.open("GET", at.href, true) }
+    })
+    hls = new Hls({...(xhrSetup && {xhrSetup}), startPosition: start, startFragPrefetch: true, maxBufferLength: 60, maxMaxBufferLength: 120, backBufferLength: 60, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
     hls.on(Hls.Events.ERROR, (_, e) => {
       if (!e.fatal || !hls) return
-      if (e.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || e.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR || !retries--) return broken("The video stopped loading. Go back and try again.")
+      if (direct && video.readyState < 1 || e.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || e.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR || !retries--) return broken("The video stopped loading. Go back and try again.")
       e.type === Hls.ErrorTypes.MEDIA_ERROR ? hls.recoverMediaError() : hls.startLoad()
     })
-    hls.loadSource(p.url); hls.attachMedia(video)
+    hls.loadSource(from); hls.attachMedia(video)
   } else {
-    video.src = p.url
+    video.src = from
     if (start) video.addEventListener("loadedmetadata", () => { if (play === p) video.currentTime = start }, {once: true})
   }
   video.addEventListener("playing", () => {
-    if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start`
+    if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${direct ? ", direct" : ""}`
   }, {once: true})
   if (p.subs) draws(p).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(() => api("/api/ping/" + p.play, {}).catch(() => {}), 30000)

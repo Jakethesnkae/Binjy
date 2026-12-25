@@ -190,7 +190,8 @@ func (h *Hub) JoinPlay(ctx context.Context, room string, w Want) (any, error) {
 		return nil, err
 	}
 	w.ID, w.Audio, w.Sub = t.id, t.audio, t.sub
-	return h.StartPlay(ctx, t.on, w)
+	answer, _, err := h.StartPlay(ctx, t.on, w) // always through Binjy: a guest must never hold the host's sign-in
+	return answer, err
 }
 
 // view is what one member sees of the room. Times are in milliseconds on this server's clock.
