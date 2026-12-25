@@ -94,7 +94,7 @@ function closePlayer(another) {
 }
 
 // ---------- subtitles, drawn over the video with their own fonts and positions
-const LIB = "/lib/jassub-2.5.39/"
+const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
 const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
 async function draws(p) {
