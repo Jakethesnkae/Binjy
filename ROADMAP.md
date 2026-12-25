@@ -10,6 +10,8 @@ Order matters more than dates. Each phase is worth using on its own.
 - [x] Plex home rows: continue watching, recently released, pinned collections
 - [x] Browser playback with audio and subtitle choice
 - [x] Watch-together rooms by invite link
+- [x] Go backend
+- [x] Accounts by invite: username or email, Google, Apple
 
 ## 1. Works on real servers
 
@@ -20,6 +22,7 @@ Nothing later matters until this is true.
 - [ ] Repeat for Jellyfin, Emby and Silo
 - [ ] Two people in a room on different networks
 - [ ] HTTPS access from outside the home
+- [ ] Google and Apple sign-in with real keys
 - [ ] Run the tests on GitHub for every change
 
 Done when: a full episode plays start to finish on each server, and a friend outside the house can join.
@@ -47,8 +50,8 @@ Done when: a group can watch several episodes without anyone sending a new link.
 
 ## 4. Share it with other people
 
-- [ ] A login per person, with their own libraries and progress
-- [ ] Sign in with Plex instead of pasting a token
+- [ ] Each person's own libraries and progress, through their own Plex or Jellyfin login
+- [ ] Passkeys
 - [ ] Add and edit servers in the app
 - [ ] Limit how many conversions run at once
 - [ ] Choose a license
@@ -58,7 +61,8 @@ Done when: someone else can set it up from the README alone.
 
 ## Later, if wanted
 
-- Installable phone app, casting, then TV apps
+- Native iPhone and Apple TV app on AetherEngine, and an Android app, so the server converts less
+- Casting and other TV apps
 - Fully cloud-hosted version with a small agent at home. Video would then cross the host, which costs money for
   every hour watched, so it needs a plan for who pays.
 

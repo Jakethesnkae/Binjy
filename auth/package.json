@@ -1,0 +1,8 @@
+{
+  "name": "watchcloud-auth",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --disable-warning=ExperimentalWarning --test" },
+  "dependencies": { "better-auth": "1.7.32", "nodemailer": "11.1.0" }
+}

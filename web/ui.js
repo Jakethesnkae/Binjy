@@ -7,14 +7,14 @@ const store = {get(k) { try { return localStorage.getItem(k) } catch { return nu
 
 async function api(path, body) {
   const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
-  const d = await r.json()
-  if (!r.ok) throw Object.assign(Error(d.error || "Something went wrong"), {status: r.status})
+  const d = await r.json().catch(() => null)
+  if (!r.ok) throw Object.assign(Error(d?.error || d?.message || "Something went wrong"), {status: r.status})
   return d
 }
 
 // ---------- pieces
 const ICONS = {home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", movie: "M4 5h16v14H4zM8 5v14M16 5v14M4 12h4M16 12h4", show: "M3 6h18v11H3zM8 21h8M8 2l4 4 4-4",
-  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
+  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
   play: "M7 4v16l13-8z", seats: "M6 12V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M3 11v8h18v-8M6 15h12M6 19v2M18 19v2"}
 function icon(name) {
   const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
@@ -70,12 +70,14 @@ function controls(i, chooseTracks) {
 }
 
 // ---------- pages
-let home
+let home, me
 async function loadHome() {
+  me = (await api("/api/auth/get-session"))?.user
+  if (!me) throw Object.assign(Error("Sign in first"), {status: 401})
   home = await api("/api/home")
   const twice = l => home.libraries.some(o => o !== l && o.title === l.title)
   $("side").replaceChildren(...[["#/", "Home", "home"], ...home.libraries.map(l => [`#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`,
-    twice(l) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ["#/activity", "Now playing", "activity"]].map(([href, text, name]) => el("a", {href}, icon(name), text)))
+    twice(l) ? `${l.title} (${l.serverName})` : l.title, l.kind]), ...(me.role === "owner" ? [["#/activity", "Now playing", "activity"]] : []), ["#/account", "Account", "account"]].map(([href, text, name]) => el("a", {href}, icon(name), text)))
 }
 const getItem = (server, id) => api("/api/item?" + new URLSearchParams({server, id}))
 const pages = {
@@ -128,6 +130,39 @@ const pages = {
     open([...seasons.keys()].find(n => n !== 0) ?? 0)
     return () => show(hero(i, "h1"), about, tabs, list)
   },
+  async account() {
+    const linked = (await api("/api/auth/list-accounts")).map(a => a.providerId), can = await api("/api/auth/options")
+    const others = Object.keys(PROVIDERS).filter(p => can[p]).map(p => linked.includes(p) ? el("p", {}, `${PROVIDERS[p]} is connected`)
+      : el("button", {onclick: () => leaveFor("/api/auth/link-social", p, "/#/account").catch(fail)}, `Connect ${PROVIDERS[p]}`))
+    const out = el("button", {onclick: async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; location.hash = "#/"; route() }}, "Sign out")
+    const team = me.role === "owner" ? await peopleList() : []
+    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...others, out), ...team)
+  },
+  invite(token) {
+    const note = el("p", {className: "bad", role: "alert"})
+    const [name, email, password] = [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
+      field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
+    gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account")], async () => {
+      const username = name.input.value
+      await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
+      location.hash = "#/"
+    }, note)
+    api("/api/auth/invite", {token}).then(() => social(note), e => show(el("h1", {}, e.message), el("p", {}, "Ask for a new link, or "), el("a", {href: "#/", className: "main"}, "Sign in")))
+  },
+  forgot() {
+    const email = field("Email", {type: "email", autocomplete: "email"})
+    gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link")], async () => {
+      await api("/api/auth/request-password-reset", {email: email.input.value})
+      show(el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. If this Watchcloud can't send email, ask its owner for the link."), el("a", {href: "#/", className: "main"}, "Back to sign in"))
+    })
+  },
+  reset(token) {
+    const password = field("New password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")
+    gate("Choose a new password", [password, el("button", {className: "main"}, "Save password")], async () => {
+      await api("/api/auth/reset-password", {token, newPassword: password.input.value})
+      location.hash = "#/"
+    })
+  },
   room(id) {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     frame(false)
@@ -140,15 +175,65 @@ const pages = {
   },
 }
 
-function login() {
+// ---------- accounts
+const PROVIDERS = {google: "Google", apple: "Apple"}
+const PUBLIC = ["room", "invite", "forgot", "reset"]
+function field(label, props, hint) {
+  const input = el("input", {required: true, ...props})
+  return Object.assign(el("label", {}, label, input, ...(hint ? [el("small", {}, hint)] : [])), {input})
+}
+// A page with one form on it, for people who aren't signed in.
+function gate(title, kids, submit, note = el("p", {className: "bad", role: "alert"}), ...after) {
   frame(false)
-  const password = el("input", {type: "password", required: true, autocomplete: "current-password"}), note = el("p", {className: "bad", role: "alert"})
-  const form = el("form", {className: "gate"}, el("h1", {}, "Watchcloud"), el("label", {}, "Password", password), el("button", {className: "main"}, "Sign in"), note)
+  const form = el("form", {className: "gate"}, el("h1", {}, title), ...kids, note)
   form.onsubmit = async e => {
-    e.preventDefault()
-    try { await api("/api/login", {password: password.value}); route() } catch (err) { note.textContent = err.message }
+    e.preventDefault(); note.textContent = ""; e.submitter.disabled = true
+    try { await submit() } catch (err) { note.textContent = err.message }
+    e.submitter.disabled = false
   }
-  show(form, el("div", {className: "seats", ariaHidden: "true"}, seat(), seat(), seat(), seat(), seat()))
+  show(form, ...after)
+  return note
+}
+async function leaveFor(path, provider, callbackURL) {
+  location.href = (await api(path, {provider, callbackURL, errorCallbackURL: "/", disableRedirect: true})).url
+}
+async function social(note) {
+  const can = await api("/api/auth/options").catch(() => ({}))
+  note.before(...Object.keys(PROVIDERS).filter(p => can[p]).map(p => el("button", {type: "button", onclick: () => leaveFor("/api/auth/sign-in/social", p, "/").catch(e => note.textContent = e.message)}, `Continue with ${PROVIDERS[p]}`)))
+}
+// Google and Apple send people back with ?error=… when signing in didn't work.
+function socialError() {
+  const code = new URLSearchParams(location.search).get("error")
+  if (!code) return ""
+  history.replaceState(null, "", "/" + location.hash)
+  if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Account."
+  return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
+}
+function login() {
+  const who = field("Username or email", {autocomplete: "username"}), password = field("Password", {type: "password", autocomplete: "current-password"})
+  const note = gate("Watchcloud", [who, password, el("button", {className: "main"}, "Sign in")], async () => {
+    const id = who.input.value.trim()
+    await api(id.includes("@") ? "/api/auth/sign-in/email" : "/api/auth/sign-in/username", {[id.includes("@") ? "email" : "username"]: id, password: password.input.value})
+    route()
+  }, undefined, el("p", {}, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")))
+  note.textContent = socialError()
+  social(note)
+}
+async function peopleList() {
+  const box = el("section", {}), name = el("input", {placeholder: "Who is it for?", ariaLabel: "Who is the invite for?", required: true, maxLength: 60})
+  const link = el("p", {role: "status"})
+  const draw = d => {
+    if (d.link) link.replaceChildren("Send this link. It works once, for 7 days: ", el("code", {}, d.link))
+    list.replaceChildren(...d.people.map(p => person(p.name, p.role === "owner" ? "Owner" : p.email, p.role !== "owner" && ["Remove", {remove: p.id}])),
+      ...d.invites.map(i => person(i.note, "Invited", ["Cancel invite", {cancel: i.id}])))
+  }
+  const change = body => api("/api/people", body).then(draw).catch(e => { link.textContent = e.message })
+  const person = (who, about, act) => el("li", {}, seat(who), facts(about), ...(act ? [el("button", {onclick: () => (act[0] !== "Remove" || confirm(`Remove ${who}? They will be signed out and need a new invite.`)) && change(act[1])}, act[0])] : []))
+  const list = el("ul", {className: "people"}), form = el("form", {className: "acts"}, name, el("button", {}, "Create invite"))
+  form.onsubmit = e => { e.preventDefault(); change({invite: name.value}); name.value = "" }
+  box.append(el("h2", {}, "People"), list, form, link)
+  draw(await api("/api/people"))
+  return [box]
 }
 const fail = e => e.status === 401 ? login() : show(el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again"))
 
@@ -157,7 +242,7 @@ let visit = 0
 async function route() {
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   closePlayer()
-  if (name === "room") return pages.room(...args)
+  if (PUBLIC.includes(name)) return pages[name](...args)
   show(el("p", {className: "loading"}, "Loading…"))
   try {
     if (!home && name) await loadHome()
@@ -175,8 +260,8 @@ async function openPlayer(title, source, start = 0) {
   closePlayer()
   const mine = session
   $("player").hidden = false; $("what").textContent = title; $("people").textContent = "Starting…"
-  const p = await api("/api/play", source)
-  if (mine !== session) return void api("/api/stop", {play: p.play}).catch(() => {})
+  const p = await api(source.room ? "/api/room/play" : "/api/play", source)
+  if (mine !== session) return void api("/api/stop/" + p.play, {}).catch(() => {})
   play = p.play
   if (p.hls && window.Hls?.isSupported()) {
     hls = new Hls({startPosition: start, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
@@ -188,7 +273,7 @@ async function openPlayer(title, source, start = 0) {
     })
     hls.loadSource(p.url); hls.attachMedia(video)
   } else { video.src = p.url; video.addEventListener("loadedmetadata", () => { if (start) video.currentTime = start }, {once: true}) }
-  pinger = setInterval(() => api("/api/ping", {play}).catch(() => {}), 30000)
+  pinger = setInterval(() => api("/api/ping/" + play, {}).catch(() => {}), 30000)
   if (!room) { $("people").textContent = ""; video.play().catch(() => {}) }
 }
 function closePlayer() {
@@ -196,7 +281,7 @@ function closePlayer() {
   clearInterval(pinger); clearTimeout(room?.timer); room = null
   hls?.destroy(); hls = null
   video.removeAttribute("src"); video.load(); video.playbackRate = 1
-  if (play) fetch("/api/stop", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({play})}).catch(() => {})
+  if (play) fetch("/api/stop/" + play, {method: "POST", keepalive: true}).catch(() => {})
   play = null; $("player").hidden = true; $("share").hidden = true; $("seats").replaceChildren()
 }
 const playerFail = e => { $("people").textContent = e.message }

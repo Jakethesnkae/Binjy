@@ -1,6 +1,18 @@
-FROM python:3.13-alpine
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+COPY go.mod *.go ./
+COPY web web
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /watchcloud .
+
+FROM node:24-alpine
 WORKDIR /app
-COPY app.py servers.py index.html ui.js hls.js text.woff2 title.woff2 *.LICENSE ./
-USER nobody
+COPY auth/package.json auth/package-lock.json auth/
+RUN npm ci --prefix auth --omit=dev
+COPY auth/server.mjs auth/
+COPY --from=build /watchcloud .
+RUN mkdir /data && chown node /data
+ENV DATA_DIR=/data
+VOLUME /data
+USER node
 EXPOSE 8000
-CMD ["python3", "app.py"]
+CMD ["./watchcloud"]
