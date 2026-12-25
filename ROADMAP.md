@@ -7,11 +7,13 @@ Order matters more than dates. Each phase is worth using on its own.
 ## Built, tested only on simulated servers
 
 - [x] Sidebar, poster rows, libraries, seasons and episodes, search across servers
-- [x] Plex home rows: continue watching, recently released, pinned collections
+- [x] Continue watching and resume on all four servers
+- [x] Plex home rows: recently released, pinned collections
 - [x] Browser playback with audio and subtitle choice
 - [x] Watch-together rooms by invite link
 - [x] Go backend
 - [x] Accounts by invite: username or email, Google
+- [x] Setup, servers, sharing and settings all on the page, with sign in with Plex
 
 ## 1. Works on real servers
 
@@ -31,7 +33,6 @@ Done when: a full episode plays start to finish on each server, and a friend out
 
 - [ ] Save progress and watched status back to each server
 - [ ] Play the next episode automatically
-- [ ] Continue watching for Jellyfin, Emby and Silo (needs a user to be chosen for each server)
 - [ ] Combine the same title from several servers into one poster
 - [ ] Plex watchlist in the sidebar
 - [ ] Quality choice for slow connections
@@ -50,9 +51,8 @@ Done when: a group can watch several episodes without anyone sending a new link.
 
 ## 4. Share it with other people
 
-- [ ] Each person's own libraries and progress, through their own Plex or Jellyfin login
+- [ ] Plex Home profiles with PINs
 - [ ] Passkeys
-- [ ] Add and edit servers in the app
 - [ ] Limit how many conversions run at once
 - [ ] Choose a license
 - [ ] Security review before anyone else hosts it

@@ -10,22 +10,31 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
 const maxKbps = 12000
 
-type Server struct {
-	Name     string `json:"name"`
-	Type     string `json:"type"`
-	URL      string `json:"url"`
-	AdminURL string `json:"admin_url"`
-	Token    string `json:"token"`
+// Connection is one person's sign-in to one media server.
+type Connection struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Token  string `json:"token"`
+	UserID string `json:"userId"` // the person's id on a Jellyfin, Emby or Silo server
+	// Trusted connections may point into the home network: the owner added them, or uses the same address.
+	Trusted bool `json:"trusted"`
 }
+
+func (c *Connection) Conn() *Connection { return c }
 
 type Card struct {
 	ID         string `json:"id"`
@@ -35,7 +44,7 @@ type Card struct {
 	Code       string `json:"code"`
 	Percent    int    `json:"percent"`
 	Poster     string `json:"poster"`
-	Server     int    `json:"server"`
+	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
 }
 
@@ -43,7 +52,7 @@ type Library struct {
 	ID         string `json:"id"`
 	Title      string `json:"title"`
 	Kind       string `json:"kind"`
-	Server     int    `json:"server"`
+	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
 }
 
@@ -87,13 +96,14 @@ type Watching struct {
 type Play struct {
 	Entry, Prefix, Session, Device string
 	HLS                            bool
-	server                         int
+	on                             Adapter
 	used                           time.Time
 }
 
 type RowJob func(context.Context) ([]Row, error)
 
 type Adapter interface {
+	Conn() *Connection
 	Headers(device string) http.Header
 	Libraries(context.Context) ([]Library, error)
 	Rows([]Library) []RowJob
@@ -107,46 +117,11 @@ type Adapter interface {
 	Playing(context.Context) ([]Watching, error)
 }
 
-func connect(s Server) Adapter {
-	switch s.Type {
-	case "plex":
-		return &Plex{s}
-	case "silo":
-		return &Silo{EmbyFamily{s}}
+func adapterFor(c Connection) Adapter {
+	if c.Type == "plex" {
+		return &Plex{c}
 	}
-	return &EmbyFamily{s}
-}
-
-func loadServers(raw string) ([]Server, error) {
-	var servers []Server
-	if err := json.Unmarshal([]byte(raw), &servers); err != nil {
-		return nil, fmt.Errorf("SERVERS must be a JSON list: %w", err)
-	}
-	if len(servers) == 0 {
-		return nil, errors.New("SERVERS must list at least one server")
-	}
-	for i := range servers {
-		s := &servers[i]
-		if s.Name == "" || s.URL == "" || s.Token == "" {
-			return nil, fmt.Errorf("server %q needs a name, type, url and token", s.Name)
-		}
-		switch s.Type {
-		case "plex", "jellyfin", "emby":
-		case "silo":
-			if s.AdminURL == "" {
-				return nil, fmt.Errorf("server %q needs an admin_url", s.Name)
-			}
-		default:
-			return nil, fmt.Errorf("server %q has unknown type %q", s.Name, s.Type)
-		}
-		for _, u := range []*string{&s.URL, &s.AdminURL} {
-			if *u != "" && !isHTTP(*u) {
-				return nil, fmt.Errorf("server %q: addresses must start with http:// or https://", s.Name)
-			}
-			*u = strings.TrimRight(*u, "/")
-		}
-	}
-	return servers, nil
+	return &EmbyFamily{c}
 }
 
 func isHTTP(u string) bool {
@@ -164,13 +139,40 @@ type userError string
 
 func (e userError) Error() string { return string(e) }
 
-// Redirects are never followed: the server token would go along to wherever they point.
-var upstream = &http.Client{
-	Transport:     &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 60 * time.Second, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second},
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+func newClient(dialer *net.Dialer) *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: 60 * time.Second, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second},
+		// Redirects are never followed: the server token would go along to wherever they point.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 }
 
-func send(ctx context.Context, method, address string, h http.Header, body any) (*http.Response, error) {
+var (
+	anywhere = newClient(&net.Dialer{Timeout: 10 * time.Second})
+	// outside is for servers that invited people add. Without it, a made-up "server" could make Watchcloud
+	// read pages from the owner's home network.
+	outside = newClient(&net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		ip, err := netip.ParseAddrPort(address)
+		if err != nil || !publicAddress(ip.Addr().Unmap()) {
+			return userError("That address is on a private network. Only the owner can add it first")
+		}
+		return nil
+	}})
+	carrierNAT = netip.MustParsePrefix("100.64.0.0/10") // also Tailscale
+)
+
+func publicAddress(ip netip.Addr) bool {
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !carrierNAT.Contains(ip)
+}
+
+func (c *Connection) client() *http.Client {
+	if c.Trusted {
+		return anywhere
+	}
+	return outside
+}
+
+func send(ctx context.Context, client *http.Client, method, address string, h http.Header, body any) (*http.Response, error) {
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -192,7 +194,7 @@ func send(ctx context.Context, method, address string, h http.Header, body any) 
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json")
 	}
-	res, err := upstream.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -200,10 +202,10 @@ func send(ctx context.Context, method, address string, h http.Header, body any) 
 }
 
 // fetch reads a JSON answer into out, which may be nil.
-func fetch(ctx context.Context, method, address string, h http.Header, body, out any) error {
+func fetch(ctx context.Context, client *http.Client, method, address string, h http.Header, body, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	res, err := send(ctx, method, address, h, body)
+	res, err := send(ctx, client, method, address, h, body)
 	if err != nil {
 		return err
 	}
@@ -229,9 +231,9 @@ func explain(err error) string {
 	case errors.As(err, &status):
 		switch status {
 		case 401:
-			return "The server rejected the token"
+			return "It no longer accepts this sign-in. Connect it again under Account"
 		case 403:
-			return "The token isn't allowed to do this"
+			return "This sign-in isn't allowed to do that"
 		case 404:
 			return "Not found on the server"
 		}
@@ -289,7 +291,7 @@ func recentRows(libraries []Library, recent func(context.Context, Library) ([]Ca
 
 // ---------- Plex
 
-type Plex struct{ s Server }
+type Plex struct{ Connection }
 
 type plexItem struct {
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
@@ -328,7 +330,7 @@ type plexContainer struct {
 
 func (p *Plex) Headers(device string) http.Header {
 	h := http.Header{}
-	h.Set("X-Plex-Token", p.s.Token)
+	h.Set("X-Plex-Token", p.Token)
 	h.Set("X-Plex-Client-Identifier", device)
 	h.Set("X-Plex-Product", "Watchcloud")
 	h.Set("X-Plex-Platform", "Chrome")
@@ -337,7 +339,7 @@ func (p *Plex) Headers(device string) http.Header {
 
 func (p *Plex) get(ctx context.Context, path, device string, q url.Values) (*plexContainer, error) {
 	var out struct{ MediaContainer plexContainer }
-	err := fetch(ctx, "GET", p.s.URL+path+"?"+q.Encode(), p.Headers(device), nil, &out)
+	err := fetch(ctx, p.client(), "GET", p.URL+path+"?"+q.Encode(), p.Headers(device), nil, &out)
 	return &out.MediaContainer, err
 }
 
@@ -525,7 +527,7 @@ func (p *Plex) Play(ctx context.Context, id, audio, sub, device string) (*Play, 
 	if audio != "" {
 		choice.Set("audioStreamID", audio)
 	}
-	if err := fetch(ctx, "PUT", p.s.URL+"/library/parts/"+part.ID.String()+"?"+choice.Encode(), p.Headers(device), nil, nil); err != nil {
+	if err := fetch(ctx, p.client(), "PUT", p.URL+"/library/parts/"+part.ID.String()+"?"+choice.Encode(), p.Headers(device), nil, nil); err != nil {
 		return nil, err
 	}
 	if media.Container == "mp4" && media.VideoCodec == "h264" && (media.AudioCodec == "aac" || media.AudioCodec == "mp3") &&
@@ -556,7 +558,7 @@ func (p *Plex) tell(ctx context.Context, what string, play *Play) error {
 	if play.Session == "" {
 		return nil
 	}
-	return fetch(ctx, "GET", p.s.URL+plexTranscode+what+"?session="+play.Session, p.Headers(play.Device), nil, nil)
+	return fetch(ctx, p.client(), "GET", p.URL+plexTranscode+what+"?session="+play.Session, p.Headers(play.Device), nil, nil)
 }
 func (p *Plex) Ping(ctx context.Context, play *Play) error { return p.tell(ctx, "ping", play) }
 func (p *Plex) Stop(ctx context.Context, play *Play) error { return p.tell(ctx, "stop", play) }
@@ -574,7 +576,7 @@ func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 
 // ---------- Jellyfin, Emby and Silo
 
-type EmbyFamily struct{ s Server }
+type EmbyFamily struct{ Connection }
 
 type embyItem struct {
 	ID                             string `json:"Id"`
@@ -585,6 +587,7 @@ type embyItem struct {
 	ParentIndexNumber, IndexNumber *int
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
+	UserData                       struct{ PlayedPercentage, PlaybackPositionTicks float64 }
 }
 
 type embySource struct {
@@ -623,44 +626,57 @@ func (e *EmbyFamily) Headers(device string) http.Header {
 	who := fmt.Sprintf(`MediaBrowser Client="Watchcloud", Device="Browser", DeviceId="%s", Version="3.0"`, device)
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
-	if e.s.Type == "emby" {
-		h.Set("X-Emby-Token", e.s.Token)
+	if e.Type == "emby" {
+		h.Set("X-Emby-Token", e.Token)
 		h.Set("X-Emby-Authorization", who)
 	} else {
-		h.Set("Authorization", who+`, Token="`+e.s.Token+`"`)
+		h.Set("Authorization", who+`, Token="`+e.Token+`"`)
 	}
 	return h
 }
 
 func (e *EmbyFamily) get(ctx context.Context, path string, q url.Values, out any) error {
-	return fetch(ctx, "GET", e.s.URL+path+"?"+q.Encode(), e.Headers("watchcloud"), nil, out)
+	q.Set("userId", e.UserID)
+	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("watchcloud"), nil, out)
 }
 
 func embyCard(i embyItem) Card {
+	c := newCard(i.ID, "movie", i.Name, year(i.ProductionYear), "")
 	switch i.Type {
 	case "Episode":
-		c := newCard(i.ID, "episode", i.SeriesName, i.Name, i.SeriesID)
+		c = newCard(i.ID, "episode", i.SeriesName, i.Name, i.SeriesID)
 		c.Code = episodeCode(i.ParentIndexNumber, i.IndexNumber)
-		return c
 	case "Series":
-		return newCard(i.ID, "show", i.Name, year(i.ProductionYear), "")
+		c.Kind = "show"
+		return c // its percentage counts watched episodes, not a place to resume
 	}
-	return newCard(i.ID, "movie", i.Name, year(i.ProductionYear), "")
+	c.Percent = percent(i.UserData.PlayedPercentage, 100)
+	return c
+}
+
+// own picks the path about the signed-in person: Emby keeps the older spelling.
+func (e *EmbyFamily) own(emby, others string) string {
+	if e.Type == "emby" {
+		return "/Users/" + e.UserID + emby
+	}
+	return others
 }
 
 func (e *EmbyFamily) Libraries(ctx context.Context) ([]Library, error) {
-	var folders []struct {
-		Name, CollectionType string
-		ItemID               string `json:"ItemId"`
+	var views struct {
+		Items []struct {
+			ID                   string `json:"Id"`
+			Name, CollectionType string
+		}
 	}
-	err := e.get(ctx, "/Library/VirtualFolders", nil, &folders)
+	err := e.get(ctx, e.own("/Views", "/UserViews"), url.Values{}, &views)
 	var out []Library
-	for _, f := range folders {
+	for _, f := range views.Items {
 		switch f.CollectionType {
 		case "movies":
-			out = append(out, Library{ID: f.ItemID, Title: f.Name, Kind: "movie"})
+			out = append(out, Library{ID: f.ID, Title: f.Name, Kind: "movie"})
 		case "tvshows":
-			out = append(out, Library{ID: f.ItemID, Title: f.Name, Kind: "show"})
+			out = append(out, Library{ID: f.ID, Title: f.Name, Kind: "show"})
 		}
 	}
 	return out, err
@@ -670,18 +686,27 @@ func (e *EmbyFamily) list(ctx context.Context, q url.Values) ([]Card, error) {
 	var page struct{ Items []embyItem }
 	q.Set("Recursive", "true")
 	err := e.get(ctx, "/Items", q, &page)
+	return embyCards(page.Items), err
+}
+
+func embyCards(items []embyItem) []Card {
 	out := []Card{}
-	for _, i := range page.Items {
+	for _, i := range items {
 		out = append(out, embyCard(i))
 	}
-	return out, err
+	return out
 }
 
 func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
-	return recentRows(libraries, func(ctx context.Context, l Library) ([]Card, error) {
+	resume := func(ctx context.Context) ([]Row, error) {
+		var page struct{ Items []embyItem }
+		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}}, &page)
+		return []Row{{Title: "Continue Watching", Items: embyCards(page.Items)}}, err
+	}
+	return append([]RowJob{resume}, recentRows(libraries, func(ctx context.Context, l Library) ([]Card, error) {
 		return e.list(ctx, url.Values{"ParentId": {l.ID}, "IncludeItemTypes": {pickKind(l.Kind, "Movie", "Episode")},
 			"SortBy": {"DateCreated"}, "SortOrder": {"Descending"}, "Limit": {"20"}})
-	})
+	})...)
 }
 
 func (e *EmbyFamily) Items(ctx context.Context, library, kind string, start, size int) ([]Card, error) {
@@ -702,10 +727,10 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		return nil, statusError(404)
 	}
 	i := page.Items[0]
-	out := &Item{Card: embyCard(i), Overview: i.Overview, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
+	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
 	if out.Kind == "show" {
 		page.Items = nil
-		if err := e.get(ctx, "/Shows/"+id+"/Episodes", nil, &page); err != nil {
+		if err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page); err != nil {
 			return nil, err
 		}
 		for _, x := range page.Items {
@@ -745,7 +770,7 @@ func (e *EmbyFamily) Poster(id string, wide bool) string {
 }
 
 func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string) (*Play, error) {
-	body := object{"DeviceProfile": browserProfile, "MaxStreamingBitrate": maxKbps * 1000, "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
+	body := object{"UserId": e.UserID, "DeviceProfile": browserProfile, "MaxStreamingBitrate": maxKbps * 1000, "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
 	for name, value := range map[string]string{"AudioStreamIndex": audio, "SubtitleStreamIndex": sub} {
 		if value == "" {
 			continue
@@ -761,7 +786,7 @@ func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string) (*
 		ErrorCode     string
 		MediaSources  []embySource
 	}
-	if err := fetch(ctx, "POST", e.s.URL+"/Items/"+id+"/PlaybackInfo", e.Headers(device), body, &info); err != nil {
+	if err := fetch(ctx, e.client(), "POST", e.URL+"/Items/"+id+"/PlaybackInfo", e.Headers(device), body, &info); err != nil {
 		return nil, err
 	}
 	if len(info.MediaSources) == 0 {
@@ -785,7 +810,7 @@ func (e *EmbyFamily) Ping(context.Context, *Play) error { return nil }
 
 func (e *EmbyFamily) Stop(ctx context.Context, play *Play) error {
 	q := url.Values{"deviceId": {play.Device}, "playSessionId": {play.Session}}
-	return fetch(ctx, "DELETE", e.s.URL+"/Videos/ActiveEncodings?"+q.Encode(), e.Headers(play.Device), nil, nil)
+	return fetch(ctx, e.client(), "DELETE", e.URL+"/Videos/ActiveEncodings?"+q.Encode(), e.Headers(play.Device), nil, nil)
 }
 
 func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {
@@ -797,7 +822,7 @@ func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {
 			IsPaused      bool
 		}
 	}
-	err := e.get(ctx, "/Sessions", nil, &sessions)
+	err := e.get(ctx, "/Sessions", url.Values{}, &sessions)
 	var out []Watching
 	for _, x := range sessions {
 		if x.NowPlayingItem != nil {
@@ -805,44 +830,6 @@ func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {
 			c.Percent = percent(x.PlayState.PositionTicks, x.NowPlayingItem.RunTimeTicks)
 			out = append(out, Watching{c, x.UserName, x.Client, x.PlayState.IsPaused})
 		}
-	}
-	return out, err
-}
-
-type Silo struct{ EmbyFamily }
-
-// Playing uses Silo's native admin API: its Jellyfin-style /Sessions only lists plays started with the same token.
-func (s *Silo) Playing(ctx context.Context) ([]Watching, error) {
-	var page struct {
-		Items []struct {
-			ID       string  `json:"media_item_id"`
-			Title    string  `json:"media_title"`
-			Kind     string  `json:"media_type"`
-			Series   string  `json:"series_title"`
-			Season   *int    `json:"season_number"`
-			Episode  *int    `json:"episode_number"`
-			Username string  `json:"username"`
-			Profile  string  `json:"profile_name"`
-			Client   string  `json:"client_name"`
-			Paused   bool    `json:"is_paused"`
-			Position float64 `json:"position_seconds"`
-			Duration float64 `json:"file_duration"`
-		}
-	}
-	h := http.Header{"Authorization": {"Bearer " + s.s.Token}}
-	err := fetch(ctx, "GET", s.s.AdminURL+"/api/v2/admin/sessions", h, nil, &page)
-	var out []Watching
-	for _, x := range page.Items {
-		c := newCard(x.ID, x.Kind, x.Title, "", "")
-		if x.Series != "" {
-			c = newCard(x.ID, x.Kind, x.Series, x.Title, "")
-		}
-		c.Code, c.Percent = episodeCode(x.Season, x.Episode), percent(x.Position, x.Duration)
-		user := x.Profile
-		if user == "" {
-			user = x.Username
-		}
-		out = append(out, Watching{c, user, x.Client, x.Paused})
 	}
 	return out, err
 }

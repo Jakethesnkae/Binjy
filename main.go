@@ -3,9 +3,11 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -18,6 +20,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -28,10 +31,13 @@ var webFiles embed.FS
 const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; " +
 	"img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
+// User comes from the sign-in service, with the servers this person may use.
 type User struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	ID          string       `json:"id"`
+	Role        string       `json:"role"`
+	Connections []Connection `json:"connections"`
+	OwnerURLs   []string     `json:"ownerUrls"`
+	all         sources
 }
 
 var (
@@ -41,23 +47,38 @@ var (
 
 type App struct {
 	hub        *Hub
-	auth       *url.URL // the Better Auth service, reachable only from this machine
+	auth       *url.URL // the sign-in service, reachable only from this machine
+	key        string   // proves to it that a request comes from here
 	trustProxy bool
+	mu         sync.Mutex
+	pins       map[string]*plexPin
 }
 
 // ---------- signing in
 
+// ask calls the sign-in service's own routes, which the outside can't reach.
+func (a *App) ask(ctx context.Context, method, path, cookie string, body, out any) error {
+	h := http.Header{"X-Internal-Key": {a.key}}
+	if cookie != "" {
+		h.Set("Cookie", cookie)
+	}
+	return fetch(ctx, anywhere, method, a.auth.String()+"/internal/"+path, h, body, out)
+}
+
 func (a *App) user(r *http.Request) (*User, error) {
-	if r.Header.Get("Cookie") == "" {
+	cookie := strings.Join(r.Header["Cookie"], "; ")
+	if cookie == "" {
 		return nil, errSignIn
 	}
 	var u *User
-	h := http.Header{"Cookie": r.Header["Cookie"]}
-	if err := fetch(r.Context(), "GET", a.auth.String()+"/internal/session", h, nil, &u); err != nil {
+	if err := a.ask(r.Context(), "GET", "session", cookie, nil, &u); err != nil {
 		return nil, err
 	}
 	if u == nil {
 		return nil, errSignIn
+	}
+	for _, c := range u.Connections {
+		u.all = append(u.all, adapterFor(c))
 	}
 	return u, nil
 }
@@ -78,6 +99,7 @@ func (a *App) authProxy() http.Handler {
 	return &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
 		p.SetURL(a.auth)
 		p.Out.Header.Set("X-Client-Ip", a.clientIP(p.In))
+		p.Out.Header.Set("X-Site-Host", p.In.Host)
 	}, ModifyResponse: func(r *http.Response) error {
 		r.Header.Set("Cache-Control", "no-store")
 		return nil
@@ -122,25 +144,53 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *App) member(next handler) handler {
-	return func(w http.ResponseWriter, r *http.Request) (any, error) {
-		if _, err := a.user(r); err != nil {
-			return nil, err
-		}
-		return next(w, r)
-	}
-}
+type userHandler func(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 
-func (a *App) owner(next handler) handler {
+func (a *App) member(next userHandler) handler {
 	return func(w http.ResponseWriter, r *http.Request) (any, error) {
 		u, err := a.user(r)
 		if err != nil {
 			return nil, err
 		}
+		return next(w, r, u)
+	}
+}
+
+func (a *App) owner(next userHandler) handler {
+	return a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		if u.Role != "owner" {
 			return nil, errOwner
 		}
-		return next(w, r)
+		return next(w, r, u)
+	})
+}
+
+// passOn hands a request to one of the sign-in service's own routes, saying who asks.
+func (a *App) passOn(path string) userHandler {
+	return func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		var body object
+		if r.Method == "POST" {
+			if err := read(w, r, &body); err != nil {
+				return nil, err
+			}
+			if address, given := body["address"]; given { // only ever the one they are using right now, so it can't lock anyone out
+				if at, err := url.Parse(fmt.Sprint(address)); err != nil || at.Host != r.Host || !isHTTP(at.String()) {
+					return nil, userError("Open Watchcloud at that address first")
+				}
+			}
+			delete(body, "add") // servers are added through /api/connect, which checks them
+		}
+		var out struct {
+			Error string `json:"error"`
+			Data  any    `json:"data"`
+		}
+		if err := a.ask(r.Context(), r.Method, path+"?user="+url.QueryEscape(u.ID), "", body, &out); err != nil {
+			return nil, err
+		}
+		if out.Error != "" {
+			return nil, userError(out.Error)
+		}
+		return &out.Data, nil
 	}
 }
 
@@ -155,20 +205,9 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 	return nil
 }
 
-func number(r *http.Request, name string) int {
-	n, err := strconv.Atoi(r.URL.Query().Get(name))
-	if err != nil {
-		return -1
-	}
-	return n
-}
-
 // ---------- routes
 
-type playRequest struct {
-	Room, ID, Title, Audio, Sub string
-	Server                      int
-}
+type playRequest struct{ Room, Server, ID, Title, Audio, Sub string }
 
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -198,60 +237,69 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
 
-	mux.Handle("GET /api/home", a.member(func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.hub.Home(r.Context()), nil }))
-	mux.Handle("GET /api/search", a.member(func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return a.hub.Search(r.Context(), r.URL.Query().Get("q")), nil
+	mux.Handle("GET /api/home", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		return u.all.Home(r.Context()), nil
 	}))
-	mux.Handle("GET /api/library", a.member(func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		q, n := r.URL.Query(), number(r, "server")
-		adapter, err := a.hub.adapter(n, q.Get("id"))
-		if err != nil {
-			return nil, err
-		}
-		items, err := adapter.Items(r.Context(), q.Get("id"), q.Get("kind"), max(0, number(r, "start")), 60)
-		return object{"items": a.hub.tag(n, items), "more": len(items) == 60}, err
+	mux.Handle("GET /api/search", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		return u.all.Search(r.Context(), r.URL.Query().Get("q")), nil
 	}))
-	mux.Handle("GET /api/item", a.member(func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		id, n := r.URL.Query().Get("id"), number(r, "server")
-		adapter, err := a.hub.adapter(n, id)
+	mux.Handle("GET /api/library", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		q := r.URL.Query()
+		on, err := u.all.find(q.Get("server"), q.Get("id"))
 		if err != nil {
 			return nil, err
 		}
-		item, err := adapter.Item(r.Context(), id)
+		start, _ := strconv.Atoi(q.Get("start"))
+		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), max(0, start), 60)
+		return object{"items": tag(on, items), "more": len(items) == 60}, err
+	}))
+	mux.Handle("GET /api/item", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		id := r.URL.Query().Get("id")
+		on, err := u.all.find(r.URL.Query().Get("server"), id)
 		if err != nil {
 			return nil, err
 		}
-		item.Server, item.ServerName = n, a.hub.servers[n].Name
+		item, err := on.Item(r.Context(), id)
+		if err != nil {
+			return nil, err
+		}
+		item.Server, item.ServerName = on.Conn().ID, on.Conn().Name
 		return item, nil
 	}))
 	mux.Handle("GET /poster", a.member(a.poster))
-	mux.Handle("POST /api/play", a.member(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var d playRequest
-		if err := read(w, r, &d); err != nil {
-			return nil, err
-		}
-		return a.hub.StartPlay(r.Context(), d.Server, d.ID, d.Audio, d.Sub)
-	}))
-	mux.Handle("POST /api/room/new", a.member(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var d playRequest
-		if err := read(w, r, &d); err != nil {
-			return nil, err
-		}
-		return a.hub.NewRoom(d.Server, d.ID, d.Title, d.Audio, d.Sub)
-	}))
-
-	mux.Handle("GET /api/activity", a.owner(func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.hub.Activity(r.Context()), nil }))
-	people := a.owner(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var body, out any
-		if r.Method == "POST" {
-			if err := read(w, r, &body); err != nil {
+	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
+		return a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+			var d playRequest
+			if err := read(w, r, &d); err != nil {
 				return nil, err
 			}
-		}
-		return &out, fetch(r.Context(), r.Method, a.auth.String()+"/internal/people", nil, body, &out)
-	})
-	mux.Handle("GET /api/people", people)
-	mux.Handle("POST /api/people", people)
+			on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+			if err != nil || d.ID == "" {
+				return nil, errBadID
+			}
+			return do(r, on, d)
+		})
+	}
+	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
+		return a.hub.StartPlay(r.Context(), on, d.ID, d.Audio, d.Sub)
+	}))
+	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
+		return a.hub.NewRoom(on, d.ID, d.Title, d.Audio, d.Sub), nil
+	}))
+
+	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
+	mux.Handle("POST /api/connections", a.member(a.passOn("connections")))
+	mux.Handle("POST /api/connect", a.member(a.connect))
+	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
+	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
+
+	mux.Handle("GET /api/activity", a.owner(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		return u.all.Activity(r.Context()), nil
+	}))
+	for _, path := range []string{"people", "settings"} {
+		mux.Handle("GET /api/"+path, a.owner(a.passOn(path)))
+		mux.Handle("POST /api/"+path, a.owner(a.passOn(path)))
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -272,7 +320,7 @@ func (a *App) ping(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return object{}, a.hub.adapters[play.server].Ping(r.Context(), play)
+	return object{}, play.on.Ping(r.Context(), play)
 }
 
 func (a *App) stop(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -284,20 +332,19 @@ func (a *App) stop(_ http.ResponseWriter, r *http.Request) (any, error) {
 	delete(a.hub.plays, r.PathValue("key"))
 	a.hub.mu.Unlock()
 	// The page may already be closing, so its going away must not cancel this.
-	return object{}, a.hub.adapters[play.server].Stop(context.WithoutCancel(r.Context()), play)
+	return object{}, play.on.Stop(context.WithoutCancel(r.Context()), play)
 }
 
-func (a *App) poster(w http.ResponseWriter, r *http.Request) (any, error) {
-	id, n := r.URL.Query().Get("id"), number(r, "server")
-	adapter, err := a.hub.adapter(n, id)
+func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	id := r.URL.Query().Get("id")
+	on, err := u.all.find(r.URL.Query().Get("server"), id)
 	if err != nil || id == "" {
 		return nil, errBadID
 	}
-	base := a.hub.servers[n].URL
-	h := adapter.Headers("watchcloud")
+	h := on.Headers("watchcloud")
 	h.Set("Accept", "image/*")
-	address := base + adapter.Poster(id, r.URL.Query().Get("wide") != "")
-	res, err := send(r.Context(), "GET", address, h, nil)
+	address := on.Conn().URL + on.Poster(id, r.URL.Query().Get("wide") != "")
+	res, err := send(r.Context(), on.Conn().client(), "GET", address, h, nil)
 	if err == nil && res.StatusCode >= 300 && res.StatusCode < 400 { // art kept elsewhere: fetched without the token
 		res.Body.Close()
 		from, _ := url.Parse(address)
@@ -305,7 +352,7 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request) (any, error) {
 		if bad != nil || !isHTTP(to.String()) {
 			return nil, statusError(502)
 		}
-		res, err = send(r.Context(), "GET", to.String(), http.Header{"Accept": {"image/*"}}, nil)
+		res, err = send(r.Context(), on.Conn().client(), "GET", to.String(), http.Header{"Accept": {"image/*"}}, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -338,13 +385,13 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	server := a.hub.servers[play.server]
-	h := a.hub.adapters[play.server].Headers(play.Device)
+	server := play.on.Conn()
+	h := play.on.Headers(play.Device)
 	h.Set("Accept", "*/*")
 	if v := r.Header.Get("Range"); v != "" {
 		h.Set("Range", v)
 	}
-	res, err := send(r.Context(), "GET", server.URL+target, h, nil)
+	res, err := send(r.Context(), server.client(), "GET", server.URL+target, h, nil)
 	if err != nil {
 		fail(err)
 		return
@@ -389,23 +436,20 @@ func env(name, fallback string) string {
 }
 
 func main() {
-	servers, err := loadServers(os.Getenv("SERVERS"))
-	if err != nil {
-		log.Fatal(err)
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	key := rand.Text()
 	authPort := env("AUTH_PORT", "3001")
 	auth := exec.CommandContext(ctx, "node", "--disable-warning=ExperimentalWarning", env("AUTH_SCRIPT", "auth/server.mjs"))
-	auth.Env = append(os.Environ(), "AUTH_PORT="+authPort)
+	auth.Env = append(os.Environ(), "AUTH_PORT="+authPort, "INTERNAL_KEY="+key)
 	auth.Stdout, auth.Stderr = os.Stdout, os.Stderr
 	auth.Cancel = func() error { return auth.Process.Signal(syscall.SIGTERM) }
 	if err := auth.Start(); err != nil {
 		log.Fatal("Couldn't start the sign-in service: ", err)
 	}
 
-	app := &App{hub: newHub(servers), auth: &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}, trustProxy: os.Getenv("TRUST_PROXY") == "1"}
+	app := &App{hub: newHub(), key: key, pins: map[string]*plexPin{}, auth: &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}, trustProxy: os.Getenv("TRUST_PROXY") == "1"}
 	web := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := auth.Wait(); ctx.Err() == nil {

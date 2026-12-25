@@ -14,7 +14,7 @@ async function api(path, body) {
 
 // ---------- pieces
 const ICONS = {home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", movie: "M4 5h16v14H4zM8 5v14M16 5v14M4 12h4M16 12h4", show: "M3 6h18v11H3zM8 21h8M8 2l4 4 4-4",
-  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", mail: "M3 5h18v14H3zM3 6l9 7 9-7", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
+  activity: "M5 12a7 7 0 0 1 7-7M2 12A10 10 0 0 1 12 2M19 12a7 7 0 0 1-7 7M22 12a10 10 0 0 1-10 10M12 12h.01", server: "M4 4h16v7H4zM4 13h16v7H4zM8 7.5h.01M8 16.5h.01", mail: "M3 5h18v14H3zM3 6l9 7 9-7", account: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0", back: "m15 5-7 7 7 7", next: "m9 5 7 7-7 7",
   play: "M7 4v16l13-8z", seats: "M6 12V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v6M3 11v8h18v-8M6 15h12M6 19v2M18 19v2"}
 function icon(name) {
   const [svg, path] = ["svg", "path"].map(t => document.createElementNS("http://www.w3.org/2000/svg", t))
@@ -56,7 +56,7 @@ function controls(i, chooseTracks) {
     return [s, tracks.length > (none ? 0 : 1) ? [el("label", {}, label, s)] : []]
   }
   const [audio, audioLabel] = pick("Audio", i.audio), [sub, subLabel] = pick("Subtitles", i.subs, true)
-  const choice = () => ({server: +i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
+  const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = [i.title, i.code, i.sub].filter(Boolean).join(" "), at = Math.floor(i.resume)
   const play = el("button", {className: "main"}, icon("play"), at ? `Resume at ${clock(at)}` : "Play")
   const again = el("button", {hidden: !at}, "Start over"), together = el("button", {}, icon("seats"), "Watch together")
@@ -88,7 +88,8 @@ const pages = {
     const many = new Set(home.rows.map(r => r.serverName)).size > 1
     return () => {
       show(...(top ? [hero(top, "h1", ...controls(top))] : []), ...problems(home.errors), ...home.rows.map(r => shelf(r, many)))
-      if (!main.children.length) show(el("h1", {}, "Nothing here yet"), el("p", {}, "Add a movie or show library to one of your servers and it will appear here."))
+      if (!home.rows.length && !home.errors.length) show(...(home.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
+        : [el("h1", {}, "Add your first server"), el("p", {className: "about"}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("div", {className: "acts"}, el("a", {href: "#/connect", className: "main"}, "Add a server"))]))
     }
   },
   async lib(server, id, kind) {
@@ -134,27 +135,33 @@ const pages = {
     const linked = (await api("/api/auth/list-accounts")).some(a => a.providerId === "google"), can = await api("/api/auth/options")
     const google = linked ? [el("p", {}, "Google is connected")] : can.google ? [el("button", {onclick: () => toGoogle("/api/auth/link-social", "/#/account").catch(fail)}, "Connect Google")] : []
     const out = el("button", {onclick: async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; location.hash = "#/"; route() }}, "Sign out")
-    const team = me.role === "owner" ? await peopleList() : []
-    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...google, out), ...team)
+    const owner = me.role === "owner", team = owner ? await api("/api/people") : null
+    const servers = await serverList(team?.people), group = owner ? peopleList(team) : ""
+    return () => show(el("h1", {}, me.name), facts(me.username, me.email), el("div", {className: "acts"}, ...google, ...(owner ? [el("a", {href: "#/settings", className: "plain"}, "Settings")] : []), out), servers, group)
+  },
+  connect(kind, key) {
+    if (kind === "plex") return key ? pickPlex(key) : startPlex()
+    if (kind) return () => connectForm(kind)
+    return () => show(el("h1", {}, "Add a server"), el("div", {className: "choices"},
+      ...Object.entries(KINDS).map(([k, [name, about]]) => el("a", {href: "#/connect/" + k}, el("i", {}, name[0]), el("b", {}, k === "plex" ? "Sign in with Plex" : `Connect to ${name}`), el("small", {}, about)))))
+  },
+  async settings() {
+    const s = await api("/api/settings")
+    return () => settingsPage(s)
   },
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
     catch (e) { frame(false); return show(el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in")) }
     welcome("Join Watchcloud", "You're invited. Choose how to sign in from now on.", (error, back) => {
-      const [name, email, password] = [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
-        field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
-      gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], async () => {
-        const username = name.input.value
-        await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
-        location.hash = "#/"
-      }).textContent = error
+      const [name, email, password] = accountFields()
+      gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
     })
   },
   forgot() {
     const email = field("Email", {type: "email", autocomplete: "email"})
     gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link")], async () => {
       await api("/api/auth/request-password-reset", {email: email.input.value})
-      show(el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. If this Watchcloud can't send email, ask its owner for the link."), el("a", {href: "#/", className: "main"}, "Back to sign in"))
+      show(el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Watchcloud to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in"))
     })
   },
   reset(token) {
@@ -201,6 +208,7 @@ async function toGoogle(path, callbackURL) {
 async function welcome(title, lead, form, error = "") {
   frame(false)
   const can = await api("/api/auth/options").catch(() => ({}))
+  if (can.setup) return setup(can.setup)
   if (!can.google) return form(error, [])
   const note = el("p", {className: "bad", role: "alert"}, error)
   const again = () => welcome(title, lead, form)
@@ -216,6 +224,21 @@ function socialError() {
   if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Account."
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
 }
+async function setup(state) {
+  if (state === "closed") return show(el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Watchcloud can only be claimed in its first hour. Restart it, then open this page again."))
+  const [name, email, password] = accountFields()
+  gate("Set up Watchcloud", [el("p", {className: "dim"}, "This account will own this Watchcloud. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
+    await api("/api/auth/setup", {address: location.origin})
+    await signUp(name, email, password)
+  })
+}
+const accountFields = () => [field("Username", {autocomplete: "username", minLength: 3, maxLength: 30, pattern: "[A-Za-z0-9_.]+", title: "Letters, numbers, dots and underscores"}),
+  field("Email", {type: "email", autocomplete: "email"}), field("Password", {type: "password", autocomplete: "new-password", minLength: 10}, "At least 10 characters")]
+async function signUp(name, email, password) {
+  const username = name.input.value
+  await api("/api/auth/sign-up/email", {name: username, username, email: email.input.value, password: password.input.value})
+  location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
+}
 function login() {
   return welcome("Watchcloud", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username"}), password = field("Password", {type: "password", autocomplete: "current-password"})
@@ -226,27 +249,117 @@ function login() {
     }, undefined, el("p", {}, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?"))).textContent = error
   }, socialError())
 }
-async function peopleList() {
-  const box = el("section", {}), name = el("input", {placeholder: "Who is it for?", ariaLabel: "Who is the invite for?", required: true, maxLength: 60})
-  const link = el("p", {role: "status"})
+function peopleList(first) {
+  const name = el("input", {placeholder: "Who is it for?", ariaLabel: "Who is the invite for?", required: true, maxLength: 60})
+  const link = el("p", {role: "status"}), list = el("ul", {className: "people"})
   const draw = d => {
     if (d.link) link.replaceChildren("Send this link. It works once, for 7 days: ", el("code", {}, d.link))
-    list.replaceChildren(...d.people.map(p => person(p.name, p.role === "owner" ? "Owner" : p.email, p.role !== "owner" && ["Remove", {remove: p.id}])),
-      ...d.invites.map(i => person(i.note, "Invited", ["Cancel invite", {cancel: i.id}])))
+    if (d.reset) link.replaceChildren(`Send this to ${d.name}. It lets them choose a new password, for 1 hour: `, el("code", {}, d.reset))
+    list.replaceChildren(...d.people.map(p => person(p.name, p.role === "owner" ? "Owner" : p.email, p.role !== "owner" && [["Reset password", {reset: p.id}], ["Remove", {remove: p.id}]])),
+      ...d.invites.map(i => person(i.note, "Invited", [["Cancel invite", {cancel: i.id}]])))
   }
   const change = body => api("/api/people", body).then(draw).catch(e => { link.textContent = e.message })
-  const person = (who, about, act) => el("li", {}, seat(who), facts(about), ...(act ? [el("button", {onclick: () => (act[0] !== "Remove" || confirm(`Remove ${who}? They will be signed out and need a new invite.`)) && change(act[1])}, act[0])] : []))
-  const list = el("ul", {className: "people"}), form = el("form", {className: "acts"}, name, el("button", {}, "Create invite"))
+  const person = (who, about, acts) => el("li", {}, seat(who), facts(about), ...(acts || []).map(([label, body]) =>
+    el("button", {onclick: () => (label !== "Remove" || confirm(`Remove ${who}? They will be signed out and need a new invite.`)) && change(body)}, label)))
+  const form = el("form", {className: "acts"}, name, el("button", {}, "Create invite"))
   form.onsubmit = e => { e.preventDefault(); change({invite: name.value}); name.value = "" }
-  box.append(el("h2", {}, "People"), list, form, link)
-  draw(await api("/api/people"))
-  return [box]
+  draw(first)
+  return el("section", {}, el("h2", {}, "People"), list, form, link)
+}
+
+// ---------- media servers
+const KINDS = {plex: ["Plex", "Approve Watchcloud on Plex's own site."], jellyfin: ["Jellyfin", "Use the username and password from your Jellyfin server."],
+  emby: ["Emby", "Use the username and password from your Emby server."], silo: ["Silo", "Use the username and password from your Silo server."]}
+async function serverList(everyone) {
+  const list = el("ul", {className: "people"}), note = el("p", {className: "bad", role: "alert"})
+  const change = body => api("/api/connections", body).then(draw).catch(e => { note.textContent = e.message })
+  const draw = d => list.replaceChildren(...d.connections.map(c => {
+    const kind = KINDS[c.type][0], who = everyone && c.mine ? [sharing(c)] : []
+    const drop = c.mine ? [el("button", {onclick: () => confirm(`Disconnect ${c.name}?`) && change({remove: c.id})}, "Disconnect")] : []
+    return el("li", {}, el("i", {className: "badge"}, kind[0]), el("div", {}, el("b", {}, c.name), facts(kind, c.mine ? c.account : "Shared with you"), ...who), ...drop)
+  }))
+  const sharing = c => {
+    const others = everyone.filter(p => p.role !== "owner"), all = c.shared.includes("*")
+    const tick = (id, label, off) => el("label", {className: "tick"}, el("input", {type: "checkbox", value: id, checked: off || c.shared.includes(id), disabled: off}), label)
+    const boxes = el("fieldset", {}, el("legend", {}, "Who else can watch from it?"), tick("*", "Everyone I invite"), ...others.map(p => tick(p.id, p.name, all)))
+    boxes.onchange = e => change({share: c.id, with: e.target.value === "*" ? (e.target.checked ? ["*"] : []) : [...boxes.querySelectorAll("input:checked")].map(b => b.value)})
+    return boxes
+  }
+  draw(await api("/api/connections"))
+  return el("section", {}, el("h2", {}, "Media servers"), list, note, el("div", {className: "acts"}, el("a", {href: "#/connect", className: "main"}, "Add a server")))
+}
+// A titled form inside a signed-in page.
+function panel(title, about, kids, label, submit) {
+  const note = el("p", {role: "status"}), button = el("button", {className: "main"}, label)
+  const form = el("form", {className: "panel"}, el("h2", {}, title), ...(about ? [el("p", {className: "dim"}, ...[about].flat())] : []), ...kids, el("div", {className: "acts"}, button), note)
+  form.onsubmit = async e => {
+    e.preventDefault(); button.disabled = true; note.className = ""; note.textContent = "Checking…"
+    try { note.textContent = await submit() || "" } catch (err) { note.className = "bad"; note.textContent = err.message }
+    button.disabled = false
+  }
+  return form
+}
+function connectForm(kind) {
+  if (!KINDS[kind]) return route(location.hash = "#/connect")
+  const [name] = KINDS[kind]
+  const address = field("Server address", {placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
+  const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Watchcloud doesn't keep it.")
+  show(el("h1", {}, `Connect to ${name}`), panel("Sign in", "", [address, who, password], "Connect", async () => {
+    await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
+    location.hash = "#/"
+  }))
+}
+async function startPlex() {
+  const {key, client, code} = await api("/api/connect/plex", {})
+  const back = `${location.origin}/?plex=${key}`
+  history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
+  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Watchcloud", forwardUrl: back})
+}
+async function pickPlex(key) {
+  let d
+  for (let tries = 0; tries < 5; tries++) {   // Plex can take a moment to pass the approval on
+    d = await api("/api/connect/plex/" + encodeURIComponent(key))
+    if (d.approved) break
+    await new Promise(r => setTimeout(r, 1000))
+  }
+  const again = el("a", {href: "#/connect/plex", className: "main"}, "Try again")
+  if (!d.approved) return () => show(el("h1", {}, "Plex didn't approve"), el("p", {}, "Sign in on Plex's site and allow Watchcloud."), again)
+  if (!d.servers.length) return () => show(el("h1", {}, "No Plex servers"), el("p", {}, "That Plex account has no servers of its own and none shared with it."), again)
+  const note = el("p", {role: "status"})
+  const pick = async (s, link) => {
+    note.className = ""; note.textContent = `Looking for ${s.name}…`
+    try { await api("/api/connect", {type: "plex", key, server: s.id}); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = e.message }
+  }
+  return () => show(el("h1", {}, "Choose a Plex server"), el("div", {className: "choices"}, ...d.servers.map(s => el("button", {onclick: () => pick(s)}, el("i", {}, s.name[0].toUpperCase()), el("b", {}, s.name), el("small", {}, s.owned ? "Your server" : "Shared with you")))), note)
+}
+
+// ---------- settings, for the owner
+function settingsPage(s) {
+  const save = async (body, said) => { settingsPage(await api("/api/settings", body)); $("saved").textContent = said }
+  const here = location.origin, secure = here.startsWith("https:")
+  const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
+  const host = field("Mail server", {value: s.mail?.host ?? "", placeholder: "smtp.example.com"}), port = field("Port", {type: "number", min: 1, max: 65535, value: s.mail?.port ?? 465})
+  const user = field("Username", {value: s.mail?.username ?? "", required: false, autocomplete: "off"}), pass = field("Password", {type: "password", autocomplete: "off", required: false, placeholder: s.mail ? "Saved" : ""})
+  const from = field("Send from", {type: "email", value: s.mail?.from ?? ""})
+  const off = (what, label) => el("button", {type: "button", onclick: () => save({[what]: null}, "Turned off.").catch(fail)}, label)
+  const google = panel("Google sign-in", ["In the Google Cloud console, make an OAuth client of type Web with this redirect address: ", el("code", {}, `${s.address}/api/auth/callback/google`)], [id, key], "Save", () => save({google: {id: id.input.value, secret: key.input.value}}, "Google sign-in is on."))
+  const mail = panel("Email", "Sends password resets. Without it, you can make reset links under People.", [host, port, user, pass, from], "Save",
+    () => save({mail: {host: host.input.value, port: +port.input.value, username: user.input.value, password: pass.input.value, from: from.input.value}}, "Email is on."))
+  if (s.google) google.querySelector(".acts").append(off("google", "Turn off"))
+  if (s.mail) mail.querySelector(".acts").append(off("mail", "Turn off"))
+  if (!s.address.startsWith("https:")) google.querySelector(".dim").append(" Google only accepts https addresses, so open Watchcloud at one and make it the main address first.")
+  show(el("h1", {}, "Settings"), el("p", {id: "saved", role: "status"}), el("section", {className: "panel"}, el("h2", {}, "Main address"), el("p", {}, el("code", {}, s.address)),
+    el("p", {className: "dim"}, "Used in invite links and for Google. To change it, open Watchcloud at the new address and come back here."),
+    ...(here === s.address ? [] : s.fixed ? [el("p", {className: "dim"}, "It's fixed by the PUBLIC_URL setting where Watchcloud runs.")]
+      : [el("button", {onclick: () => (!secure || confirm(`Use ${here}? Signing in at plain http addresses will stop working.`)) && save({address: here}, "Main address changed. You may need to sign in again.").catch(fail)}, `Use ${here}`)])), google, mail)
 }
 const fail = e => e.status === 401 ? login() : show(el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again"))
 
 const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = $("top").hidden = !on }
 let visit = 0
 async function route() {
+  const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
+  if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   closePlayer()
   if (PUBLIC.includes(name)) return pages[name](...args)
@@ -254,6 +367,7 @@ async function route() {
   try {
     if (!home && name) await loadHome()
     const render = await (pages[name] ?? pages[""])(...args)
+    if (name === "connect" && args[0] === "plex" && !args[1]) return   // on the way to Plex
     if (mine !== visit) return   // the person already moved on
     frame(true); render()
     for (const a of $("side").children) a.getAttribute("href") === (location.hash || "#/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")

@@ -27,6 +27,7 @@ var (
 type Problem struct {
 	Server string `json:"server"`
 	Error  string `json:"error"`
+	id     string
 }
 
 type member struct {
@@ -35,7 +36,7 @@ type member struct {
 }
 
 type Room struct {
-	server                int
+	on                    Adapter
 	id, title, audio, sub string
 	playing               bool
 	pos                   float64
@@ -44,41 +45,38 @@ type Room struct {
 }
 
 type Hub struct {
-	servers  []Server
-	adapters []Adapter
-	mu       sync.Mutex
+	mu sync.Mutex
 	// shortcut: rooms live in memory, so a restart ends them; store them if that ever matters
 	plays map[string]*Play
 	rooms map[string]*Room
 }
 
-func newHub(servers []Server) *Hub {
-	h := &Hub{servers: servers, plays: map[string]*Play{}, rooms: map[string]*Room{}}
-	for _, s := range servers {
-		h.adapters = append(h.adapters, connect(s))
-	}
-	return h
-}
+func newHub() *Hub { return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}} }
 
-func (h *Hub) adapter(server int, ids ...string) (Adapter, error) {
-	if server < 0 || server >= len(h.adapters) {
-		return nil, errBadID
-	}
+// sources are the servers one person may use.
+type sources []Adapter
+
+func (all sources) find(server string, ids ...string) (Adapter, error) {
 	for _, id := range ids {
 		if id != "" && !validID.MatchString(id) {
 			return nil, errBadID
 		}
 	}
-	return h.adapters[server], nil
+	for _, a := range all {
+		if a.Conn().ID == server {
+			return a, nil
+		}
+	}
+	return nil, errBadID
 }
 
 type job[T any] struct {
-	server int
-	run    func(context.Context) (T, error)
+	on  Adapter
+	run func(context.Context) (T, error)
 }
 
 // gather runs every job at once and keeps their order. One failing server never hides the others.
-func gather[T any](ctx context.Context, h *Hub, jobs []job[T]) ([]T, []Problem) {
+func gather[T any](ctx context.Context, jobs []job[T]) ([]T, []Problem) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	results, errs := make([]T, len(jobs)), make([]error, len(jobs))
@@ -90,78 +88,88 @@ func gather[T any](ctx context.Context, h *Hub, jobs []job[T]) ([]T, []Problem) 
 	problems := []Problem{}
 	for i, err := range errs {
 		if err != nil {
-			name := h.servers[jobs[i].server].Name
-			log.Printf("%s: %s", name, explain(err))
-			problems = append(problems, Problem{name, explain(err)})
+			c := jobs[i].on.Conn()
+			log.Printf("%s: %s", c.Name, explain(err))
+			problems = append(problems, Problem{c.Name, explain(err), c.ID})
 			results[i] = *new(T)
 		}
 	}
 	return results, problems
 }
 
-func (h *Hub) tag(server int, cards []Card) []Card {
+func tag(a Adapter, cards []Card) []Card {
 	for i := range cards {
-		cards[i].Server, cards[i].ServerName = server, h.servers[server].Name
+		cards[i].Server, cards[i].ServerName = a.Conn().ID, a.Conn().Name
 	}
 	return cards
 }
 
-func (h *Hub) Home(ctx context.Context) any {
+func (all sources) Home(ctx context.Context) any {
 	var ask []job[[]Library]
-	for n, a := range h.adapters {
-		ask = append(ask, job[[]Library]{n, a.Libraries})
+	for _, a := range all {
+		ask = append(ask, job[[]Library]{a, a.Libraries})
 	}
-	found, problems := gather(ctx, h, ask)
+	found, problems := gather(ctx, ask)
 	libraries := []Library{}
 	var rowJobs []job[[]Row]
-	for n, a := range h.adapters {
-		if slices.ContainsFunc(problems, func(p Problem) bool { return p.Server == h.servers[n].Name }) {
+	for n, a := range all {
+		c := a.Conn()
+		if slices.ContainsFunc(problems, func(p Problem) bool { return p.id == c.ID }) {
 			continue
 		}
 		for i := range found[n] {
-			found[n][i].Server, found[n][i].ServerName = n, h.servers[n].Name
+			found[n][i].Server, found[n][i].ServerName = c.ID, c.Name
 		}
 		libraries = append(libraries, found[n]...)
 		for _, run := range a.Rows(found[n]) {
-			rowJobs = append(rowJobs, job[[]Row]{n, run})
+			rowJobs = append(rowJobs, job[[]Row]{a, run})
 		}
 	}
-	groups, more := gather(ctx, h, rowJobs)
+	groups, more := gather(ctx, rowJobs)
 	rows := []Row{}
 	for i, group := range groups {
-		n := rowJobs[i].server
+		a := rowJobs[i].on
 		for _, r := range group {
 			if len(r.Items) > 0 {
-				rows = append(rows, Row{r.Title, h.servers[n].Name, h.tag(n, r.Items)})
+				rows = append(rows, Row{r.Title, a.Conn().Name, tag(a, r.Items)})
 			}
 		}
 	}
-	return object{"libraries": libraries, "rows": rows, "errors": append(problems, more...)}
+	// Everyone's unfinished titles come first, whichever server they are on.
+	slices.SortStableFunc(rows, func(a, b Row) int { return rank(a) - rank(b) })
+	return object{"servers": len(all), "libraries": libraries, "rows": rows, "errors": append(problems, more...)}
 }
 
-func (h *Hub) Search(ctx context.Context, text string) any {
-	var ask []job[[]Card]
-	for n, a := range h.adapters {
-		ask = append(ask, job[[]Card]{n, func(ctx context.Context) ([]Card, error) { return a.Search(ctx, text) }})
+func rank(r Row) int {
+	if r.Title == "Continue Watching" {
+		return 0
 	}
-	found, problems := gather(ctx, h, ask)
+	return 1
+}
+
+func (all sources) Search(ctx context.Context, text string) any {
+	var ask []job[[]Card]
+	for _, a := range all {
+		ask = append(ask, job[[]Card]{a, func(ctx context.Context) ([]Card, error) { return a.Search(ctx, text) }})
+	}
+	found, problems := gather(ctx, ask)
 	items := []Card{}
 	for n, cards := range found {
-		items = append(items, h.tag(n, cards)...)
+		items = append(items, tag(all[n], cards)...)
 	}
 	return object{"items": items, "errors": problems}
 }
 
-func (h *Hub) Activity(ctx context.Context) any {
+func (all sources) Activity(ctx context.Context) any {
 	var ask []job[[]Watching]
-	for n, a := range h.adapters {
-		ask = append(ask, job[[]Watching]{n, a.Playing})
+	for _, a := range all {
+		ask = append(ask, job[[]Watching]{a, a.Playing})
 	}
-	found, problems := gather(ctx, h, ask)
+	found, problems := gather(ctx, ask)
 	items := []Watching{}
 	for n, list := range found {
 		for _, w := range list {
-			w.Server, w.ServerName = n, h.servers[n].Name
+			w.Server, w.ServerName = all[n].Conn().ID, all[n].Conn().Name
 			items = append(items, w)
 		}
 	}
@@ -182,17 +190,13 @@ func (h *Hub) prune() { // call with mu held
 	}
 }
 
-func (h *Hub) StartPlay(ctx context.Context, server int, id, audio, sub string) (any, error) {
-	a, err := h.adapter(server, id, audio, sub)
-	if err != nil || id == "" {
-		return nil, errBadID
-	}
+func (h *Hub) StartPlay(ctx context.Context, a Adapter, id, audio, sub string) (any, error) {
 	device := rand.Text() // one per viewer, so two people never share or kill one conversion
 	play, err := a.Play(ctx, id, audio, sub, device)
 	if err != nil {
 		return nil, err
 	}
-	play.server, play.Device, play.used = server, device, time.Now()
+	play.on, play.Device, play.used = a, device, time.Now()
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -256,16 +260,13 @@ func short(s string, n int) string {
 	return s
 }
 
-func (h *Hub) NewRoom(server int, id, title, audio, sub string) (any, error) {
-	if _, err := h.adapter(server, id, audio, sub); err != nil || id == "" {
-		return nil, errBadID
-	}
+func (h *Hub) NewRoom(a Adapter, id, title, audio, sub string) any {
 	key, now := rand.Text(), time.Now()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.prune()
-	h.rooms[key] = &Room{server: server, id: id, title: short(title, 200), audio: audio, sub: sub, at: now, used: now}
-	return object{"room": key}, nil
+	h.rooms[key] = &Room{on: a, id: id, title: short(title, 200), audio: audio, sub: sub, at: now, used: now}
+	return object{"room": key}
 }
 
 func (h *Hub) JoinPlay(ctx context.Context, room string) (any, error) {
@@ -275,7 +276,7 @@ func (h *Hub) JoinPlay(ctx context.Context, room string) (any, error) {
 	if r == nil {
 		return nil, errGone
 	}
-	return h.StartPlay(ctx, r.server, r.id, r.audio, r.sub) // these never change after the room is made
+	return h.StartPlay(ctx, r.on, r.id, r.audio, r.sub) // these never change after the room is made
 }
 
 type change struct {
