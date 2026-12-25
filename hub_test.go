@@ -4,13 +4,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
@@ -25,9 +29,12 @@ var video = bytes.Repeat([]byte("0123456789abcdef"), 640)
 const jfItem = `{"Id":"e1","Type":"Episode","Name":"Pilot","SeriesName":"Show","SeriesId":"s1","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":200,"UserData":{"PlayedPercentage":50,"PlaybackPositionTicks":70000000},
 "MediaSources":[{"Id":"e1","DefaultAudioStreamIndex":1,"MediaStreams":[{"Type":"Audio","Index":1,"DisplayTitle":"Japanese"},{"Type":"Subtitle","Index":3,"Language":"eng","DisplayTitle":"English"}]}]}`
 
-func plexFilm(id, container string) string {
-	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"h264","audioCodec":"aac","bitrate":9000,
-"Part":[{"id":5,"key":"/library/parts/5/1/file.mp4","Stream":[{"streamType":2,"id":11,"displayTitle":"English","selected":true},{"streamType":3,"id":12,"displayTitle":"English subs"}]}]}]}`, id, container)
+func plexFilm(id, container string) string { return plexVideo(id, container, "h264", 8, 9000) }
+func plexVideo(id, container, codec string, depth, bitrate int) string {
+	return fmt.Sprintf(`{"type":"movie","ratingKey":"%s","title":"Film","year":1999,"viewOffset":25000,"duration":100000,"Media":[{"container":"%s","videoCodec":"%s","audioCodec":"aac","bitrate":%d,
+"Part":[{"id":5,"key":"/library/parts/5/1/file.%s","Stream":[{"streamType":1,"id":10,"index":0,"codec":"%s","bitDepth":%d},{"streamType":2,"id":11,"index":1,"codec":"aac","displayTitle":"English","selected":true},
+{"streamType":2,"id":14,"index":2,"codec":"ac3","displayTitle":"Japanese"},{"streamType":3,"id":12,"index":3,"codec":"pgs","displayTitle":"English signs"},{"streamType":3,"id":13,"index":2,"codec":"ass","displayTitle":"English"},
+{"streamType":3,"id":15,"codec":"srt","key":"/library/streams/15","displayTitle":"English file"}]}]}]}`, id, container, codec, bitrate, container, codec, depth)
 }
 func plexBox(kind, inner string) string { return `{"MediaContainer":{"` + kind + `":[` + inner + `]}}` }
 
@@ -55,6 +62,10 @@ func plexRoutes() map[string]string {
 		"/library/sections/1/all":     plexBox("Metadata", plexFilm("7", "mp4")),
 		"/library/metadata/7":         plexBox("Metadata", plexFilm("7", "mp4")),
 		"/library/metadata/8":         plexBox("Metadata", plexFilm("8", "mkv")),
+		"/library/metadata/20":        plexBox("Metadata", plexVideo("20", "mkv", "hevc", 10, 9000)),
+		"/library/metadata/21":        plexBox("Metadata", plexVideo("21", "mkv", "h264", 10, 9000)),
+		"/library/metadata/22":        plexBox("Metadata", plexVideo("22", "mkv", "hevc", 8, 60000)),
+		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
 		"/hubs/promoted":              plexBox("Hub", `{"title":"Holiday List","Metadata":[`+plexFilm("7", "mp4")+`]},{"title":"Songs","Metadata":[{"type":"album","ratingKey":"4"}]},{"title":"New Seasons","Metadata":[{"type":"season","ratingKey":"5","parentRatingKey":"3","title":"Season 1","parentTitle":"Show"}]}`),
@@ -193,7 +204,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 		w.call("", 401, p, nil)
 		w.call("stranger", 401, p, nil)
 	}
-	for _, p := range []string{"/api/play", "/api/room/new"} {
+	for _, p := range []string{"/api/play", "/api/room/new", "/api/room/pick"} {
 		w.call("", 401, p, object{"server": "P", "id": "7"})
 	}
 	w.call("", 401, "/api/people", object{"invite": "x"})
@@ -319,37 +330,294 @@ func TestPlaying(t *testing.T) {
 	w.call("member", 400, "/api/play", object{"server": "J", "id": "e1", "audio": "x"})
 }
 
+// How a file reaches the browser decides how fast it starts: as it is, repackaged, or converted.
+func TestPlexChoices(t *testing.T) {
+	w := newWorld(t)
+	modern := []string{"hevc", "hevc-10", "h264-10", "mkv:h264", "ac3"}
+	for _, c := range []struct {
+		name, id, audio, sub string
+		can                  []string
+		draw                 bool
+		quality              int
+		how                  string
+		subs                 bool
+		profile, burn, put   string // parts of the request to Plex
+	}{
+		{name: "mkv the browser can open", id: "8", can: modern, how: "original"},
+		{name: "mkv it can't", id: "8", how: "copy", profile: "container=mpegts&videoCodec=h264&", burn: "none"},
+		{name: "subtitles drawn by the browser", id: "8", sub: "13", can: modern, draw: true, how: "original", subs: true},
+		{name: "subtitles it can't draw", id: "8", sub: "13", can: modern, how: "convert", burn: "burn", put: "subtitleStreamID=13"},
+		{name: "picture subtitles", id: "8", sub: "12", can: modern, draw: true, how: "convert", burn: "burn", put: "subtitleStreamID=12"},
+		{name: "another soundtrack", id: "8", audio: "14", can: modern, how: "copy", profile: "aac,mp3,ac3)", put: "audioStreamID=14"},
+		{name: "10-bit HEVC it plays", id: "20", can: modern, how: "copy", profile: "container=mp4&videoCodec=h264,hevc&"},
+		{name: "10-bit HEVC it doesn't", id: "20", can: []string{"hevc"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "10-bit anime it plays", id: "21", can: modern, how: "original"},
+		{name: "10-bit anime it doesn't", id: "21", can: []string{"mkv:h264"}, how: "convert", profile: "video.bitDepth&value=8"},
+		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
+		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
+	} {
+		w.mu.Lock()
+		w.seen = nil
+		w.mu.Unlock()
+		var p struct {
+			started
+			How  string
+			Subs bool
+		}
+		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
+		var decision, put string
+		for _, u := range w.seen {
+			if strings.HasSuffix(u.Path, "/decision") {
+				q, _ := url.ParseQuery(u.RawQuery)
+				decision = q.Get("X-Plex-Client-Profile-Extra")
+				if c.burn != "" && q.Get("subtitles") != c.burn {
+					t.Errorf("%s: subtitles=%s", c.name, q.Get("subtitles"))
+				}
+			}
+			if u.Path == "/library/parts/5" {
+				put = u.RawQuery
+			}
+		}
+		if p.How != c.how || p.Subs != c.subs || p.HLS != (c.how != "original") || !strings.Contains(decision, c.profile) || put != c.put {
+			t.Errorf("%s: %+v, profile %q, remembered %q", c.name, p, decision, put)
+		}
+	}
+}
+
+func TestJellyfinProfile(t *testing.T) {
+	jelly, emby := EmbyFamily{Connection{Type: "jellyfin"}}, EmbyFamily{Connection{Type: "emby"}}
+	text := func(e EmbyFamily, w Want) string { raw, _ := json.Marshal(e.browserProfile(w)); return string(raw) }
+	modern := Want{Can: []string{"hevc", "mkv:h264", "opus"}, Draw: true}
+	for _, c := range []struct {
+		name, got string
+		has, not  string
+	}{
+		{"modern", text(jelly, modern), `"AudioCodec":"aac,mp3,opus","Container":"mkv","Type":"Video","VideoCodec":"h264"`, `"Format":"ass","Method":"Encode"`},
+		{"modern pieces", text(jelly, modern), `"VideoCodec":"h264,hevc"`, `"Container":"ts"`},
+		{"emby", text(emby, modern), `"Container":"ts"`, `"Container":"mp4","Context"`},
+		{"plain", text(jelly, Want{}), `"Format":"ass","Method":"Encode"`, "hevc,"},
+		{"limited", text(jelly, Want{Kbps: 4000}), `"MaxStreamingBitrate":4000000`, "mkv"},
+	} {
+		if !strings.Contains(c.got, c.has) || strings.Contains(c.got, c.not) {
+			t.Errorf("%s: %s", c.name, c.got)
+		}
+	}
+}
+
+func TestSubtitles(t *testing.T) {
+	if !canExtract {
+		t.Skip("needs ffmpeg")
+	}
+	w := newWorld(t)
+	dir := t.TempDir()
+	os.WriteFile(dir+"/s.ass", []byte("[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Sign,My Font,40\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.10,0:00:00.90,Sign,,0,0,0,,{\\pos(1,2)}Hello\n"), 0o600)
+	os.WriteFile(dir+"/f.ttf", append([]byte("\x00\x01\x00\x00"), "font bytes"...), 0o600)
+	os.WriteFile(dir+"/cover.txt", []byte("not a font"), 0o600)
+	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:d=1", "-f", "lavfi", "-i", "sine=d=1", "-i", dir+"/s.ass", "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx264", "-c:a", "aac", "-c:s", "ass",
+		"-attach", dir+"/cover.txt", "-metadata:s:t:0", "mimetype=text/plain", "-attach", dir+"/f.ttf", "-metadata:s:t:1", "mimetype=font/ttf", "-metadata:s:t:1", "filename=../../escape.ttf", dir+"/v.mkv").CombinedOutput()
+	if err != nil {
+		t.Fatal(string(out))
+	}
+	file, _ := os.ReadFile(dir + "/v.mkv")
+	w.mu.Lock()
+	w.plex["/library/parts/5/1/file.mkv"] = string(file)
+	w.mu.Unlock()
+	play := func(sub string) string {
+		var p started
+		w.json("member", "/api/play", object{"server": "P", "id": "8", "sub": sub, "can": []string{"mkv:h264"}, "draw": true}, &p)
+		return "/play/" + p.Play + "/-/"
+	}
+	inside := play("13")
+	if got := string(w.call("", 200, inside+"subs", nil)); !strings.Contains(got, "{\\pos(1,2)}Hello") || !strings.Contains(got, "Style: Sign,My Font") {
+		t.Errorf("styling lost: %s", got)
+	}
+	var fonts []int
+	w.json("", inside+"fonts", nil, &fonts)
+	if !slices.Equal(fonts, []int{1}) {
+		t.Errorf("only real fonts count: %v", fonts)
+	}
+	if got := w.call("", 200, inside+"font/1", nil); !strings.HasSuffix(string(got), "font bytes") {
+		t.Errorf("%q", got)
+	}
+	for _, bad := range []string{"font/0", "font/9", "font/-1", "font/x"} {
+		w.call("", 404, inside+bad, nil)
+	}
+	if got := string(w.call("", 200, play("15")+"subs", nil)); !strings.Contains(got, "From a file") || !strings.Contains(got, "[Events]") {
+		t.Errorf("a plain subtitle file must arrive in the same format: %s", got)
+	}
+	w.mu.Lock()
+	w.plex["/library/parts/5/1/file.mkv"] = "not a video"
+	w.mu.Unlock()
+	w2 := play("12") // picture subtitles are burned in, so there is nothing to draw
+	w.call("", 404, w2+"subs", nil)
+}
+
+type seenRoom struct {
+	Now, At                                   int64
+	Title                                     string
+	Started, Playing, Waiting, Everyone, Host bool
+	Take, Step                                int
+	Pos                                       float64
+	Missing                                   []string
+	People                                    []struct {
+		Name             string
+		Host, Ready, You bool
+	}
+	Next *struct{ Title string }
+}
+
+// join opens a member's connection and returns the room as it arrives.
+func (w *world) join(room, id, name, host string) (updates chan seenRoom, leave func()) {
+	raw, _ := json.Marshal(object{"room": room, "member": id, "name": name, "host": host})
+	ctx, leave := context.WithCancel(context.Background())
+	req, _ := http.NewRequestWithContext(ctx, "POST", w.base+"/api/room/events", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		w.t.Fatal("join: ", err, res)
+	}
+	updates = make(chan seenRoom, 100)
+	go func() {
+		defer res.Body.Close()
+		for lines := json.NewDecoder(res.Body); ; {
+			var r seenRoom
+			if lines.Decode(&r) != nil {
+				return
+			}
+			updates <- r
+		}
+	}()
+	w.t.Cleanup(leave)
+	return updates, leave
+}
+
+// until waits for the pushed room to look right.
+func until(t *testing.T, updates chan seenRoom, what string, ok func(seenRoom) bool) seenRoom {
+	t.Helper()
+	for late := time.After(5 * time.Second); ; {
+		select {
+		case r := <-updates:
+			if ok(r) {
+				return r
+			}
+		case <-late:
+			t.Fatal("never: ", what)
+		}
+	}
+}
+
 func TestRooms(t *testing.T) {
 	w := newWorld(t)
-	var made struct{ Room string }
-	w.json("member", "/api/room/new", object{"server": "J", "id": "e1", "title": "Show"}, &made)
-	say := func(id, name string, set any) object {
-		return object{"room": made.Room, "member": id, "name": name, "set": set}
+	var made struct{ Room, Host string }
+	w.json("member", "/api/room/new", object{"server": "J", "id": "e1", "poster": "e1", "title": "Show"}, &made)
+	host, _ := w.join(made.Room, "h", "Jake", made.Host)
+	ann, annLeaves := w.join(made.Room, "a", " Ann ", "guess")
+	act := func(status int, id, do string, more object) seenRoom {
+		t.Helper()
+		call := object{"room": made.Room, "member": id, "do": do}
+		maps.Copy(call, more)
+		var r seenRoom
+		raw := w.call("", status, "/api/room/act", call)
+		json.Unmarshal(raw, &r)
+		return r
 	}
-	var state struct {
-		Playing bool
-		Pos     float64
-		Members []string
+
+	// The lobby
+	r := until(t, host, "both here", func(r seenRoom) bool { return len(r.People) == 2 })
+	if r.Started || !r.Host || !r.People[0].Host || r.People[1].Name != "Ann" || r.People[1].Host {
+		t.Errorf("%+v", r)
 	}
-	w.json("", "/api/room", say("1", "Ann", object{"playing": true, "pos": 40}), &state)
-	w.json("", "/api/room", say("2", " ", nil), &state)
-	if !state.Playing || state.Pos < 40 || state.Pos > 41 || !slices.Equal(state.Members, []string{"Ann", "Guest"}) {
-		t.Errorf("%+v", state)
+	act(200, "a", "ready", object{"on": true})
+	until(t, host, "Ann ready", func(r seenRoom) bool { return r.People[1].Ready })
+	act(400, "a", "start", nil)
+	act(400, "a", "everyone", object{"on": false})
+	act(400, "x", "play", nil) // not in the room
+	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "a", "do": "seek", "pos": -1})
+	if string(w.call("", 200, "/api/room/"+made.Room+"/picture?size=wide", nil)) != "wide" {
+		t.Error("guests must see what they are about to watch")
 	}
-	w.call("", 200, "/api/room", say("2", "Bob", object{"playing": false, "pos": 50}))
-	w.json("", "/api/room", say("1", "Ann", nil), &state)
-	if state.Playing || state.Pos != 50 {
-		t.Errorf("%+v", state)
+
+	// Nobody starts until everyone has the video
+	act(200, "h", "start", nil)
+	r = until(t, ann, "started", func(r seenRoom) bool { return r.Started })
+	if !r.Waiting || r.Playing || len(r.Missing) != 2 || r.Take != 1 {
+		t.Errorf("%+v", r)
+	}
+	act(200, "h", "ready", object{"step": r.Step})
+	if r = act(200, "a", "ready", object{"step": r.Step - 1}); r.Playing {
+		t.Error("ready for an older moment must not count")
+	}
+	if r = act(200, "a", "ready", object{"step": r.Step}); !r.Playing || r.Waiting || r.At <= r.Now || r.At > r.Now+1000 {
+		t.Errorf("must start together, a moment from now: %+v", r)
+	}
+
+	// Skipping waits again and keeps playing after; pausing meanwhile is respected
+	r = act(200, "a", "seek", object{"pos": 40})
+	if !r.Waiting || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+	act(200, "h", "pause", nil)
+	act(200, "h", "ready", object{"step": r.Step})
+	if r = act(200, "a", "ready", object{"step": r.Step}); r.Playing || r.Waiting || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+	if r = act(200, "a", "play", nil); !r.Playing || r.Pos != 40 {
+		t.Errorf("%+v", r)
+	}
+
+	// Someone's video runs dry: hold once, not over and over
+	r = act(200, "a", "stall", object{"step": r.Step})
+	if !r.Waiting {
+		t.Error("must wait for whoever is buffering")
+	}
+	act(200, "h", "ready", object{"step": r.Step})
+	r = act(200, "a", "ready", object{"step": r.Step})
+	if r = act(200, "a", "stall", object{"step": r.Step}); r.Waiting {
+		t.Error("one slow connection must not hold everyone up again")
+	}
+
+	// Only the host has the remote
+	act(200, "h", "everyone", object{"on": false})
+	act(400, "a", "pause", nil)
+	if r = act(200, "h", "pause", nil); r.Playing {
+		t.Error("the host can always pause")
+	}
+
+	// The next title comes after a countdown, unless the host stays
+	pick := object{"room": made.Room, "host": made.Host, "server": "P", "id": "7", "title": "Film", "delay": 1}
+	w.call("member", 400, "/api/room/pick", object{"room": made.Room, "host": "guess", "server": "P", "id": "7"})
+	w.call("", 401, "/api/room/pick", pick)
+	w.call("member", 200, "/api/room/pick", pick)
+	until(t, ann, "countdown", func(r seenRoom) bool { return r.Next != nil && r.Next.Title == "Film" })
+	act(200, "h", "stay", nil)
+	w.call("member", 200, "/api/room/pick", pick)
+	r = until(t, ann, "next title", func(r seenRoom) bool { return r.Take == 2 })
+	if r.Title != "Film" || !r.Waiting || r.Pos != 0 {
+		t.Errorf("%+v", r)
 	}
 	var p started
-	w.json("", "/api/room/play", object{"room": made.Room, "server": "P", "id": "7"}, &p)
-	if !strings.Contains(p.URL, "/videos/e-1/") {
-		t.Error("a guest must only get the room's own title")
+	w.json("", "/api/room/play", object{"room": made.Room, "server": "J", "id": "e1"}, &p)
+	if !strings.Contains(p.URL, "/library/parts/5/") {
+		t.Error("a guest must only get the room's own title: ", p.URL)
 	}
+
+	// Nobody waits for someone who left
+	act(200, "h", "ready", object{"step": r.Step})
+	annLeaves()
+	until(t, host, "goes on without Ann", func(r seenRoom) bool { return r.Take == 2 && r.Playing })
+	w.join(made.Room, "a2", "Ann", "")
+	if r = act(200, "h", "", nil); len(r.People) != 2 {
+		t.Errorf("someone who comes back must not be there twice: %+v", r.People)
+	}
+	if r = act(200, "h", "lobby", nil); r.Started {
+		t.Error("back to the lobby")
+	}
+
 	w.call("", 404, "/api/room/play", object{"room": "guess"})
-	w.call("", 404, "/api/room", object{"room": "guess", "member": "1", "name": "x"})
-	w.call("", 400, "/api/room", say("1", "Ann", object{"playing": true, "pos": -1}))
-	w.call("", 400, "/api/room", say("1", "Ann", nil), "Content-Type", "text/plain")
+	w.call("", 404, "/api/room/act", object{"room": "guess", "member": "a"})
+	w.call("", 404, "/api/room/events", object{"room": "guess", "member": "a"})
+	w.call("", 404, "/api/room/guess/picture", nil)
+	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "h"}, "Content-Type", "text/plain")
 }
 
 func TestAddingServers(t *testing.T) {

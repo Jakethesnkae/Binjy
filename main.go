@@ -28,7 +28,7 @@ import (
 //go:embed web
 var webFiles embed.FS
 
-const csp = "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src blob:; " +
+const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; worker-src 'self' blob:; " +
 	"img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
@@ -208,8 +208,22 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 // ---------- routes
 
 type playRequest struct {
-	Room, Server, ID, Title, Audio, Sub string
-	Quality                             int // kbps, 0 for the best
+	Room, Host, Server, ID, Title, Poster, Audio, Sub string
+	Delay                                             int // seconds before a room moves on to this
+	Quality                                           int // kbps, 0 for the original
+	Can                                               []string
+	Draw                                              bool
+}
+
+func (d playRequest) title(on Adapter) roomTitle {
+	if !validID.MatchString(d.Poster) {
+		d.Poster = d.ID
+	}
+	return roomTitle{on, d.ID, short(d.Title, 200), d.Poster, d.Audio, d.Sub}
+}
+
+func (d playRequest) want() Want {
+	return Want{ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw}
 }
 
 func (a *App) routes() http.Handler {
@@ -220,22 +234,18 @@ func (a *App) routes() http.Handler {
 	mux.Handle("/api/auth/", a.authProxy())
 	// Guests hold a room or play key and nothing else, so these check the key and not the account.
 	mux.HandleFunc("GET /play/{key}/{rest...}", a.stream)
-	mux.Handle("POST /api/room", handler(func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var d struct {
-			Room, Member, Name string
-			Set                *change
-		}
-		if err := read(w, r, &d); err != nil {
-			return nil, err
-		}
-		return a.hub.Sync(d.Room, d.Member, d.Name, d.Set)
-	}))
+	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
+	mux.Handle("GET /play/{key}/-/fonts", handler(a.fonts))
+	mux.Handle("GET /play/{key}/-/font/{n}", handler(a.font))
+	mux.HandleFunc("POST /api/room/events", a.roomEvents)
+	mux.Handle("POST /api/room/act", handler(a.roomAct))
+	mux.Handle("GET /api/room/{room}/picture", handler(a.roomPicture))
 	mux.Handle("POST /api/room/play", handler(func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var d playRequest
 		if err := read(w, r, &d); err != nil {
 			return nil, err
 		}
-		return a.hub.JoinPlay(r.Context(), d.Room, d.Quality)
+		return a.hub.JoinPlay(r.Context(), d.Room, d.want())
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
@@ -284,10 +294,13 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.StartPlay(r.Context(), on, d.ID, d.Audio, d.Sub, d.Quality)
+		return a.hub.StartPlay(r.Context(), on, d.want())
 	}))
 	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.NewRoom(on, d.ID, d.Title, d.Audio, d.Sub), nil
+		return a.hub.NewRoom(d.title(on)), nil
+	}))
+	mux.Handle("POST /api/room/pick", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
+		return a.hub.PickForRoom(d.Room, d.Host, d.title(on), d.Delay)
 	}))
 
 	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
@@ -311,7 +324,7 @@ func (a *App) routes() http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", csp)
-		if strings.HasSuffix(r.URL.Path, ".woff2") {
+		if strings.HasSuffix(r.URL.Path, ".woff2") || strings.HasPrefix(r.URL.Path, "/lib/") { // libraries have their version in the name
 			h.Set("Cache-Control", "max-age=604800")
 		} else {
 			h.Set("Cache-Control", "no-cache")
@@ -346,6 +359,19 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, erro
 	if err != nil || id == "" {
 		return nil, errBadID
 	}
+	return picture(w, r, on, id)
+}
+
+// roomPicture lets guests see what the room is watching, and nothing else.
+func (a *App) roomPicture(w http.ResponseWriter, r *http.Request) (any, error) {
+	t, err := a.hub.roomTitle(r.PathValue("room"))
+	if err != nil {
+		return nil, err
+	}
+	return picture(w, r, t.on, t.poster)
+}
+
+func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any, error) {
 	h := on.Headers("watchcloud")
 	h.Set("Accept", "image/*")
 	address := on.Conn().URL + on.Picture(id, r.URL.Query().Get("size"))

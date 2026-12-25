@@ -14,20 +14,41 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
-const maxKbps = 12000
+const convertKbps = 12000 // for video the server has to convert when no limit was chosen
 
-// quality keeps a wanted bitrate within what makes sense; 0 means the best.
-func quality(kbps int) int {
-	if kbps <= 0 || kbps > maxKbps {
-		return maxKbps
+// Want is what one viewer asks for, and what their browser can do.
+type Want struct {
+	ID, Audio, Sub, Device string
+	Kbps                   int      // 0 for the original, whatever its size
+	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
+	Draw                   bool     // the browser draws text subtitles itself
+}
+
+func (w Want) can(format string) bool { return slices.Contains(w.Can, format) }
+
+// among keeps the formats this browser can play.
+func (w Want) among(always string, formats ...string) string {
+	for _, f := range formats {
+		if w.can(f) {
+			always += "," + f
+		}
 	}
-	return max(kbps, 500)
+	return always
+}
+
+// Subtitles says where to find a text track for the browser to draw.
+type Subtitles struct {
+	URL    string
+	Stream int      // which stream of a whole video file, or -1 for a file that is only subtitles
+	Styled bool     // already in the ASS format, so its styling is kept as is
+	Fonts  []string // where the server offers the file's fonts; a whole video file brings its own
 }
 
 // Connection is one person's sign-in to one media server.
@@ -108,6 +129,8 @@ type Watching struct {
 type Play struct {
 	Entry, Prefix, Session, Device string
 	HLS                            bool
+	How                            string // "original", "copy" (video untouched, repackaged) or "convert"
+	Subs                           *Subtitles
 	on                             Adapter
 	used                           time.Time
 }
@@ -124,7 +147,7 @@ type Adapter interface {
 	Item(context.Context, string) (*Item, error)
 	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
 	Picture(id, size string) string
-	Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error)
+	Play(ctx context.Context, w Want) (*Play, error)
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -330,7 +353,9 @@ type plexMedia struct {
 		Stream []struct {
 			ID                                 json.Number
 			LanguageCode                       string
-			StreamType                         int
+			StreamType, Index                  int
+			Codec, Key, Decision               string
+			BitDepth, DOVIProfile              int
 			DisplayTitle, ExtendedDisplayTitle string
 			Selected                           bool
 		}
@@ -533,8 +558,8 @@ func (p *Plex) Picture(id, size string) string {
 
 const plexTranscode = "/video/:/transcode/universal/"
 
-func (p *Plex) Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error) {
-	m, err := p.metadata(ctx, id)
+func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
+	m, err := p.metadata(ctx, w.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -542,52 +567,122 @@ func (p *Plex) Play(ctx context.Context, id, audio, sub, device string, kbps int
 		return nil, userError("The server found nothing playable")
 	}
 	media, part := m.Media[0], m.Media[0].Part[0]
-	firstAudio := ""
+	playable, firstAudio, audioNow, subNow := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", ""
+	audioCodec, burn := media.AudioCodec, w.Sub != ""
+	var subs *Subtitles
 	for _, t := range part.Stream {
-		if t.StreamType == 2 {
-			firstAudio = t.ID.String()
-			break
+		id := t.ID.String()
+		switch t.StreamType {
+		case 1:
+			switch deep := t.BitDepth > 8; t.Codec {
+			case "h264":
+				playable = !deep || w.can("h264-10")
+			case "hevc":
+				// Dolby Vision profile 5 has no ordinary picture underneath: browsers show it green and purple.
+				playable = t.DOVIProfile != 5 && (w.can("hevc-10") || !deep && w.can("hevc"))
+			default:
+				playable = w.can(t.Codec)
+			}
+		case 2:
+			if firstAudio == "" {
+				firstAudio = id
+			}
+			if t.Selected {
+				audioNow = id
+			}
+			if id == w.Audio {
+				audioCodec = t.Codec
+			}
+		case 3:
+			if t.Selected {
+				subNow = id
+			}
+			if id != w.Sub || !w.Draw {
+				continue
+			}
+			switch t.Codec {
+			case "srt", "subrip", "ass", "ssa", "vtt", "webvtt":
+				burn = false
+				subs = &Subtitles{URL: p.URL + part.Key, Stream: t.Index, Styled: t.Codec == "ass" || t.Codec == "ssa"}
+				if t.Key != "" { // a file of its own next to the video
+					subs.URL, subs.Stream = p.URL+t.Key, -1
+				}
+			}
 		}
 	}
-	// Plex has no per-play track choice: it remembers the choice on the token owner's account.
-	choice := url.Values{"subtitleStreamID": {"0"}}
-	if sub != "" {
-		choice.Set("subtitleStreamID", sub)
+	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.
+	choice := url.Values{}
+	if w.Audio != "" && w.Audio != audioNow {
+		choice.Set("audioStreamID", w.Audio)
 	}
-	if audio != "" {
-		choice.Set("audioStreamID", audio)
+	if burn && w.Sub != subNow {
+		choice.Set("subtitleStreamID", w.Sub)
 	}
-	if err := fetch(ctx, p.client(), "PUT", p.URL+"/library/parts/"+part.ID.String()+"?"+choice.Encode(), p.Headers(device), nil, nil); err != nil {
-		return nil, err
+	if len(choice) > 0 {
+		if err := fetch(ctx, p.client(), "PUT", p.URL+"/library/parts/"+part.ID.String()+"?"+choice.Encode(), p.Headers(w.Device), nil, nil); err != nil {
+			return nil, err
+		}
 	}
-	if media.Container == "mp4" && media.VideoCodec == "h264" && (media.AudioCodec == "aac" || media.AudioCodec == "mp3") &&
-		!strings.Contains(media.VideoProfile, "10") && (audio == "" || firstAudio == "" || audio == firstAudio) && sub == "" && (kbps == maxKbps || media.Bitrate <= kbps) {
-		return &Play{Entry: part.Key}, nil
+	untouched := playable && !burn && (w.Kbps == 0 || media.Bitrate <= w.Kbps)
+	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
+	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
+	if untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec)) {
+		return &Play{Entry: part.Key, How: "original", Subs: subs}, nil
 	}
-	size := "1920x1080"
+	kbps, size, container, codecs := w.Kbps, "1920x1080", "mpegts", "h264"
+	if kbps == 0 {
+		kbps = convertKbps
+	}
 	if kbps < 2500 {
 		size = "854x480"
 	} else if kbps < 6000 {
 		size = "1280x720"
 	}
-	q := url.Values{
-		"path": {"/library/metadata/" + id}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"hls"}, "fastSeek": {"1"},
-		"directPlay": {"0"}, "directStream": {"1"}, "directStreamAudio": {"1"}, "subtitles": {"none"},
-		"maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"100"}, "videoResolution": {size}, "hasMDE": {"1"}, "session": {device},
-		"X-Plex-Client-Profile-Extra": {"add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac)" +
-			"+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)"},
+	if untouched {
+		size, kbps = "4096x2160", max(200000, media.Bitrate)
+		if media.VideoCodec != "h264" {
+			container, codecs = "mp4", "h264,"+media.VideoCodec
+		}
 	}
-	if sub != "" {
+	extra := "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=" + container + "&videoCodec=" + codecs + "&audioCodec=" + w.among("aac,mp3", "ac3", "eac3") + ")"
+	if !w.can("h264-10") {
+		extra += "+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)"
+	}
+	q := url.Values{
+		"path": {"/library/metadata/" + w.ID}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"hls"}, "fastSeek": {"1"},
+		"directPlay": {"0"}, "directStream": {"1"}, "directStreamAudio": {"1"}, "subtitles": {"none"},
+		"maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"100"}, "videoResolution": {size}, "hasMDE": {"1"}, "session": {w.Device},
+		"X-Plex-Client-Profile-Extra": {extra},
+	}
+	if w.Audio != "" {
+		q.Set("audioStreamID", w.Audio)
+	}
+	if burn {
 		q.Set("subtitles", "burn")
 	}
-	decision, err := p.get(ctx, plexTranscode+"decision", device, q)
+	decision, err := p.get(ctx, plexTranscode+"decision", w.Device, q)
 	if err != nil {
 		return nil, err
 	}
 	if decision.GeneralDecisionCode >= 2000 {
 		return nil, userError("Plex refused to play this: " + decision.GeneralDecisionText)
 	}
-	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + device + "/", Session: device, HLS: true}, nil
+	how := "convert"
+	if untouched {
+		how = "copy"
+	}
+	for _, m := range decision.Metadata { // Plex has the last word
+		for _, media := range m.Media {
+			for _, part := range media.Part {
+				for _, t := range part.Stream {
+					if t.StreamType == 1 && t.Decision == "transcode" {
+						how = "convert"
+					}
+				}
+			}
+		}
+	}
+	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + w.Device + "/", Session: w.Device, HLS: true, How: how, Subs: subs}, nil
 }
 
 func (p *Plex) tell(ctx context.Context, what string, play *Play) error {
@@ -628,36 +723,79 @@ type embyItem struct {
 }
 
 type embySource struct {
+	MediaAttachments []struct {
+		DeliveryURL string `json:"DeliveryUrl"`
+	}
 	ID                                                  string `json:"Id"`
 	SupportsDirectPlay                                  bool
 	TranscodingURL                                      string `json:"TranscodingUrl"`
 	DefaultAudioStreamIndex, DefaultSubtitleStreamIndex *int
 	MediaStreams                                        []struct {
 		Type, DisplayTitle, Language string
+		Codec, DeliveryMethod        string
+		DeliveryURL                  string `json:"DeliveryUrl"`
 		Index                        int
 	}
 }
 
 type object = map[string]any
 
-// browserProfile says what a browser can play as is. Everything else becomes H.264/AAC, with subtitles drawn into the picture.
-var browserProfile = func() object {
+// browserProfile tells the server what this browser plays, so it converts as little as it can.
+func (e *EmbyFamily) browserProfile(w Want) object {
+	video, audio := w.among("h264", "hevc", "av1", "vp9"), w.among("aac,mp3", "ac3", "eac3", "opus", "flac")
+	direct := []object{{"Type": "Video", "Container": "mp4,m4v", "VideoCodec": video, "AudioCodec": audio}}
+	var mkv []string
+	for _, codec := range strings.Split(video, ",") {
+		if w.can("mkv:" + codec) {
+			mkv = append(mkv, codec)
+		}
+	}
+	if len(mkv) > 0 {
+		direct = append(direct, object{"Type": "Video", "Container": "mkv", "VideoCodec": strings.Join(mkv, ","), "AudioCodec": audio})
+	}
+	hls := object{"Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": w.among("aac,mp3", "ac3", "eac3"),
+		"MaxAudioChannels": "6", "MinSegments": 1, "SegmentLength": 3, "BreakOnNonKeyFrames": false}
+	if video != "h264" && e.Type != "emby" { // the newer formats need MP4 pieces, which Emby doesn't make
+		hls["Container"], hls["VideoCodec"] = "mp4", video
+	}
+	limit := func(property, most string) object {
+		return object{"Condition": "LessThanEqual", "Property": property, "Value": most, "IsRequired": false}
+	}
+	depth := func(deep string) string {
+		if w.can(deep) {
+			return "10"
+		}
+		return "8"
+	}
+	text := "Encode"
+	if w.Draw {
+		text = "External"
+	}
 	subs := []object{}
-	for _, f := range []string{"ass", "ssa", "srt", "subrip", "vtt", "webvtt", "mov_text", "pgssub", "pgs", "dvdsub", "dvbsub"} {
+	for _, f := range []string{"ass", "ssa", "srt", "subrip", "vtt", "webvtt"} {
+		subs = append(subs, object{"Format": f, "Method": text})
+	}
+	for _, f := range []string{"mov_text", "pgssub", "pgs", "dvdsub", "dvbsub"} {
 		subs = append(subs, object{"Format": f, "Method": "Encode"})
 	}
 	return object{
-		"MaxStreamingBitrate": maxKbps * 1000,
-		"DirectPlayProfiles":  []object{{"Type": "Video", "Container": "mp4,m4v", "VideoCodec": "h264", "AudioCodec": "aac,mp3"}},
-		"TranscodingProfiles": []object{{"Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264",
-			"AudioCodec": "aac", "MaxAudioChannels": "2", "MinSegments": 1, "BreakOnNonKeyFrames": false}},
+		"MaxStreamingBitrate": e.bitrate(w), "DirectPlayProfiles": direct, "TranscodingProfiles": []object{hls},
 		"CodecProfiles": []object{
-			{"Type": "Video", "Codec": "h264", "Conditions": []object{{"Condition": "LessThanEqual", "Property": "VideoBitDepth", "Value": "8", "IsRequired": false}}},
+			{"Type": "Video", "Codec": "h264", "Conditions": []object{limit("VideoBitDepth", depth("h264-10")), limit("Width", "1920"), limit("VideoBitrate", "40000000")}},
+			// Plain Dolby Vision has no ordinary picture underneath: browsers show it green and purple.
+			{"Type": "Video", "Codec": "hevc", "Conditions": []object{limit("VideoBitDepth", depth("hevc-10")),
+				{"Condition": "NotEquals", "Property": "VideoRangeType", "Value": "DOVI", "IsRequired": false}}},
 			{"Type": "VideoAudio", "Conditions": []object{{"Condition": "Equals", "Property": "IsSecondaryAudio", "Value": "false", "IsRequired": false}}}},
-		"SubtitleProfiles":  subs,
-		"ContainerProfiles": []object{},
+		"SubtitleProfiles": subs, "ContainerProfiles": []object{},
 	}
-}()
+}
+
+func (e *EmbyFamily) bitrate(w Want) int {
+	if w.Kbps == 0 {
+		return 200_000_000
+	}
+	return w.Kbps * 1000
+}
 
 func (e *EmbyFamily) Headers(device string) http.Header {
 	who := fmt.Sprintf(`MediaBrowser Client="Watchcloud", Device="Browser", DeviceId="%s", Version="3.0"`, device)
@@ -814,9 +952,10 @@ func (e *EmbyFamily) Picture(id, size string) string {
 	return path + "Primary?maxWidth=300&quality=85"
 }
 
-func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string, kbps int) (*Play, error) {
-	body := object{"UserId": e.UserID, "DeviceProfile": browserProfile, "MaxStreamingBitrate": kbps * 1000, "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
-	for name, value := range map[string]string{"AudioStreamIndex": audio, "SubtitleStreamIndex": sub} {
+func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
+	body := object{"UserId": e.UserID, "DeviceProfile": e.browserProfile(w), "MaxStreamingBitrate": e.bitrate(w), "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
+	sub := -1
+	for name, value := range map[string]string{"AudioStreamIndex": w.Audio, "SubtitleStreamIndex": w.Sub} {
 		if value == "" {
 			continue
 		}
@@ -825,29 +964,52 @@ func (e *EmbyFamily) Play(ctx context.Context, id, audio, sub, device string, kb
 			return nil, userError("Unknown track")
 		}
 		body[name] = n
+		if name == "SubtitleStreamIndex" {
+			sub = n
+		}
 	}
 	var info struct {
 		PlaySessionID string `json:"PlaySessionId"`
 		ErrorCode     string
 		MediaSources  []embySource
 	}
-	if err := fetch(ctx, e.client(), "POST", e.URL+"/Items/"+id+"/PlaybackInfo", e.Headers(device), body, &info); err != nil {
+	if err := fetch(ctx, e.client(), "POST", e.URL+"/Items/"+w.ID+"/PlaybackInfo", e.Headers(w.Device), body, &info); err != nil {
 		return nil, err
 	}
 	if len(info.MediaSources) == 0 {
 		return nil, userError("The server found nothing playable")
 	}
 	source := info.MediaSources[0]
+	play := &Play{Session: info.PlaySessionID}
+	for _, t := range source.MediaStreams {
+		if w.Draw && t.Type == "Subtitle" && t.Index == sub && t.DeliveryMethod == "External" && strings.HasPrefix(t.DeliveryURL, "/") {
+			play.Subs = &Subtitles{URL: e.URL + t.DeliveryURL, Stream: -1, Styled: t.Codec == "ass" || t.Codec == "ssa"}
+			for _, a := range source.MediaAttachments {
+				if strings.HasPrefix(a.DeliveryURL, "/") {
+					play.Subs.Fonts = append(play.Subs.Fonts, e.URL+a.DeliveryURL)
+				}
+			}
+		}
+	}
 	if source.SupportsDirectPlay {
 		q := url.Values{"static": {"true"}, "mediaSourceId": {source.ID}, "playSessionId": {info.PlaySessionID}}
-		return &Play{Entry: "/Videos/" + id + "/stream?" + q.Encode(), Session: info.PlaySessionID}, nil
+		play.Entry, play.How = "/Videos/"+w.ID+"/stream?"+q.Encode(), "original"
+		return play, nil
 	}
 	// Jellyfin writes the id with dashes here, so the allowed folder comes from its own address: /videos/<id>/
 	folder := strings.SplitN(source.TranscodingURL, "/", 4)
 	if len(folder) < 4 || folder[0] != "" {
 		return nil, userError("The server can't convert this file for a browser")
 	}
-	return &Play{Entry: source.TranscodingURL, Prefix: "/" + folder[1] + "/" + folder[2] + "/", Session: info.PlaySessionID, HLS: true}, nil
+	play.Entry, play.Prefix, play.HLS, play.How = source.TranscodingURL, "/"+folder[1]+"/"+folder[2]+"/", true, "copy"
+	if at, err := url.Parse(source.TranscodingURL); err == nil {
+		for _, why := range strings.Split(at.Query().Get("TranscodeReasons"), ",") {
+			if strings.HasPrefix(why, "Video") || strings.HasPrefix(why, "Subtitle") || why == "ContainerBitrateExceedsLimit" {
+				play.How = "convert"
+			}
+		}
+	}
+	return play, nil
 }
 
 // These servers restart a conversion themselves when the player asks for the next piece.

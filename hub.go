@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"log"
-	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,28 +29,17 @@ type Problem struct {
 	id     string
 }
 
-type member struct {
-	id, name string
-	seen     time.Time
-}
-
-type Room struct {
-	on                    Adapter
-	id, title, audio, sub string
-	playing               bool
-	pos                   float64
-	at, used              time.Time
-	members               []member
-}
-
 type Hub struct {
 	mu sync.Mutex
 	// shortcut: rooms live in memory, so a restart ends them; store them if that ever matters
 	plays map[string]*Play
 	rooms map[string]*Room
+	subs  map[string]*subJob
 }
 
-func newHub() *Hub { return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}} }
+func newHub() *Hub {
+	return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}, subs: map[string]*subJob{}}
+}
 
 // sources are the servers one person may use.
 type sources []Adapter
@@ -183,27 +171,37 @@ func (h *Hub) prune() { // call with mu held
 			delete(h.plays, k)
 		}
 	}
+	for k, j := range h.subs {
+		if j.idle(time.Hour) {
+			j.remove()
+			delete(h.subs, k)
+		}
+	}
 	for k, r := range h.rooms {
-		if r.used.Before(old) {
+		if r.used.Before(old) && len(r.members) == 0 {
 			delete(h.rooms, k)
 		}
 	}
 }
 
-func (h *Hub) StartPlay(ctx context.Context, a Adapter, id, audio, sub string, kbps int) (any, error) {
-	device := rand.Text() // one per viewer, so two people never share or kill one conversion
-	play, err := a.Play(ctx, id, audio, sub, device, quality(kbps))
+func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (any, error) {
+	if w.Kbps != 0 {
+		w.Kbps = max(w.Kbps, 500)
+	}
+	w.Draw = w.Draw && canExtract
+	w.Device = rand.Text() // one per viewer, so two people never share or kill one conversion
+	play, err := a.Play(ctx, w)
 	if err != nil {
 		return nil, err
 	}
-	play.on, play.Device, play.used = a, device, time.Now()
+	play.on, play.Device, play.used = a, w.Device, time.Now()
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.prune()
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
-	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS}, nil
+	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, nil
 }
 
 func (h *Hub) play(key string) (*Play, error) {
@@ -258,62 +256,4 @@ func short(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
-}
-
-func (h *Hub) NewRoom(a Adapter, id, title, audio, sub string) any {
-	key, now := rand.Text(), time.Now()
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.prune()
-	h.rooms[key] = &Room{on: a, id: id, title: short(title, 200), audio: audio, sub: sub, at: now, used: now}
-	return object{"room": key}
-}
-
-func (h *Hub) JoinPlay(ctx context.Context, room string, kbps int) (any, error) {
-	h.mu.Lock()
-	r := h.rooms[room]
-	h.mu.Unlock()
-	if r == nil {
-		return nil, errGone
-	}
-	return h.StartPlay(ctx, r.on, r.id, r.audio, r.sub, kbps) // these never change after the room is made
-}
-
-type change struct {
-	Playing bool    `json:"playing"`
-	Pos     float64 `json:"pos"`
-}
-
-func (h *Hub) Sync(key, id, name string, set *change) (any, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	r, now := h.rooms[key], time.Now()
-	if r == nil {
-		return nil, errGone
-	}
-	if set != nil {
-		if set.Pos < 0 || math.IsNaN(set.Pos) || math.IsInf(set.Pos, 0) {
-			return nil, userError("Bad position")
-		}
-		r.playing, r.pos, r.at = set.Playing, set.Pos, now
-	}
-	r.used = now
-	if name = short(strings.TrimSpace(name), 30); name == "" {
-		name = "Guest"
-	}
-	r.members = slices.DeleteFunc(r.members, func(m member) bool { return now.Sub(m.seen) > 10*time.Second })
-	if i := slices.IndexFunc(r.members, func(m member) bool { return m.id == id }); i >= 0 {
-		r.members[i].name, r.members[i].seen = name, now
-	} else if len(r.members) < 50 {
-		r.members = append(r.members, member{short(id, 40), name, now})
-	}
-	names := []string{}
-	for _, m := range r.members {
-		names = append(names, m.name)
-	}
-	pos := r.pos
-	if r.playing {
-		pos += now.Sub(r.at).Seconds()
-	}
-	return object{"title": r.title, "playing": r.playing, "pos": pos, "members": names}, nil
 }

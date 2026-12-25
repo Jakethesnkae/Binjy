@@ -6,6 +6,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /watchcloud .
 
 FROM node:24-alpine
 WORKDIR /app
+# Pulls subtitles and their fonts out of video files, so nothing has to be converted to show them.
+RUN apk add --no-cache ffmpeg
 COPY auth/package.json auth/package-lock.json auth/
 RUN npm ci --prefix auth --omit=dev
 COPY auth/server.mjs auth/

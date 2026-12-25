@@ -11,6 +11,7 @@ Order matters more than dates. Each phase is worth using on its own.
 - [x] Plex home rows: recently released, pinned collections
 - [x] Browser playback with audio and subtitle choice
 - [x] Settings: theme, playback quality, languages and library order, saved per person
+- [x] Fast start: original files, copied video, and subtitles drawn by the browser
 - [x] Watch-together rooms by invite link
 - [x] Go backend
 - [x] Accounts by invite: username or email, Google
@@ -21,7 +22,7 @@ Order matters more than dates. Each phase is worth using on its own.
 Nothing later matters until this is true.
 
 - [ ] Build the Docker image and run it
-- [ ] Plex: browse, play an MP4, play an MKV, burn in anime subtitles, resume
+- [ ] Plex: browse, play an MP4, play an MKV, show anime subtitles, resume
 - [ ] Repeat for Jellyfin, Emby and Silo
 - [ ] Two people in a room on different networks
 - [ ] HTTPS access from outside the home
@@ -41,11 +42,13 @@ Done when: you can go a week without opening the Plex app.
 
 ## 3. Better watch together
 
-- [ ] Carry the room on to the next episode
-- [ ] Wait for anyone who is buffering
-- [ ] Host-only controls, as an option
+- [x] Lobby, starting together, and waiting for anyone who is buffering
+- [x] Host-only controls, as an option
+- [x] Carry the room on to the next episode
+- [x] Instant pause and skip
+- [ ] Vote on what to watch
+- [ ] Each person's own soundtrack and subtitles
 - [ ] Chat and reactions
-- [ ] Faster pause and seek than today's one-second check
 
 Done when: a group can watch several episodes without anyone sending a new link.
 
@@ -62,7 +65,8 @@ Done when: someone else can set it up from the README alone.
 ## Later, if wanted
 
 - Trakt, MyAnimeList and Seerr
-- Native iPhone and Apple TV app on AetherEngine, and an Android app, so the server converts less
+- [x] Android and Android TV app that shows the website
+- Native player in the Android app, and a native iPhone and Apple TV app on AetherEngine, so the server converts less
 - Casting and other TV apps
 - Fully cloud-hosted version with a small agent at home. Video would then cross the host, which costs money for
   every hour watched, so it needs a plan for who pays.

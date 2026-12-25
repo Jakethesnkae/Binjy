@@ -5,6 +5,11 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const show = (...kids) => main.replaceChildren(...kids)
 const store = {get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} }}
 
+// The Android app adds its name to the browser's, and on a TV also that. It handles watchcloud: links itself.
+const APP = / WatchcloudApp\//.test(navigator.userAgent), TV = / WatchcloudApp\/\S+ TV/.test(navigator.userAgent)
+if (APP && !TV) navigator.share = async ({url}) => { location.href = "watchcloud:share?" + encodeURIComponent(url) }
+if (TV) document.documentElement.dataset.tv = ""
+
 async function api(path, body) {
   const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
   const d = await r.json().catch(() => null)
@@ -135,27 +140,37 @@ function featured(items) {
 }
 const LANGUAGES = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
 const speaks = (track, want) => ({fra: "fre", deu: "ger", zho: "chi"}[track.lang] ?? track.lang) === want
+const preferred = (tracks, want) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+const usualTracks = i => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
 function controls(i, chooseTracks) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
   const pick = (label, tracks, want, none) => {
-    const chosen = want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
+    const chosen = preferred(tracks, want)
     const s = el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
     return [s, tracks.length > (none ? 0 : 1) ? [el("label", {className: "pick"}, el("span", {}, label), s)] : []]
   }
   const [audio, audioLabel] = pick("Audio", i.audio, prefs.audio), [sub, subLabel] = pick("Subtitles", i.subs, prefs.subs, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = [i.title, i.code, i.sub].filter(Boolean).join("  "), at = Math.floor(i.resume)
+  if (chooseTracks) {
+    const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice()) }, 250)
+    // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
+    const usual = () => !audio.value || audio.value === (i.audio.find(t => t.default) ?? i.audio[0])?.id
+    audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
+    if (usual()) soon()
+  }
   const left = Math.ceil((i.length - at) / 60), time = left >= 60 ? `${Math.floor(left / 60)} hr ${left % 60} min left` : `${left} min left`
   const play = at && i.length > at ? el("button", {className: "main", ariaLabel: `Resume, ${time}`}, icon("play"), el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time)
     : el("button", {className: "main"}, icon("play"), "Play")
-  const again = round("again", "Start over"), together = el("button", {}, icon("people"), "Watch together")
+  const again = round("again", "Start over"), party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
   play.onclick = () => openPlayer(title, choice(), at).catch(playerFail)
   again.onclick = () => openPlayer(title, choice()).catch(playerFail)
-  together.onclick = async () => {
-    together.disabled = true
-    try { location.hash = "#/room/" + (await api("/api/room/new", {...choice(), title})).room } catch (e) { fail(e) }
+  party.onclick = async () => {
+    party.disabled = true
+    const {audio, sub} = choice()
+    try { await together(i, {audio, sub}) } catch (e) { fail(e) }
   }
-  return [el("div", {className: "acts"}, play, together, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+  return [el("div", {className: "acts"}, play, party, ...(chooseTracks && at ? [again] : [])), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
 }
 
 // ---------- lists and sheets, for everything that isn't watching
@@ -339,9 +354,11 @@ const pages = {
     })
   },
   room(id) {
+    if (hosting?.room === id) return void joinRoom(id, hosting.name ?? "Host")
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
-    gate("Watch together", [name, el("button", {className: "main"}, "Join the room")], async () => { store.set("name", name.input.value); await joinRoom(id, name.input.value).catch(playerFail) })
+    gate("Watch together", [name, el("button", {className: "main"}, "Join the room"),
+      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "watchcloud:" + location.href}, "Open in the Watchcloud app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -368,7 +385,8 @@ async function welcome(title, lead, form, error = "") {
   frame(false)
   const can = await api("/api/auth/options").catch(() => ({}))
   if (can.setup) return setup(can.setup)
-  if (!can.google) return form(error, [])
+  // Google refuses to show its sign-in inside other apps.
+  if (!can.google || APP) return form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”.")] : [])
   const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
   show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
     el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = e.message })}, "Continue with Google"),
@@ -489,7 +507,7 @@ const option = (title, sub, control) => el("label", {}, el("span", {}, el("b", {
 const choose = (name, choices, number) => el("select", {className: "set", onchange: e => setPref(name, number ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
 const onOff = name => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
-const QUALITY = [[0, "Best"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
+const QUALITY = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 const SETTINGS = {
   async menu() {
@@ -502,7 +520,8 @@ const SETTINGS = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(owner ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
-      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"})),
+      el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"}),
+        ...(APP ? [line({lead: pic("home"), title: "Change Watchcloud", sub: location.host, href: "watchcloud:servers"})] : [])),
       ...(owner ? [el("h2", {}, "This Watchcloud"), group(...settingLines(set))] : []))
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
@@ -511,7 +530,7 @@ const SETTINGS = {
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
     option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
   playback: () => () => show(bar("Video playback", "#/settings"), group(
-    option("Quality", "Best is up to 1080p at 12 Mbps, High 8, Medium 720p at 4, Low 480p at 1.5", choose("quality", QUALITY, true)),
+    option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY, true)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
   libraries() {
@@ -542,7 +561,7 @@ const SETTINGS = {
   async account() {
     const [links, can] = await Promise.all([api("/api/auth/list-accounts"), api("/api/auth/options")])
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
-      : can.google ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
+      : can.google && !APP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
     const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); home = null; prefs = {}; applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(me.name), el("div", {}, el("h2", {}, me.name), el("p", {}, me.email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
@@ -575,14 +594,14 @@ function settingLines(s) {
 
 // ---------- getting around
 const fail = e => e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, e.message), el("button", {onclick: route}, "Try again")))
-const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint() }
+const frame = on => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 let visit = 0
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
-  closePlayer()
+  leaveRoom(); closePlayer()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
   // The old page stays until the new one is ready; only a slow one gets a placeholder.
