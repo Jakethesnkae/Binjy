@@ -185,7 +185,7 @@ func newClient(dialer *net.Dialer) *http.Client {
 
 var (
 	anywhere = newClient(&net.Dialer{Timeout: 10 * time.Second})
-	// outside is for servers that invited people add. Without it, a made-up "server" could make Watchcloud
+	// outside is for servers that invited people add. Without it, a made-up "server" could make Binjy
 	// read pages from the owner's home network.
 	outside = newClient(&net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ip, err := netip.ParseAddrPort(address)
@@ -377,7 +377,7 @@ func (p *Plex) Headers(device string) http.Header {
 	h := http.Header{}
 	h.Set("X-Plex-Token", p.Token)
 	h.Set("X-Plex-Client-Identifier", device)
-	h.Set("X-Plex-Product", "Watchcloud")
+	h.Set("X-Plex-Product", "Binjy")
 	h.Set("X-Plex-Platform", "Chrome")
 	return h
 }
@@ -798,7 +798,7 @@ func (e *EmbyFamily) bitrate(w Want) int {
 }
 
 func (e *EmbyFamily) Headers(device string) http.Header {
-	who := fmt.Sprintf(`MediaBrowser Client="Watchcloud", Device="Browser", DeviceId="%s", Version="3.0"`, device)
+	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="Browser", DeviceId="%s", Version="3.0"`, device)
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
 	if e.Type == "emby" {

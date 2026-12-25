@@ -1,5 +1,5 @@
 {
-  "name": "watchcloud-auth",
+  "name": "binjy-auth",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13" },

@@ -1,4 +1,4 @@
-# Watchcloud
+# Binjy
 
 Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends.
 
@@ -8,11 +8,14 @@ Go serves the site, talks to your media servers and carries the video. Accounts 
 ## Set up
 
 ```sh
-docker build -t watchcloud .
-docker run -d --name watchcloud --restart unless-stopped -p 8000:8000 -v watchcloud:/data watchcloud
+docker build -t binjy .
+docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v binjy:/data binjy
 ```
 
-Open `http://YOUR-COMPUTER:8000` and create the owner account. Do this at home before making Watchcloud reachable from
+Coming from Watchcloud, the old name? Keep its volume, so your accounts and servers come along: run `docker rm -f watchcloud`, then the command above
+with `-v watchcloud:/data` in place of `-v binjy:/data`.
+
+Open `http://YOUR-COMPUTER:8000` and create the owner account. Do this at home before making Binjy reachable from
 outside: a new one belongs to whoever opens it first. After an hour without an owner it locks until restarted.
 
 Everything else is on the page:
@@ -20,7 +23,7 @@ Everything else is on the page:
 - **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
 - **Settings, People:** invites that work once for 7 days, password reset links, and removing people.
-- **Settings, This Watchcloud:** the main address, Google sign-in and email.
+- **Settings, This Binjy:** the main address, Google sign-in and email.
 
 `/data` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
 
@@ -37,14 +40,14 @@ Invited people can only add servers on the public internet, or ones at an addres
 ### If you can't sign in
 
 Set the environment variable `PUBLIC_URL` to the address you open, such as `http://192.168.1.20:8000`, and restart. It overrides the saved
-main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs watchcloud` if email isn't set up.
+main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
 
 Behind a reverse proxy that sets `X-Forwarded-For`, set `TRUST_PROXY=1` so sign-in limits count each visitor separately, and pass on
 the original `Host` header. `PORT` and `DATA_DIR` can also be changed.
 
 ## Where to run it
 
-All video passes through Watchcloud, so your server tokens never reach a browser. Run it on the same
+All video passes through Binjy, so your server tokens never reach a browser. Run it on the same
 network as your media servers. In a cloud host, every stream would leave your home, reach the host and leave
 again, and you would pay for that traffic. To reach it from outside, put an HTTPS reverse proxy or a private
 network such as Tailscale in front.
@@ -56,7 +59,7 @@ continue watching and recently added for each library.
 
 ## Playback
 
-Watchcloud asks each browser what it can play, then picks the quickest way that works:
+Binjy asks each browser what it can play, then picks the quickest way that works:
 
 1. **Original:** the file is sent as it is. This includes MKV in browsers that open it, such as current Chrome.
 2. **Copied:** the server copies the video and only repackages it, or changes the sound.
@@ -66,7 +69,7 @@ The player shows which one it used and how long it took to start, next to the ti
 the player switches to a converted version by itself.
 
 Text subtitles (SRT, ASS, WebVTT) are drawn by the browser over the video, with the styling, positions and fonts from the file, so they don't
-force a conversion. For a Plex file with built-in subtitles, Watchcloud reads through the file once to collect them. That is quick
+force a conversion. For a Plex file with built-in subtitles, Binjy reads through the file once to collect them. That is quick
 when it runs on the same network as Plex, and lines appear as they are found. Picture subtitles (PGS, VobSub) still have to be converted into the video,
 as do all subtitles on iPhones.
 
@@ -76,7 +79,7 @@ left off, but watching here doesn't yet update your place on the server.
 
 ## On Android and Android TV
 
-The app is in [Watchcloud-android](https://github.com/Jakethesnkae/Watchcloud-android). It shows these same pages full screen, and on a TV the arrows of the
+The app is in [Binjy for Android](https://github.com/Jakethesnkae/Watchcloud-android). It shows these same pages full screen, and on a TV the arrows of the
 remote move around in them (`web/remote.js`).
 
 ## Watch together
@@ -89,7 +92,7 @@ Open a title, press **Watch together**, then **Invite**. Anyone with the link ca
 - **The remote:** everyone can play, pause and skip, unless the host turns that off.
 - **Next episode:** when an episode ends, the next one starts by itself after 10 seconds, as long as the host is there. The host can press **Stay here**.
 
-Rooms end 12 hours after the last person leaves, or when Watchcloud restarts.
+Rooms end 12 hours after the last person leaves, or when Binjy restarts.
 
 ## Security
 

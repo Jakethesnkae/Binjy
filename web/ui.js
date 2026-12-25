@@ -5,9 +5,9 @@ const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.crea
 const show = (...kids) => main.replaceChildren(...kids)
 const store = {get(k) { try { return localStorage.getItem(k) } catch { return null } }, set(k, v) { try { localStorage.setItem(k, v) } catch {} }}
 
-// The Android app adds its name to the browser's, and on a TV also that. It handles watchcloud: links itself.
-const APP = / WatchcloudApp\//.test(navigator.userAgent), TV = / WatchcloudApp\/\S+ TV/.test(navigator.userAgent)
-if (APP && !TV) navigator.share = async ({url}) => { location.href = "watchcloud:share?" + encodeURIComponent(url) }
+// The Android app adds its name to the browser's, and on a TV also that. It handles binjy: links itself.
+const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent)
+if (APP && !TV) navigator.share = async ({url}) => { location.href = "binjy:share?" + encodeURIComponent(url) }
 if (TV) document.documentElement.dataset.tv = ""
 
 async function api(path, body) {
@@ -334,16 +334,16 @@ const pages = {
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
     catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, e.message), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
-    welcome("Join Watchcloud", "You're invited. Choose how to sign in from now on.", (error, back) => {
+    welcome("Join Binjy", "You're invited. Choose how to sign in from now on.", (error, back) => {
       const [name, email, password] = accountFields()
-      gate("Join Watchcloud", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
+      gate("Join Binjy", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
     })
   },
   forgot() {
     const email = field("Email", {type: "email", autocomplete: "email"})
     gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link"), el("a", {href: "#/", className: "quiet"}, "Back to sign in")], async () => {
       await api("/api/auth/request-password-reset", {email: email.input.value})
-      show(el("div", {className: "gate"}, el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Watchcloud to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in")))
+      show(el("div", {className: "gate"}, el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Binjy to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in")))
     })
   },
   reset(token) {
@@ -358,7 +358,7 @@ const pages = {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
     gate("Watch together", [name, el("button", {className: "main"}, "Join the room"),
-      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "watchcloud:" + location.href}, "Open in the Watchcloud app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
+      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "binjy:" + location.href}, "Open in the Binjy app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -401,9 +401,9 @@ function socialError() {
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
 }
 async function setup(state) {
-  if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Watchcloud can only be claimed in its first hour. Restart it, then open this page again.")))
+  if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Binjy can only be claimed in its first hour. Restart it, then open this page again.")))
   const [name, email, password] = accountFields()
-  gate("Set up Watchcloud", [el("p", {}, "This account will own this Watchcloud. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
+  gate("Set up Binjy", [el("p", {}, "This account will own this Binjy. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
     await api("/api/auth/setup", {address: location.origin})
     await signUp(name, email, password)
   })
@@ -416,7 +416,7 @@ async function signUp(name, email, password) {
   location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
 }
 function login() {
-  return welcome("Watchcloud", "Sign in to start watching.", (error, back) => {
+  return welcome("Binjy", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
     gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")], async () => {
       const id = who.input.value.trim(), kind = id.includes("@") ? "email" : "username"
@@ -442,7 +442,7 @@ function inviteSheet() {
 }
 
 // ---------- media servers
-const KINDS = {plex: ["Plex", "Approve Watchcloud on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
+const KINDS = {plex: ["Plex", "Approve Binjy on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
   emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
 function serverLine(c, everyone) {
   const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
@@ -469,7 +469,7 @@ function serverSheet(c, everyone) {
 }
 function connectForm(kind) {
   const address = field("Server address", {placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
-  const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Watchcloud doesn't keep it.")
+  const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
     await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
     location.hash = "#/"
@@ -479,7 +479,7 @@ async function startPlex() {
   const {key, client, code} = await api("/api/connect/plex", {})
   const back = `${location.origin}/?plex=${key}`
   history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
-  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Watchcloud", forwardUrl: back})
+  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Binjy", forwardUrl: back})
 }
 async function pickPlex(key) {
   let d
@@ -489,7 +489,7 @@ async function pickPlex(key) {
     await new Promise(r => setTimeout(r, 1000))
   }
   const sorry = (title, text) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
-  if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Watchcloud.")
+  if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Binjy.")
   if (!d.servers.length) return sorry("No Plex servers", "That Plex account has no servers of its own and none shared with it.")
   const note = el("p", {role: "status"})
   const pick = async s => {
@@ -521,8 +521,8 @@ const SETTINGS = {
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(owner ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
       el("h2", {}, "Account"), group(line({lead: avatar(me.name), title: me.name, sub: me.email, href: "#/settings/account"}),
-        ...(APP ? [line({lead: pic("home"), title: "Change Watchcloud", sub: location.host, href: "watchcloud:servers"})] : [])),
-      ...(owner ? [el("h2", {}, "This Watchcloud"), group(...settingLines(set))] : []))
+        ...(APP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
+      ...(owner ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []))
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     option("Theme", "", choose("theme", Object.entries(THEMES))),
@@ -573,8 +573,8 @@ function settingLines(s) {
   return [
     line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
       const here = location.origin
-      const box = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Watchcloud at the new address and come back here."),
-        ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Watchcloud runs.")]
+      const box = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),
+        ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Binjy runs.")]
           : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
     }}),
     line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {
