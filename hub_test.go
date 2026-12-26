@@ -58,7 +58,7 @@ func jellyfin() map[string]string {
 
 func plexRoutes() map[string]string {
 	return map[string]string{
-		"/library/sections":           plexBox("Directory", `{"key":"1","title":"Movies","type":"movie"},{"key":"2","title":"Photos","type":"photo"}`),
+		"/library/sections/all":       plexBox("Directory", `{"key":"1","title":"Movies","type":"movie"},{"key":"2","title":"Photos","type":"photo"}`),
 		"/status/sessions":            `{"MediaContainer":{"size":0}}`,
 		"/library/sections/1/all":     plexBox("Metadata", plexFilm("7", "mp4")),
 		"/library/metadata/7":         plexBox("Metadata", plexFilm("7", "mp4")),

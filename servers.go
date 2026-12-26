@@ -524,7 +524,10 @@ func plexCards(ms []plexItem) []Card {
 }
 
 func (p *Plex) Libraries(ctx context.Context) ([]Library, error) {
-	c, err := p.get(ctx, "/library/sections", "binjy", nil)
+	c, err := p.get(ctx, "/library/sections/all", "binjy", nil)
+	if err != nil || len(c.Directory) == 0 { // where it was before Plex documented it
+		c, err = p.get(ctx, "/library/sections", "binjy", nil)
+	}
 	var out []Library
 	for _, d := range c.Directory {
 		if d.Type == "movie" || d.Type == "show" {
@@ -839,11 +842,8 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	q := url.Values{
 		"path": {"/library/metadata/" + w.ID}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"hls"}, "fastSeek": {"1"},
 		"directPlay": {"0"}, "directStream": {"1"}, "directStreamAudio": {"1"}, "subtitles": {"none"},
-		"maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"100"}, "videoResolution": {size}, "hasMDE": {"1"}, "session": {w.Device},
+		"videoBitrate": {strconv.Itoa(kbps)}, "maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"99"}, "videoResolution": {size}, "hasMDE": {"1"}, "transcodeSessionId": {w.Device}, "session": {w.Device}, // the names before and after Plex documented them
 		"X-Plex-Client-Profile-Extra": {extra},
-	}
-	if w.Audio != "" {
-		q.Set("audioStreamID", w.Audio)
 	}
 	if burn {
 		q.Set("subtitles", "burn")
@@ -891,7 +891,11 @@ func (p *Plex) Remember(ctx context.Context, play *Play, at Place, state string)
 	}
 	ms := func(s float64) string { return strconv.Itoa(int(s * 1000)) }
 	q := url.Values{"ratingKey": {play.item}, "key": {"/library/metadata/" + play.item}, "state": {now}, "time": {ms(at.At)}, "duration": {ms(at.Length)}}
-	return fetch(ctx, p.client(), "GET", p.URL+"/:/timeline?"+q.Encode(), p.Headers(play.Device), nil, nil)
+	where := p.URL + "/:/timeline?" + q.Encode()
+	if err := fetch(ctx, p.client(), "POST", where, p.Headers(play.Device), nil, nil); err == nil || ctx.Err() != nil {
+		return err
+	}
+	return fetch(ctx, p.client(), "GET", where, p.Headers(play.Device), nil, nil) // older servers
 }
 
 func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
