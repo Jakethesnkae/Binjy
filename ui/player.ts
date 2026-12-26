@@ -85,9 +85,11 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     const at = whereNow() || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
     const key = JSON.stringify(source), before = failed.key === key && performance.now() - failed.at < 60000, went = video.readyState > 0
     failed = {key, at: performance.now()}
-    const again = went && !before && !why.hopeless, around = !again && direct && (!!why.route || !!plain)
+    const again = (went || !!OWN) && !before && !why.hopeless   // mpv opens nearly everything, so it gets a second try even if it never started
+    const around = !again && direct && (!!why.route || !!plain)
     if (!again && !around && plain) return playerFail(Error(text))
     if (around) roundabout(from)
+    if (OWN && !again && !around) toast(`The original didn't open${video.error?.message ? ` (${video.error.message})` : ""}, so your server is converting it. Quality and HDR are lower.`)
     unload(); box.classList.add("busy"); pressed = performance.now()
     begin(source, at, again || around ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
   }
@@ -127,7 +129,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   }
   video.addEventListener("playing", () => {
     if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${direct ? ", direct" : ""}`
-    tell()
+    dressBar(); tell()
   }, {once: true})
   if (p.subs && !OWN) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(tell, 10000)
@@ -322,7 +324,7 @@ function dressBar() {
   tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
   tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length)
   tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
-  tool("quality", "settings", "Quality", QUALITY.find(([v]) => v === (prefs.quality || 0))![1])
+  tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Converted" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
   tool("more", "dots", "More"); drawDevices()
   drawMarks()
 }

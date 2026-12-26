@@ -152,7 +152,7 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 }
 /* One row like a hi-fi's front once there is room: what's on, the big buttons, everything else. */
 @media(min-width:1000px){
- .over{background:linear-gradient(rgb(0 0 0/.55),transparent 22% 66%,rgb(0 0 0/.88))}#what{visibility:hidden}
+ .over{background:linear-gradient(rgb(0 0 0/.45),transparent 11% 80%,rgb(0 0 0/.85))}#what{visibility:hidden}
  .tools{min-width:0}.under{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:1.4rem;padding:0 9px}.info b{display:block;font-size:1.05rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#facts{display:flex}
  .mid{position:static;translate:none;gap:.8rem}.mid .round{width:48px;height:48px}.mid #toggle{width:60px;height:60px;background:#fff;color:#000}.mid svg{width:26px;height:26px}#toggle svg{width:28px;height:28px}#player.busy .mid #toggle{opacity:1}
  .tools #volume{display:block}.tools #mute{display:inline-flex}.pop{margin:auto 28px 118px auto;width:22rem;max-height:min(70vh,34rem)}

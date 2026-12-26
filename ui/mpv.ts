@@ -1,7 +1,7 @@
 // The Windows app brings a player of its own, mpv, which shows the untouched file: 4K HEVC, HDR, and Dolby or DTS sound as it is.
 // It draws behind this page. Here it takes the place of the browser's video, so everything else works without knowing.
 type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
-type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed"} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
+type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
   | {name: "eof-reached" | "paused-for-cache", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
@@ -16,7 +16,7 @@ const ownSwitch = (name: OwnSetting, title: string, sub: string) => name in ownS
 let aboutOwn = () => ""
 if (OWN) {
   document.documentElement.dataset.own = ""
-  const s = {src: "", time: 0, at: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null as {code: number} | null, loaded: 0, rate: 1, usual: 1, volume: video.volume, muted: video.muted}
+  const s = {src: "", time: 0, at: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null as {code: number, message?: string} | null, loaded: 0, rate: 1, usual: 1, volume: video.volume, muted: video.muted}
   const info: Record<string, any> = {}, say = (...names: string[]) => { for (const n of names) video.dispatchEvent(new Event(n)) }
   // mpv tells the time a few times a second. In between it runs on, so rooms stay in step.
   const now = () => s.ready >= 3 && !s.paused && !s.seeking && !s.ended ? Math.min(s.length || Infinity, s.time + Math.min(1, (performance.now() - s.at) / 1000) * s.rate) : s.time
@@ -43,7 +43,7 @@ if (OWN) {
     OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
   }
   OWN.on(h => {
-    if (h.name === "gone" || h.name === "failed") { if (s.src) { s.error = {code: 4}; s.ready = 0; say("error") } return }
+    if (h.name === "gone" || h.name === "failed") { if (s.src) { s.error = {code: 4, message: h.name === "failed" ? h.data : ""}; s.ready = 0; say("error") } return }
     if (!s.src) return
     if (h.name === "loaded") { s.ready = Math.max(s.ready, 1); return say("durationchange", "loadedmetadata") }
     if (h.name === "ready") {   // the picture for this moment is there, at the start or after a skip
