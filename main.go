@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -263,7 +264,11 @@ func (a *App) routes() http.Handler {
 		return u.all.Home(r.Context()), nil
 	}))
 	mux.Handle("GET /api/search", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
-		return u.all.Search(r.Context(), r.URL.Query().Get("q")), nil
+		in := u.all
+		if one := r.URL.Query().Get("server"); one != "" { // the page asks each server by itself, so a slow one holds up nobody
+			in = slices.DeleteFunc(slices.Clone(in), func(a Adapter) bool { return a.Conn().ID != one })
+		}
+		return in.Search(r.Context(), r.URL.Query().Get("q")), nil
 	}))
 	mux.Handle("GET /api/library", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		q := r.URL.Query()

@@ -274,6 +274,10 @@ func TestBrowsing(t *testing.T) {
 	if len(list.Items) != 4 {
 		t.Error("search found", len(list.Items))
 	}
+	w.json("member", "/api/search?q=film&server=P", nil, &list)
+	if len(list.Items) != 1 || list.Items[0].Server != "P" {
+		t.Errorf("a search on one server found %+v", list.Items)
+	}
 	w.json("owner", "/api/activity", nil, &list)
 	if len(list.Items) != 3 || list.Items[0].Percent != 25 || !list.Items[0].Paused || list.Items[2].User != "ann" {
 		t.Errorf("%+v", list.Items)

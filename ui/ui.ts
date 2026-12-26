@@ -27,8 +27,8 @@ addEventListener("unhandledrejection", e => note("error", e.reason))
 class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
 const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
-async function api<T = unknown>(path: string, body?: object): Promise<T> {
-  const asked = performance.now(), r = await fetch(path, {cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
+async function api<T = unknown>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  const asked = performance.now(), r = await fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
@@ -326,6 +326,61 @@ async function homePage({page, top}: Kept) {
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
 }
+// ---------- search
+/** Looks on every server at once and tells after each answer, so a slow server never holds up the others. Titles from Home come first of all. */
+async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], errors: Problem[], done: boolean) => void) {
+  const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
+  const add = (items: Card[]) => { for (const i of items) if (!found.has(i.server + "/" + i.id)) found.set(i.server + "/" + i.id, i) }
+  const place = ({title}: Card) => { const at = (" " + title.toLowerCase()).indexOf(" " + low); return at ? at > 0 ? 1 : 2 : 0 }   // starts with it, has a word that does, or neither
+  const say = (done: boolean) => { if (!signal.aborted) tell([...found.values()].sort((a, b) => place(a) - place(b)), errors, done) }
+  add(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode" && i.title.toLowerCase().includes(low)) ?? [])
+  say(false)
+  const servers = home && !home.errors.length ? [...new Set(home.libraries.map(l => l.server))] : []
+  let left = servers.length || 1
+  await Promise.all((servers.length ? servers : [""]).map(async server => {
+    const d = await api<{items: Card[], errors: Problem[]}>("/api/search?" + new URLSearchParams({q, server}), undefined, signal)
+    add(d.items); errors.push(...d.errors); say(!--left)
+  }))
+}
+// The field on top of every page, on screens with room for it. Phones and TVs have the Search page.
+{
+  const bar = $("find") as HTMLFormElement, field = bar.querySelector("input")!, list = $("found")
+  let last: AbortController | undefined, wait: number | undefined
+  const close = () => { clearTimeout(wait); last?.abort(); list.hidden = true }
+  const all = (q: string) => { close(); location.hash = "#/search/" + encodeURIComponent(q) }
+  const look = async () => {
+    const q = field.value.trim(), mine = new AbortController()
+    last?.abort(); last = mine
+    if (!q) return close()
+    try {
+      await searchAll(q, mine.signal, (items, errors, done) => {
+        const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLAnchorElement).hash : ""
+        const several = new Set(items.map(i => i.serverName)).size > 1
+        list.replaceChildren(...items.slice(0, 7).map(i => el("a", {href: itemLink(i)}, el("img", {alt: "", src: picture(i.server, i.poster), loading: "lazy", onerror: e => { (e.target as Element).classList.add("none") }}), el("span", {}, el("b", {}, i.title), el("small", {}, [i.sub, several && i.serverName].filter(Boolean).join("  "))))),
+          ...(done && !items.length ? [el("p", {}, errors.length ? `${errors[0].server}: ${errors[0].error}` : `Nothing found for “${q}”`)] : !done && !items.length ? [el("p", {}, "Searching…")] : []),
+          ...(items.length ? [el("a", {href: "#/search/" + encodeURIComponent(q), className: "all"}, el("span", {}, el("b", {}, items.length > 7 ? `See all ${items.length}${done ? "" : " so far"}` : "Open the search page")))] : []))
+        list.hidden = false
+        if (focused) [...list.querySelectorAll("a")].find(a => a.hash === focused)?.focus()
+      })
+    } catch (e) { if (!mine.signal.aborted) { list.hidden = false; list.replaceChildren(el("p", {className: "bad"}, reason(e))) } }
+  }
+  bar.prepend(icon("search"))
+  field.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 180) }
+  field.onfocus = () => { if (field.value.trim() && list.hidden) look() }
+  bar.onsubmit = e => { e.preventDefault(); const q = field.value.trim(); if (q) all(q) }
+  bar.addEventListener("focusout", e => { if (!bar.contains(e.relatedTarget as Node | null)) close() })
+  bar.addEventListener("pointerdown", e => { if (list.contains(e.target as Node)) e.preventDefault() })   // Safari doesn't focus a clicked link, and would close the list first
+  bar.addEventListener("keydown", e => {
+    if (e.key === "Escape") { if (list.hidden) { field.value = ""; field.blur() } else { field.focus(); close() } return e.preventDefault() }
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0
+    if (!step || list.hidden) return
+    e.preventDefault()
+    const stops = [field, ...list.querySelectorAll("a")], at = stops.indexOf(document.activeElement as HTMLInputElement)
+    stops[(at + step + stops.length) % stops.length].focus()
+  })
+  addEventListener("hashchange", close)
+  addEventListener("keydown", e => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches("input, select, textarea") && $("player").hidden && !document.querySelector("dialog[open]") && field.checkVisibility()) { e.preventDefault(); field.focus(); field.select() } })
+}
 type Page = (() => void) | void
 const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async ""() {
@@ -369,15 +424,15 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
-    let turn = 0, wait: number | undefined
+    let last: AbortController | undefined, wait: number | undefined
     const look = async () => {
-      const q = box.value.trim(), mine = ++turn
+      const q = box.value.trim(), mine = new AbortController()
+      last?.abort(); last = mine
       history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
       if (!q) return found.replaceChildren()
       try {
-        const d = await api<{items: Card[], errors: Problem[]}>("/api/search?" + new URLSearchParams({q}))
-        if (mine === turn) found.replaceChildren(...problems(d.errors), d.items.length ? grid(d.items, true) : el("p", {}, `Nothing found for “${q}”. Check the spelling, or try fewer words.`))
-      } catch (e) { if (mine === turn) e instanceof Failure && e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, reason(e))) }
+        await searchAll(q, mine.signal, (items, errors, done) => found.replaceChildren(...problems(errors), items.length ? grid(items, true) : el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")))
+      } catch (e) { if (!mine.signal.aborted) e instanceof Failure && e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, reason(e))) }
     }
     box.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 300) }
     return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); q ? look() : box.focus() }
