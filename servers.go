@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,35 @@ type Want struct {
 	Kbps                   int      // 0 for the original, whatever its size
 	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
 	Draw                   bool     // the browser draws text subtitles itself
+	On                     string   // which of Binjy's apps asks: a key of screens
+}
+
+// screens is what a media server's own dashboard calls each of Binjy's apps.
+var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "linux": "Linux app", "android": "Android app", "tv": "Android TV app", "web": "Website"}
+
+// screenOf tells them apart by what they call themselves.
+func screenOf(r *http.Request) string {
+	agent := r.UserAgent()
+	has := func(s string) bool { return strings.Contains(agent, s) }
+	switch {
+	case has(" BinjyDesktop/") && has("Windows"):
+		return "windows"
+	case has(" BinjyDesktop/") && has("Mac OS X"):
+		return "mac"
+	case has(" BinjyDesktop/"):
+		return "linux"
+	case has(" BinjyApp/") && strings.HasSuffix(agent, " TV"):
+		return "tv"
+	case has(" BinjyApp/"):
+		return "android"
+	}
+	return "web"
+}
+
+// screenName is the same for a play, which carries it behind its device id.
+func screenName(device string) (on, name string) {
+	_, on, _ = strings.Cut(device, ".")
+	return on, cmp.Or(screens[on], screens["web"])
 }
 
 func (w Want) can(format string) bool { return slices.Contains(w.Can, format) }
@@ -121,6 +151,14 @@ type Item struct {
 	Year     int       `json:"year"`
 	Chapters []Chapter `json:"chapters"`
 	Marks    []Mark    `json:"marks"`
+	Animated bool      `json:"animated"` // drawn, so a player may sharpen its lines
+}
+
+func animated(words ...string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		w = strings.ToLower(w)
+		return strings.Contains(w, "anim") || strings.Contains(w, "cartoon")
+	})
 }
 
 type Chapter struct {
@@ -425,6 +463,8 @@ func recentRows(libraries []Library, recent func(context.Context, Library) ([]Ca
 type Plex struct{ Connection }
 
 type plexItem struct {
+	Genre                                                                                                 []struct{ Tag string }
+	LibrarySectionTitle                                                                                   string
 	LibrarySectionID                                                                                      json.Number
 	ContentRating                                                                                         string
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
@@ -479,7 +519,12 @@ func (p *Plex) Headers(device string) http.Header {
 	h.Set("X-Plex-Client-Identifier", device)
 	h.Set("X-Plex-Session-Identifier", device) // without it Plex loses track of who reads the file, and stops them after five minutes
 	h.Set("X-Plex-Product", "Binjy")
-	h.Set("X-Plex-Platform", "Chrome")
+	on, name := screenName(device)
+	h.Set("X-Plex-Device-Name", name)
+	h.Set("X-Plex-Platform", "Chrome") // Plex converts for what this names, and picks the picture on its dashboard by it
+	if on == "windows" {
+		h.Set("X-Plex-Platform", "Windows")
+	}
 	return h
 }
 
@@ -628,6 +673,10 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 		return nil, err
 	}
 	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Year: m.Year, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+	out.Animated = animated(m.LibrarySectionTitle) // an episode doesn't say its genre
+	for _, g := range m.Genre {
+		out.Animated = out.Animated || animated(g.Tag)
+	}
 	for _, c := range m.Chapter {
 		out.Chapters = append(out.Chapters, Chapter{c.Tag, c.StartTimeOffset / 1000})
 	}
@@ -914,6 +963,7 @@ func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 type EmbyFamily struct{ Connection }
 
 type embyItem struct {
+	Genres                         []string
 	OfficialRating                 string
 	ID                             string `json:"Id"`
 	Type, Name, SeriesName         string
@@ -1059,7 +1109,8 @@ func (e *EmbyFamily) bitrate(w Want) int {
 }
 
 func (e *EmbyFamily) Headers(device string) http.Header {
-	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="Browser", DeviceId="%s", Version="3.0"`, device)
+	_, name := screenName(device)
+	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="%s", DeviceId="%s", Version="3.0"`, name, device)
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
 	if e.Type == "emby" {
@@ -1164,14 +1215,14 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,Genres"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
 		return nil, statusError(404)
 	}
 	i := page.Items[0]
-	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}, Animated: animated(i.Genres...)}
 	e.chapters(ctx, out, i)
 	if out.Kind == "show" {
 		page.Items = nil

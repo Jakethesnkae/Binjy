@@ -228,8 +228,8 @@ func (d playRequest) title(on Adapter) roomTitle {
 	return roomTitle{on, d.ID, short(d.Title, 200), d.Poster, d.Audio, d.Sub}
 }
 
-func (d playRequest) want() Want {
-	return Want{ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw}
+func (d playRequest) want(r *http.Request) Want {
+	return Want{On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw}
 }
 
 func (a *App) routes() http.Handler {
@@ -255,7 +255,7 @@ func (a *App) routes() http.Handler {
 		if u, err := a.user(r); err == nil {
 			mine = u.all
 		}
-		return a.hub.JoinPlay(r.Context(), d.Room, d.want(), mine)
+		return a.hub.JoinPlay(r.Context(), d.Room, d.want(r), mine)
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
@@ -308,7 +308,7 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.StartOwn(r.Context(), on, d.want())
+		return a.hub.StartOwn(r.Context(), on, d.want(r))
 	}))
 	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
 		return a.hub.NewRoom(d.title(on)), nil

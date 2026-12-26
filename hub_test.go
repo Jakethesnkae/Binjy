@@ -1083,3 +1083,22 @@ func TestEverything(t *testing.T) {
 		}
 	}
 }
+
+func TestScreens(t *testing.T) {
+	for agent, want := range map[string][2]string{
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 BinjyDesktop/0.4.0":    {"Windows", "Windows app"},
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36":                       {"Chrome", "Website"},
+		"Mozilla/5.0 (Linux; Android 16; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36 BinjyApp/0.4.0": {"Chrome", "Android app"},
+		"Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 BinjyApp/0.4.0 TV":           {"Chrome", "Android TV app"},
+	} {
+		r := httptest.NewRequest("POST", "/api/play", nil)
+		r.Header.Set("User-Agent", agent)
+		h := (&Plex{}).Headers("ABC." + screenOf(r))
+		if got := [2]string{h.Get("X-Plex-Platform"), h.Get("X-Plex-Device-Name")}; got != want {
+			t.Errorf("%s: %v", agent, got)
+		}
+	}
+	if !animated("Action", "Animation") || !animated("Anime Shows") || animated("Drama", "Movies") {
+		t.Error("animated")
+	}
+}

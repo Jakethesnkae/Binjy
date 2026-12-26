@@ -3,6 +3,7 @@ package main
 // Plays, watch-together rooms, and asking every server at once.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -246,7 +247,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 		w.Kbps = max(w.Kbps, 500)
 	}
 	w.Draw = w.Draw && canExtract
-	w.Device = rand.Text() // one per viewer, so two people never share or kill one conversion
+	w.Device = rand.Text() + "." + cmp.Or(w.On, "web") // one per viewer, so two people never share or kill one conversion
 	play, err := a.Play(ctx, w)
 	if err != nil {
 		return nil, nil, err

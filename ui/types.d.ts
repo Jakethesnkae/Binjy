@@ -6,7 +6,7 @@ type Card = {id: string, kind: Kind, title: string, sub: string, code: string, p
 type Track = {id: string, lang: string, label: string, default: boolean}
 type Episode = {id: string, season: number | null, episode: number | null, title: string}
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number,
-  chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[]}
+  chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[], animated: boolean}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
 type Problem = {server: string, error: string, expired?: ServerType}
