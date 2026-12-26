@@ -294,7 +294,7 @@ for (const e of ["playing", "canplay", "seeked", "emptied", "error"]) video.addE
 // ---------- volume, and the menus at the end of the bar
 function quietly() { if (!video.volume) video.volume = 1; else video.muted = !video.muted }
 video.volume = Math.min(1, Math.max(0, +(store.get("volume") ?? 1))) || 1
-volume.oninput = () => { video.muted = false; video.volume = +volume.value; if (video.volume) store.set("volume", volume.value) }
+volume.oninput = () => { const to = volume.value; video.muted = false; video.volume = +to; if (+to) store.set("volume", to) }   // read first: with the apps' own player, unmuting puts the slider back at once
 volume.onchange = () => volume.blur()
 
 type Choice = {title: string, sub?: string, on?: boolean, act: () => unknown}
