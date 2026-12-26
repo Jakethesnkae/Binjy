@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -85,6 +86,8 @@ type world struct {
 	mu         sync.Mutex
 	seen       []*url.URL
 	saved      []Connection
+	allowed    map[string]bool // Plex sessions that may read the file as it is
+	refuse     bool
 }
 
 func (w *world) fake(routes map[string]string, header string) string {
@@ -93,7 +96,18 @@ func (w *world) fake(routes map[string]string, header string) string {
 		defer w.mu.Unlock()
 		w.seen = append(w.seen, r.URL)
 		body, ok := routes[r.URL.Path]
+		// Like Plex 1.43: a file only for a session that asked, under the same name.
+		q := r.URL.Query()
+		session := cmp.Or(q.Get("X-Plex-Session-Identifier"), r.Header.Get("X-Plex-Session-Identifier"))
+		if r.URL.Path == plexTranscode+"decision" && q.Get("directPlay") == "1" {
+			body = `{"MediaContainer":{"generalDecisionCode":2000,"generalDecisionText":"Not enough bandwidth"}}`
+			if !w.refuse {
+				w.allowed[session], body = true, `{"MediaContainer":{"generalDecisionCode":1000}}`
+			}
+		}
 		switch {
+		case strings.HasPrefix(r.URL.Path, "/library/parts/5/1/") && !w.allowed[session]:
+			rw.WriteHeader(503)
 		case !strings.Contains(r.Header.Get(header), token):
 			rw.WriteHeader(401)
 		case !ok:
@@ -112,7 +126,7 @@ func (w *world) fake(routes map[string]string, header string) string {
 }
 
 func newWorld(t *testing.T) *world {
-	w := &world{t: t, plex: plexRoutes()}
+	w := &world{t: t, plex: plexRoutes(), allowed: map[string]bool{}}
 	thief := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		t.Errorf("redirect followed, headers sent: %v", r.Header)
 	}))
@@ -371,7 +385,7 @@ func TestPlexChoices(t *testing.T) {
 		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
 		var decision, put string
 		for _, u := range w.seen {
-			if strings.HasSuffix(u.Path, "/decision") {
+			if strings.HasSuffix(u.Path, "/decision") && u.Query().Get("directPlay") == "0" {
 				q, _ := url.ParseQuery(u.RawQuery)
 				decision = q.Get("X-Plex-Client-Profile-Extra")
 				if c.burn != "" && q.Get("subtitles") != c.burn {
@@ -1056,6 +1070,10 @@ func TestEverything(t *testing.T) {
 		if (play.Subs != nil) != (c.file != "") || c.file != "" && !strings.HasSuffix(play.Subs.URL, c.file) {
 			t.Errorf("%+v: subtitles from %+v", c, play.Subs)
 		}
+	}
+	w.refuse = true
+	if play, err := p.Play(t.Context(), Want{ID: "7", Can: []string{"everything"}}); err != nil || play.How != "convert" || play.Why != "Not enough bandwidth" {
+		t.Errorf("a refused original: %v, %+v", err, play)
 	}
 	var s embySource
 	json.Unmarshal([]byte(`{"DefaultAudioStreamIndex":3,"MediaStreams":[{"Type":"Subtitle","Index":0,"IsExternal":true},{"Type":"Video","Index":1},{"Type":"Audio","Index":2},{"Type":"Audio","Index":3},{"Type":"Subtitle","Index":4},{"Type":"Subtitle","Index":5}]}`), &s)

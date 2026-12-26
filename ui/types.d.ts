@@ -25,7 +25,7 @@ type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id:
 
 type Tracks = {audio: string | null, sub: string | null}
 type Source = Partial<Tracks> & {server?: string, id?: string, room?: string}
-type Play = {play: string, url: string, direct?: string, hls: boolean, how: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
+type Play = {play: string, url: string, direct?: string, hls: boolean, how: string, why?: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,

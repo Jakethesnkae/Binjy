@@ -171,6 +171,7 @@ type Play struct {
 	HLS                            bool
 	How                            string // "original", "copy" (video untouched, repackaged) or "convert"
 	Subs                           *Subtitles
+	Why                            string // the server's own reason for not giving the original
 	Pick                           *Pick  // set for a player that opens everything itself
 	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
@@ -476,6 +477,7 @@ func (p *Plex) Headers(device string) http.Header {
 	h := http.Header{}
 	h.Set("X-Plex-Token", p.Token)
 	h.Set("X-Plex-Client-Identifier", device)
+	h.Set("X-Plex-Session-Identifier", device) // without it Plex loses track of who reads the file, and stops them after five minutes
 	h.Set("X-Plex-Product", "Binjy")
 	h.Set("X-Plex-Platform", "Chrome")
 	return h
@@ -680,6 +682,26 @@ func (p *Plex) Picture(id, size string) string {
 
 const plexTranscode = "/video/:/transcode/universal/"
 
+// allows asks Plex whether this viewer may have the file as it is. Newer servers answer 503 for a file nobody asked about first.
+// If not, it says why: such as a limit its owner set for people away from home.
+func (p *Plex) allows(ctx context.Context, w Want) (bool, string) {
+	const any = "container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)"
+	q := url.Values{
+		"path": {"/library/metadata/" + w.ID}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"http"}, "directPlay": {"1"}, "directStream": {"0"},
+		"X-Plex-Client-Profile-Name": {"Generic"}, // what can be played is already settled, so this takes anything
+		"X-Plex-Client-Profile-Extra": {"add-direct-play-profile(type=videoProfile&protocol=http&" + any + "+add-direct-play-profile(type=videoProfile&protocol=mp4&" + any +
+			"+add-direct-play-profile(type=subtitleProfile&container=*&subtitleCodec=*)+add-settings(DirectPlayStreamSelection=true)"},
+	}
+	answer, err := p.get(ctx, plexTranscode+"decision", w.Device, q)
+	if err == nil && answer.GeneralDecisionCode > 1000 { // some versions only take it the other way, for players that decide themselves
+		q["hasMDE"], q["subtitles"], q["subtitleStreamID"] = []string{"1"}, []string{"none"}, []string{"0"}
+		if again, err := p.get(ctx, plexTranscode+"decision", w.Device, q); err == nil {
+			answer = again
+		}
+	}
+	return err != nil || answer.GeneralDecisionCode <= 1000, answer.GeneralDecisionText // older servers may not know the question, and give the file anyway
+}
+
 func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	m, err := p.metadata(ctx, w.ID)
 	if err != nil {
@@ -689,7 +711,11 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		return nil, userError("The server found nothing playable")
 	}
 	media, part := m.Media[0], m.Media[0].Part[0]
-	if w.can("everything") && (w.Kbps == 0 || media.Bitrate <= w.Kbps) {
+	small, why := w.Kbps == 0 || media.Bitrate <= w.Kbps, ""
+	if w.can("everything") && small {
+		small, why = p.allows(ctx, w)
+	}
+	if w.can("everything") && small {
 		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}}, 0, 0
 		for _, t := range part.Stream {
 			id := t.ID.String()
@@ -760,13 +786,19 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	untouched := playable && !burn && (w.Kbps == 0 || media.Bitrate <= w.Kbps)
+	untouched := playable && !burn && small
 	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
 	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
 	original := untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
 	// The page's engine reads text subtitles along with an MKV. Any other way, Binjy would have to read the whole film for them.
 	inside := subs != nil && subs.Stream >= 0 && media.Container == "mkv"
-	if untouched && (!original || inside) && w.opens(media.Container, sound.Codec) {
+	engine := untouched && (!original || inside) && w.opens(media.Container, sound.Codec)
+	if engine || original {
+		if untouched, why = p.allows(ctx, w); !untouched {
+			engine, original = false, false
+		}
+	}
+	if engine {
 		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound}, nil
 	}
 	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.
@@ -838,7 +870,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + w.Device + "/", Session: w.Device, HLS: true, How: how, Subs: subs}, nil
+	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + w.Device + "/", Session: w.Device, HLS: true, How: how, Subs: subs, Why: why}, nil
 }
 
 func (p *Plex) tell(ctx context.Context, what string, play *Play) error {

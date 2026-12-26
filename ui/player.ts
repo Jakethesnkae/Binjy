@@ -78,6 +78,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   const direct = !!p.direct && await reachable(p.direct), from = direct ? p.direct! : p.url
   if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
   play = p
+  if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
   let retries = 3
   // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
   const broken = (text: string, why: {route?: boolean, hopeless?: boolean} = {}) => {
