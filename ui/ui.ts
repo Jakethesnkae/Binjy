@@ -83,17 +83,25 @@ function expired(errors: Problem[]) {
   return out.length ? [el("div", {className: "banner", role: "alert"}, icon("key"), el("span", {}, `Session expired for ${out.length === 1 ? out[0].server : out.length + " servers"}`), el("a", {className: "main", href: kinds.size === 1 ? "#/connect/" + out[0].expired : "#/connect"}, "Sign in again"))] : []
 }
 const problems = (errors: Problem[]) => [...lookHere(errors), ...[...new Set(errors.filter(e => !e.expired && !(e.at && HOME)).map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))]
-/** A server that only answers at home, where this browser hasn't been allowed to look yet, or isn't at home. */
+const looked = new Set<string>()   // once per visit, so nobody is asked again and again
+/** A server that only answers at home, while none of the person's screens is there. This one may be, so it looks by itself. */
 function lookHere(errors: Problem[]) {
   if (!HOME) return []
   return errors.filter((e, n) => e.at && errors.findIndex(x => x.at === e.at) === n).map(e => {
-    const says = el("span", {}, `${e.server} only answers in its own home`)
-    const look = el("button", {className: "main", type: "button", onclick: async () => {
-      look.disabled = true; says.textContent = "Looking for it. If your browser asks, choose Allow"
-      if (await HOME.who(e.at!).catch(() => null)) { forgetHome(); return route() }
-      look.disabled = false; says.textContent = `${e.server} didn't answer here. Open the Binjy app for Windows or Android at home, or Binjy in Chrome or Edge there, and it works in this browser too`
-    }}, "I'm at home")
-    return el("div", {className: "banner", role: "alert"}, icon("home"), says, look)
+    const says = el("p", {className: "dim", role: "status"})
+    const lost = async () => {
+      const state = OWN ? "app" : await lookState(), app = `It shows up here while the Binjy app is open at home`
+      says.textContent = state === "app" ? `${e.server} isn't answering. Check that it's on and that this device is on the same network`
+        : state === "denied" ? `This browser blocks Binjy from ${e.server}. To allow it, click the icon left of the address and turn on local network access`
+        : state === "granted" ? `This browser may look on your network, but ${e.server} didn't answer it. ${app}`
+        : state === "prompt" ? `This browser hasn't allowed Binjy to look for ${e.server}. Refresh the page and choose Allow` : `This browser can't open servers at home. Use Chrome, Edge or the Binjy app for ${e.server}. ${app}`
+    }
+    if (looked.has(e.at!)) lost()
+    else {
+      looked.add(e.at!); says.textContent = `Looking for ${e.server} on this network. If your browser asks, choose Allow`
+      HOME.who(e.at!).catch(() => null).then(found => { if (!found) return lost(); if (says.isConnected) { forgetHome(); route() } })
+    }
+    return says
   })
 }
 const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")

@@ -39,11 +39,16 @@ const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.pro
   }
   return {who, home, carry}
 })()
-/** Whether this page may ask on this network without the browser putting a question on the screen. */
+/** What the browser says about looking on this network, or "" if it doesn't say. */
+async function lookState() {
+  for (const name of ["local-network", "local-network-access"]) try { return (await navigator.permissions.query({name: name as PermissionName})).state } catch {}   // each browser knows one name or none
+  return ""
+}
+/** Whether this page may look on this network without the browser putting a question on the screen. */
 async function mayLook() {
   if (!HOME || OWN) return !!HOME
-  for (const name of ["local-network", "local-network-access"]) try { const {state} = await navigator.permissions.query({name: name as PermissionName}); if (state === "granted") return true; if (name === "local-network") return false } catch {}   // each browser knows one name or none
-  return !!store.get("home-asked")
+  const state = await lookState()
+  return state ? state === "granted" : !!store.get("home-asked")
 }
 
 // ---------- servers that only answer in this home
@@ -77,9 +82,10 @@ if (HOME && location.protocol === "https:") {
         }
       } catch {}
       clearTimeout(timer)
+      line = new Promise(ok => { ready = ok; setTimeout(ok, 2000) })   // so what the page asks meanwhile waits for the connection
       await new Promise<void>(ok => { hurry = ok; setTimeout(ok, wait) })
     }
   }
-  helpHome = async () => { if (line || await mayLook()) await (line ??= new Promise<void>(ready => { setTimeout(ready, 2000); void listen(ready) })) }
+  helpHome = async () => { if (line || await mayLook()) { hurry(); await (line ??= new Promise<void>(ready => { setTimeout(ready, 2000); void listen(ready) })) } }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) hurry() })
 }
