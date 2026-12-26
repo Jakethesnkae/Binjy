@@ -14,7 +14,7 @@ type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: nu
 type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[],
-  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean}
+  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number}
 type Overview = {watching: number, rooms: number, carried: number, since: number, version: string}
 type Invited = {id: string, note: string}

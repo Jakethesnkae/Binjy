@@ -324,6 +324,9 @@ func (a *App) routes() http.Handler {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
 		return object{}, nil
 	}))
+	mux.Handle("POST /api/devices/events", a.member(a.deviceEvents))
+	mux.Handle("POST /api/devices/state", a.member(a.deviceState))
+	mux.Handle("POST /api/devices/do", a.member(a.deviceOrder))
 	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("POST /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("GET /api/prefs", a.member(a.passOn("prefs")))

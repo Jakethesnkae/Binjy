@@ -30,6 +30,7 @@ function checkPrefs(from: unknown): Prefs {
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
     theme: v => v in THEMES, poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
     color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list,
+    groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}
   if (!from || typeof from !== "object" || Array.isArray(from)) throw Error("not settings")
   const good = Object.entries(from).filter(([k, v]) => v != null && Object.hasOwn(kinds, k) && kinds[k as keyof Prefs](v))
@@ -40,7 +41,8 @@ function checkPrefs(from: unknown): Prefs {
 const STARTS: [string, string][] = [["", "Home"], ["lib", "Libraries"], ["search", "Search"]]
 Object.assign(SETTINGS, {
   general: () => () => show(bar("General", "#/settings"), group(
-    option("Open first", "The page you see when Binjy starts", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))))),
+    option("Open first", "The page you see when Binjy starts", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))),
+    option("This device's name", "How your other screens show it", el("input", {className: "set", type: "text", maxLength: 40, value: deviceName(), ariaLabel: "This device's name", onchange: e => renameDevice(e.target.value)})))),
   stats: () => () => show(bar("Performance overlay", "#/settings"), group(
     option("Show it while watching", "Picture size, frames, what's loaded, and where the video comes from", flip("stats")),
     option("Hide it with the controls", "It fades away when they do", flip("statsHide", true)))),

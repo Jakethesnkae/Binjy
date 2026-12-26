@@ -98,6 +98,13 @@ dialog .head{margin:0}dialog p{color:#cfcfcf}dialog .bad{color:var(--bad)}dialog
 .lobby .words{min-height:min(58vh,30rem)}body:not(.in):has(.lobby){place-items:start center}body:not(.in) main:has(.lobby){width:min(100vw,60rem);margin:0 auto;padding:var(--top) var(--pad) 3rem}.crowd{display:grid;justify-items:center}.crowd h2{margin:1.6rem 0 .8rem}.crowd .group{width:100%;margin:auto}
 .roombar{white-space:nowrap;position:fixed;z-index:4;left:50%;translate:-50% 0;bottom:84px;display:flex;align-items:center;gap:.6rem;max-width:calc(100vw - 24px);padding:.75rem 1.2rem;border-radius:99px;background:#fff;color:#000;font-weight:560;line-height:1.2;box-shadow:0 6px 30px rgb(0 0 0/.5)}
 #people button{min-height:36px;margin-left:.8rem;padding:0 1rem;pointer-events:auto}#player.watcher .mid,#player.watcher #seek{opacity:.35;pointer-events:none}#player.watcher .mid>*,#player.watcher #seek{pointer-events:none}
+/* ---- other screens */
+#control{position:fixed;z-index:4;left:50%;translate:-50% 0;bottom:calc(84px + var(--low));justify-content:flex-start;gap:.8rem;width:max-content;max-width:min(26rem,calc(100vw - 24px));padding:.5rem 1.3rem .5rem 1.1rem;background:#fff;color:#000;text-align:left;box-shadow:0 6px 30px rgb(0 0 0/.5)}#control:hover{background:#eee}#control span{display:grid;min-width:0;line-height:1.25}#control :is(b,small){overflow:hidden;text-overflow:ellipsis}#control small{color:#555}
+body:not(.in) #control,body.watching #control{display:none}body:has(.roombar) #control{bottom:calc(150px + var(--low))}.pair{display:flex;gap:.5rem}.pair>:first-child{flex:1}
+.remote{display:grid;gap:1.1rem}.remote .tabs{margin:0}.now{display:flex;align-items:center;gap:1rem}.now img{width:76px;height:114px;border-radius:12px;object-fit:cover;background:var(--s2)}.now h3{font-size:1.25rem;line-height:1.2}
+.scrub input,.loud input{appearance:none;width:100%;height:36px;margin:0;background:none!important;cursor:pointer;--at:0}:is(.scrub,.loud) input::-webkit-slider-runnable-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#fff calc(var(--at)*100%),rgb(255 255 255/.25) 0)}:is(.scrub,.loud) input::-moz-range-track{height:6px;border-radius:6px;background:linear-gradient(90deg,#fff calc(var(--at)*100%),rgb(255 255 255/.25) 0)}
+:is(.scrub,.loud) input::-webkit-slider-thumb{appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:#fff}:is(.scrub,.loud) input::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff}
+.scrub>div{display:flex;justify-content:space-between;color:#c9c9c9;font-size:.9rem;font-variant-numeric:tabular-nums}.keys{display:flex;align-items:center;justify-content:center;gap:1.6rem}.keys .round{width:60px;min-height:60px}.keys .big{width:80px;min-height:80px}.keys svg{width:30px;height:30px}.loud{display:flex;align-items:center;gap:.9rem}
 /* ---- signing in */
 body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;width:min(100vw,25rem)}
 .gate{display:grid;gap:1rem}.gate>button,.gate>.main{min-height:56px}.gate h1{font-size:2.3rem;margin-bottom:.2rem}.gate>p{color:#cfcfcf}.gate>.bad{color:var(--bad)}.gate>p:empty{display:none}.logo{width:60px;height:60px;margin-bottom:.4rem}
@@ -127,7 +134,7 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 ::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
 @media(hover:hover){button:hover{background:rgb(255 255 255/.22)}.main:hover{background:#e2e2e2}.danger:hover{background:rgb(255 179 138/.12)}#side a:hover{color:#fff}.titlebar .round:hover{background:var(--s2)}.eps a:hover{background:rgb(255 255 255/.09)}.group>a:hover,.group>button:hover,.tabs>:hover{background:var(--s2)}.tabs [aria-pressed=true]:hover,.tabs [aria-current]:hover{background:#fff}.pager button:hover{background:none}.art img{transition:scale .35s}.card:hover .art img{scale:1.05}}
 @media(min-width:700px){
- .roombar{bottom:24px}
+ .roombar,#control{bottom:24px}body:has(.roombar) #control{bottom:92px}
  :root{--pad:36px;--top:40px}body.in{padding-left:96px}
  /* Search on top of every page. The pages start below it; pictures behind a title still go all the way up. */
  :root:not([data-tv]) body.in:not([data-page=search]){--top:92px}:root:not([data-tv]) body.in:not([data-page=search]) #find{display:block}

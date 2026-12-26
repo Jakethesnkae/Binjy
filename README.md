@@ -65,6 +65,13 @@ Binjy handles sign-in, browsing and rooms. Video goes straight from your media s
 So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
 traffic, in rooms too. Shared servers and guests without a login do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Binjy.
 
+## Your other screens
+
+Open Binjy on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same
+spot: TVs and computers start by themselves, phones and tablets ask first. Several screens can play at once, saved as a group if you like, and play,
+pause and skipping reach all of them. While something plays elsewhere, a bar at the bottom opens **Binjy Control**, a remote with position,
+volume, speed, quality, audio and subtitles. A screen has to have Binjy open to be listed. Its name is under Settings, General.
+
 ## Home page
 
 Plex servers show the same rows as Plex's own home page, including collections you pinned there. Jellyfin, Emby and Silo show

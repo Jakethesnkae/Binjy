@@ -134,7 +134,7 @@ function unload() {
   clearInterval(pinger); stay()
   drawing?.stop(); drawing = null
   hls?.destroy(); hls = null; engine?.stop(); engine = null
-  video.onerror = null; video.removeAttribute("src"); video.load(); video.playbackRate = 1
+  video.onerror = null; video.removeAttribute("src"); video.load()
   forget(play, at); play = null; $("how").textContent = ""
 }
 function closePlayer(another?: boolean) {
@@ -143,6 +143,7 @@ function closePlayer(another?: boolean) {
   const {at, length} = place()
   if (play && watching && length) onWatched?.(watching.item.id, at > length * .9 ? 0 : at)
   unload(); unprepare()
+  if (!another) { together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
   box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
 }
 
@@ -230,8 +231,14 @@ const wake = () => {
   hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
-const toggle = () => room ? roomToggle() : upNext ? upNext.go() : video.paused ? video.play().catch(() => {}) : video.pause()
-const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); room ? roomSeek(at) : video.currentTime = at }
+function toggle() {
+  if (room) return roomToggle()
+  if (upNext) return upNext.go()
+  const go = video.paused
+  go ? video.play().catch(() => {}) : video.pause()
+  share({do: go ? "play" : "pause", at: video.currentTime})
+}
+const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); video.currentTime = at; share({do: "seek", at}) }
 const skip = (s: number) => seekTo((room ? roomPlace() : video.currentTime) + s)
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
@@ -298,7 +305,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
-    ...(room ? [] : [{title: "Speed", sub: video.playbackRate === 1 ? "Normal" : video.playbackRate + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: video.playbackRate === s, act: () => { video.playbackRate = s; draw() }})))}]),
+    ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
     ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
@@ -312,7 +319,7 @@ function dressBar() {
   tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length)
   tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
   tool("quality", "settings", "Quality", QUALITY.find(([v]) => v === (prefs.quality || 0))![1])
-  tool("more", "dots", "More")
+  tool("more", "dots", "More"); drawDevices()
   drawMarks()
 }
 function drawMarks() {

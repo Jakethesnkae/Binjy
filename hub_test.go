@@ -958,3 +958,83 @@ func TestExpired(t *testing.T) {
 		}
 	}
 }
+
+// A person's screens see and steer each other, and nobody else's.
+func TestDevices(t *testing.T) {
+	w := newWorld(t)
+	type news struct {
+		Devices []struct {
+			ID, Name string
+			State    *struct{ Title string }
+		}
+		Orders   []struct{ Do string }
+		Replaced bool
+	}
+	join := func(who, id string) (chan news, func()) {
+		ctx, stop := context.WithCancel(t.Context())
+		req, _ := http.NewRequestWithContext(ctx, "POST", w.base+"/api/devices/events", strings.NewReader(`{"id":"`+id+`","name":"`+id+`","kind":"tv"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "who", Value: who})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(err, res)
+		}
+		got := make(chan news, 50)
+		go func() {
+			defer close(got)
+			defer res.Body.Close()
+			for lines := json.NewDecoder(res.Body); ; {
+				var n news
+				if lines.Decode(&n) != nil {
+					return
+				}
+				got <- n
+			}
+		}()
+		return got, stop
+	}
+	until := func(what string, from chan news, ok func(news) bool) {
+		t.Helper()
+		for late := time.After(3 * time.Second); ; {
+			select {
+			case n, open := <-from:
+				if ok(n) {
+					return
+				}
+				if !open {
+					t.Fatal("hung up before: ", what)
+				}
+			case <-late:
+				t.Fatal("never came: ", what)
+			}
+		}
+	}
+	phone, _ := join("owner", "phone")
+	tv, _ := join("owner", "tv")
+	stranger, _ := join("member", "stranger")
+	until("both screens", phone, func(n news) bool { return len(n.Devices) == 2 })
+	w.call("owner", 200, "/api/devices/state", object{"id": "tv", "state": object{"title": "Film"}})
+	until("what plays", phone, func(n news) bool {
+		return slices.ContainsFunc(n.Devices, func(d struct {
+			ID, Name string
+			State    *struct{ Title string }
+		}) bool {
+			return d.State != nil && d.State.Title == "Film"
+		})
+	})
+	w.call("owner", 200, "/api/devices/do", object{"to": []string{"tv"}, "order": object{"do": "pause"}})
+	until("the order", tv, func(n news) bool { return len(n.Orders) == 1 && n.Orders[0].Do == "pause" })
+	w.call("member", 400, "/api/devices/do", object{"to": []string{"tv", "phone"}, "order": object{"do": "stop"}}) // someone else's
+	w.call("member", 404, "/api/devices/state", object{"id": "tv", "state": nil})
+	w.call("", 401, "/api/devices/do", object{"to": []string{"tv"}, "order": object{}})
+	w.call("member", 200, "/api/devices/state", object{"id": "stranger", "state": nil})
+	until("only their own", stranger, func(n news) bool {
+		if len(n.Devices) != 1 {
+			t.Error("saw someone else's screens: ", n.Devices)
+		}
+		return true
+	})
+	again, _ := join("owner", "tv") // a second tab
+	until("the first tab to give up", tv, func(n news) bool { return n.Replaced })
+	until("two screens still", again, func(n news) bool { return len(n.Devices) == 2 })
+}

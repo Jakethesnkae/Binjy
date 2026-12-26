@@ -10,6 +10,7 @@
 <nav id="side" aria-label="Main" hidden></nav>
 <form id="find" role="search"><input type="search" placeholder="Search movies and shows" aria-label="Search all servers" autocomplete="off" enterkeyhint="search"><div id="found" class="group" role="status" hidden></div></form>
 <main id="main"></main>
+<button id="control" hidden></button>
 <section id="player" aria-label="Player" hidden>
   <video id="video" playsinline></video>
   <div class="busy-ring" aria-hidden="true"></div>
@@ -25,7 +26,7 @@
         <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
         <div class="tools">
           <button id="mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-          <button id="audio"></button><button id="subs"></button><button id="chapters"></button><button id="quality"></button><button id="more"></button><button id="full"></button>
+          <button id="audio"></button><button id="subs"></button><button id="chapters"></button><button id="quality"></button><button id="devices" hidden></button><button id="more"></button><button id="full"></button>
         </div>
       </div>
     </div>
@@ -38,6 +39,7 @@
 <script src="/player.js"></script>
 <script src="/room.js"></script>
 <script src="/remote.js"></script>
+<script src="/devices.js"></script>
 <script src="/more.js"></script>
 <script src="/admin.js"></script>
 </html>
