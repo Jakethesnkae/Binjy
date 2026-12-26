@@ -5,18 +5,26 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
 // Variables only so that tests can stand in for Plex's website.
 var plexTV, plexClients = "https://plex.tv", "https://clients.plex.tv"
+
+// How long to wait for any of a Plex server's addresses. Plex's own app gives a relay as long.
+var plexPatience = 25 * time.Second
+
+var errOther = errors.New("another server answered")
 
 type plexPin struct {
 	user, client, code, token string
@@ -170,7 +178,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 
 type plexServer struct {
 	Name, Provides, ClientIdentifier, AccessToken string
-	Owned                                         bool
+	Owned, Presence                               bool
 	Connections                                   []struct {
 		URI          string
 		Local, Relay bool
@@ -262,9 +270,13 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		}
 		return 1
 	}
-	probe, cancel := context.WithTimeout(ctx, 8*time.Second)
+	probe, cancel := context.WithTimeout(ctx, plexPatience)
 	defer cancel()
-	works := make(chan int, len(s.Connections))
+	type result struct {
+		at  int
+		err error
+	}
+	works := make(chan result, len(s.Connections))
 	for i, c := range s.Connections {
 		go func() {
 			address := strings.TrimRight(c.URI, "/")
@@ -273,21 +285,73 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 				MediaContainer struct{ MachineIdentifier string }
 			}
 			err := fetch(probe, try.client(), "GET", address+"/identity", plexHeaders(pin.client, ""), nil, &answer)
-			if err != nil || answer.MediaContainer.MachineIdentifier != id {
-				i = -1
+			if err == nil && answer.MediaContainer.MachineIdentifier != id {
+				err = errOther
 			}
-			works <- i
+			works <- result{i, err}
 		}()
 	}
-	best := -1
-	for range s.Connections {
-		if i := <-works; i >= 0 && (best < 0 || rank(i) < rank(best)) {
-			best = i
+	// Relays and faraway servers can be slow, so wait long for a first answer but only briefly for a better one.
+	best, enough := -1, time.After(plexPatience/3)
+	var direct, relay error
+	for left := len(s.Connections); left > 0 && (best < 0 || enough != nil); {
+		select {
+		case <-enough:
+			enough = nil
+		case r := <-works:
+			left--
+			switch c := s.Connections[r.at]; {
+			case r.err == nil:
+				if best < 0 || rank(r.at) < rank(best) {
+					best = r.at
+				}
+			case c.Relay:
+				relay = r.err
+			case !c.Local:
+				direct = r.err
+			}
 		}
 	}
 	if best < 0 {
-		return userError("Binjy couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
+		return userError(unreached(s, direct, relay))
 	}
 	_, err := a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: strings.TrimRight(s.Connections[best].URI, "/"), Token: s.AccessToken}, "")
 	return err
+}
+
+// unreached says why none of a server's addresses worked, as far as Binjy can tell. It never names an address.
+func unreached(s plexServer, direct, relay error) string {
+	who := "Its owner needs to"
+	if s.Owned {
+		who = "You need to"
+	}
+	if !s.Presence {
+		return "Plex says " + s.Name + " is offline. " + who + " turn it on, or check its internet connection"
+	}
+	if direct == nil && relay == nil {
+		return s.Name + " can only be reached from its own home network. " + who + " turn on Remote Access in Plex's settings"
+	}
+	why := direct
+	if why == nil {
+		why = relay
+	}
+	var status statusError
+	var certificate *tls.CertificateVerificationError
+	var name *net.DNSError
+	reason := "it didn't answer in time, so a firewall or closed port is likely"
+	switch {
+	case errors.As(why, &status):
+		reason = "it answered HTTP " + strconv.Itoa(int(status))
+	case errors.As(why, &certificate):
+		reason = "its security certificate isn't valid"
+	case errors.As(why, &name):
+		reason = "its address couldn't be looked up"
+	case errors.Is(why, syscall.ECONNREFUSED):
+		reason = "it refused the connection, so its port is probably closed"
+	case errors.Is(why, errOther):
+		reason = "something else answered at its address"
+	case errors.Is(why, syscall.ENETUNREACH), errors.Is(why, syscall.EHOSTUNREACH):
+		reason = "there's no route to its address"
+	}
+	return s.Name + " is online, but Binjy's server couldn't connect: " + reason + ". " + who + " check Remote Access in Plex's settings"
 }
