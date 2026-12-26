@@ -11,7 +11,8 @@ WORKDIR /src
 COPY go.mod *.go ./
 COPY web web
 COPY --from=ui /src/web web
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /binjy .
+ARG VERSION
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /binjy .
 
 FROM node:24-alpine
 WORKDIR /app

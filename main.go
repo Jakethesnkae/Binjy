@@ -47,6 +47,9 @@ var (
 	errOwner  = errors.New("owner only")
 )
 
+// version is the commit this was built from. install.sh fills it in.
+var version string
+
 type App struct {
 	hub        *Hub
 	auth       *url.URL // the sign-in service, reachable only from this machine
@@ -309,6 +312,13 @@ func (a *App) routes() http.Handler {
 		return a.hub.PickForRoom(d.Room, d.Host, d.title(on), d.Delay)
 	}))
 
+	mux.Handle("GET /api/version", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
+		return object{"version": version}, nil
+	}))
+	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
+		w.Header().Set("Clear-Site-Data", `"cache"`)
+		return object{}, nil
+	}))
 	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("POST /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("GET /api/prefs", a.member(a.passOn("prefs")))

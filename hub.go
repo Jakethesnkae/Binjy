@@ -29,7 +29,9 @@ var (
 type Problem struct {
 	Server string `json:"server"`
 	Error  string `json:"error"`
-	id     string
+	// Expired is the kind of server when this person's own sign-in there no longer works, so the page can offer a new one.
+	Expired string `json:"expired,omitempty"`
+	id      string
 }
 
 type Hub struct {
@@ -107,7 +109,11 @@ func gather[T any](ctx context.Context, jobs []job[T]) ([]T, []Problem) {
 		if err != nil {
 			c := jobs[i].on.Conn()
 			log.Printf("%s: %s", c.Name, explain(err))
-			problems = append(problems, Problem{c.Name, explain(err), c.ID})
+			p := Problem{Server: c.Name, Error: explain(err), id: c.ID}
+			if c.Own && errors.Is(err, statusError(401)) {
+				p.Expired = c.Type
+			}
+			problems = append(problems, p)
 			results[i] = *new(T)
 		}
 	}

@@ -247,10 +247,33 @@ video.addEventListener("pointerup", e => {
   if (box.classList.contains("quiet")) wake(); else if (!video.paused) box.classList.add("quiet")
 })
 video.addEventListener("dblclick", () => { if (performance.now() - skipped > 500) screen_() })
+type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
+const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknown}> = {
+  play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 10 seconds", key: "ArrowRight", act: () => skip(10)},
+  full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: () => { video.muted = !video.muted }}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
+const shortcut = (k: Shortcut) => prefs.keys?.[k] ?? SHORTCUTS[k].key
+
+// How playback is going, for whoever wants to know.
+let counted = 0
+function measure() {
+  const stats = $("stats"), on = !!prefs.stats && !box.hidden && !!play
+  stats.hidden = !on; stats.classList.toggle("fades", prefs.statsHide !== false)
+  if (!on) return
+  const q = video.getVideoPlaybackQuality?.(), at = video.currentTime
+  let ahead = 0
+  for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at
+  const now = q?.totalVideoFrames ?? 0
+  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself"].filter(Boolean).join("\n")
+  counted = now
+}
+setInterval(measure, 1000)
 // Headset and lock screen buttons do the same as the ones on screen.
 for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(10)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
   if (box.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target === seek) return
-  const keys: Record<string, (() => unknown) | null> = {" ": (e.target as Element).tagName === "BUTTON" ? null : toggle, k: toggle, MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), f: screen_, m: () => { video.muted = !video.muted }, Escape: () => { if (!document.fullscreenElement) $("close").click() }}, act = keys[e.key]
+  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => shortcut(k) === e.key), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
+  if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
+  if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
+  const act = always[e.key] ?? (own && SHORTCUTS[own].act)
   if (act) { e.preventDefault(); act(); wake() }
 })

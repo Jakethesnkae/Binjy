@@ -119,7 +119,9 @@ main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Binjy. The first time takes a few minutes"
-  docker build -t binjy "$REPO.git#$REF"
+  local commit # for the version under Settings, About; Binjy works without it
+  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${BINJY_REPO:-Jakethesnkae/Binjy}/commits/$REF" || true)
+  docker build -t binjy --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then start_binjy --network metadb_default; beside_metadb
   else start_binjy; alone; fi
   docker image prune -f >/dev/null

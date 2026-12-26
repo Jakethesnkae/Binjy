@@ -33,10 +33,14 @@ Done when: a full episode plays start to finish on each server, and a friend out
 
 ## 2. Good for everyday watching
 
-- [ ] Save progress and watched status back to each server
-- [ ] Play the next episode automatically
+- [x] Save progress and watched status back to each server
+- [x] Play the next episode automatically
 - [ ] Combine the same title from several servers into one poster
 - [ ] Plex watchlist in the sidebar
+- [x] Shortcuts, performance overlay, logs, backup of settings, update check
+- [ ] Profiles on one account
+- [ ] Downloads in the app
+- [ ] A phone as the remote for the TV
 
 Done when: you can go a week without opening the Plex app.
 

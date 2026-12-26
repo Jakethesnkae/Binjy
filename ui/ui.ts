@@ -13,18 +13,29 @@ const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.te
 if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "binjy:share?" + encodeURIComponent(url ?? "") }
 if (TV) document.documentElement.dataset.tv = ""
 
+// What went wrong lately, for View logs. Kept in this tab only, and without anyone's sign-in keys.
+const logs: string[] = []
+function note(kind: string, ...what: unknown[]) {
+  const text = what.map(w => w instanceof Error ? w.message : typeof w === "object" ? JSON.stringify(w) : String(w)).join(" ").replace(/((?:token|key|code|secret)=)[^&\s"]+/gi, "$1…").replace(/(\/(?:play|ping|stop|room|plex)\/)[\w-]{12,}/g, "$1…")
+  logs.push(`${new Date().toLocaleTimeString()} ${kind}: ${text}`.slice(0, 600)); if (logs.length > 300) logs.shift()
+}
+for (const kind of ["warn", "error"] as const) { const say = console[kind]; console[kind] = (...a: unknown[]) => { note(kind, ...a); say(...a) } }
+addEventListener("error", e => { if (e.message) note("error", e.message) })
+addEventListener("unhandledrejection", e => note("error", e.reason))
+
 class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
 const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
 async function api<T = unknown>(path: string, body?: object): Promise<T> {
-  const r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+  const asked = performance.now(), r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+  if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
   return d
 }
 
 // ---------- pieces
-const ICONS = {settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+const ICONS = {keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
   show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
@@ -63,7 +74,12 @@ function avatar(name: string) {
   const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7)
   return el("div", {className: "avatar", title: name, style: `--h:${hue}`}, [...name.trim()][0]?.toUpperCase() ?? "?")
 }
-const problems = (errors: Problem[]) => [...new Set(errors.map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
+// Servers that want a new sign-in get one banner. The rest say what's wrong.
+function expired(errors: Problem[]) {
+  const out = errors.filter((e, n) => e.expired && errors.findIndex(x => x.server === e.server) === n), kinds = new Set(out.map(e => e.expired))
+  return out.length ? [el("div", {className: "banner", role: "alert"}, icon("key"), el("span", {}, `Session expired for ${out.length === 1 ? out[0].server : out.length + " servers"}`), el("a", {className: "main", href: kinds.size === 1 ? "#/connect/" + out[0].expired : "#/connect"}, "Sign in again"))] : []
+}
+const problems = (errors: Problem[]) => [...new Set(errors.filter(e => !e.expired).map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
 const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
 
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
@@ -195,7 +211,7 @@ function controls(i: Item, chooseTracks?: boolean) {
 const group = (...rows: Kid[]) => el("div", {className: "group"}, ...rows)
 function line({lead, title, sub, href, onclick, trail}: {lead?: Node, title: string, sub?: string, href?: string, onclick?: (() => unknown) | null, trail?: Node}) {
   const inside = [...(lead ? [lead] : []), el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), ...(trail ? [trail] : []), ...(href || onclick ? [icon("next")] : [])]
-  return href ? el("a", {href}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
+  return href ? el("a", {href, ...(href.startsWith("http") && {target: "_blank", rel: "noopener"})}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
 }
 const badge = (kind: ServerType) => el("i", {className: "badge"}, KINDS[kind][0][0])
 function sheet(title: string, ...kids: Kid[]) {
@@ -252,6 +268,7 @@ function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
   saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("That wasn't saved: " + reason(e))) }, 400)
 }
 function toast(text: string) {
+  note("shown", text)
   document.querySelector(".toast")?.remove()
   const t = el("p", {className: "toast", role: "alert"}, text)
   document.body.append(t); setTimeout(() => t.remove(), 5000)
@@ -288,7 +305,7 @@ async function homePage({page, top}: Kept) {
   const hero = page.rows.length && await featured(page.rows[0].items.slice(0, 6), top)   // the page still works without it
   const many = new Set(page.rows.map(r => r.serverName)).size > 1
   return () => {
-    show(...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
     if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
@@ -590,14 +607,16 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     const [servers, team, set] = await Promise.all([api<{connections: Server[]}>("/api/connections"), owner ? api<Team>("/api/people") : null, owner ? api<Settings>("/api/settings") : null])
     const hidden = home!.libraries.length - myLibraries().length
     return () => show(el("h1", {}, "Settings"),
-      group(line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
+      ...expired(home!.errors),
+      group(line({lead: pic("settings"), title: "General", sub: "What opens first", href: "#/settings/general"}),
+        line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(team ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
       el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
-      ...(set ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []))
+      ...moreSettings(), ...(set ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     option("Theme", "", choose("theme", Object.entries(THEMES))),
@@ -700,4 +719,4 @@ async function route() {
 
 applyPrefs()
 addEventListener("hashchange", route)
-addEventListener("DOMContentLoaded", route)
+addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); route() })

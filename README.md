@@ -32,7 +32,8 @@ Everything else is on the page:
 
 `/home/Binjy` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
 
-Each person also has their own theme, playback quality, languages and library order under Settings, saved to their account.
+Each person also has their own theme, starting page, playback quality, languages, shortcuts and library order under Settings, saved to their account.
+They can be exported to a file and imported again. Settings, About shows the version and, for the owner, whether GitHub has a newer one.
 
 ### Who sees what
 
@@ -103,6 +104,7 @@ remote move around in them (`ui/remote.ts`).
   picture-based subtitles are always converted.
 - **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
 - **Skipping:** tap twice on the left or right side, or use the arrow keys.
+- **Your own keys:** Settings, Player controls. The performance overlay (`i`) shows frames, what's loaded and where the video comes from.
 
 ## Watch together
 

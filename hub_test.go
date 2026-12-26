@@ -882,3 +882,16 @@ func TestSound(t *testing.T) {
 		}
 	}
 }
+
+func TestExpired(t *testing.T) {
+	gone := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(401) }))
+	defer gone.Close()
+	on := func(own bool) Adapter {
+		return adapterFor(Connection{ID: "x", Type: "plex", Name: "Den", URL: gone.URL, Token: token, Trusted: true, Own: own})
+	}
+	for own, want := range map[bool]string{true: "plex", false: ""} { // nobody can renew a sign-in that was shared with them
+		if got := (sources{on(own)}).Home(t.Context()).(object)["errors"].([]Problem); len(got) != 1 || got[0].Expired != want {
+			t.Errorf("own %v: %+v", own, got)
+		}
+	}
+}

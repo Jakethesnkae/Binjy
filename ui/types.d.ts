@@ -8,11 +8,12 @@ type Episode = {id: string, season: number | null, episode: number | null, title
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[]}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
-type Problem = {server: string, error: string}
+type Problem = {server: string, error: string, expired?: ServerType}
 type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
 type Watching = Card & {user: string, device: string, paused: boolean}
 
-type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[]}
+type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[],
+  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean}
 type User = {id: string, name: string, email: string, role: string}
 type Invited = {id: string, note: string}
 type Team = {people: User[], invites: Invited[]}
