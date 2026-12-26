@@ -7,18 +7,19 @@ Go serves the site, talks to your media servers and carries the video. The pages
 
 ## Set up
 
-Point `app.metadb.net` at a Debian or Ubuntu server with ports 80 and 443 free, then run this there. It starts Binjy in Docker with its own folder,
-`/home/Binjy`, and puts nginx with https in front. Certbot accepts the terms of Let's Encrypt for you. The first time takes a few minutes.
+Point `app.metadb.net` at a Debian or Ubuntu server with Docker, then run this there:
 
 ```sh
-sudo docker build -t binjy https://github.com/Jakethesnkae/Binjy.git#main && { sudo docker rm -f binjy binjy-https 2>/dev/null; [ -e /home/Binjy ] || sudo mv /opt/binjy /home/Binjy 2>/dev/null; sudo install -d -o 1000 -g 1000 /home/Binjy; } && sudo docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL=https://app.metadb.net -e TRUST_PROXY=1 -v /home/Binjy:/data binjy && sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx && { [ -e /etc/nginx/conf.d/binjy.conf ] || sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/nginx.conf; } && sudo nginx -t && sudo systemctl enable nginx && sudo systemctl reload-or-restart nginx && sudo certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d app.metadb.net
+curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/install.sh | sudo bash
 ```
+
+It builds Binjy, keeps everything in `/home/Binjy`, and puts nginx with https in front. On a server that runs MetaDB, it uses MetaDB's nginx
+instead of a second one, and leaves MetaDB's own settings alone. Certbot accepts the terms of Let's Encrypt for you.
 
 Open `https://app.metadb.net` right away and create the owner account: a new Binjy belongs to whoever opens it first. After an hour without an
 owner it locks until `sudo docker restart binjy`.
 
-To update, run it again. For another address, change it everywhere in the command and in [nginx.conf](nginx.conf), which has to be in
-`/etc/nginx/conf.d/binjy.conf` before you start. For another port, change `8842` in both.
+To update, run it again. For another address, put it in front of `bash`: `sudo BINJY_SITE=watch.example.com bash`.
 
 Everything else is on the page:
 
@@ -41,7 +42,7 @@ Invited people can only add servers on the public internet, or ones at an addres
 
 ### If you can't sign in
 
-Check that `PUBLIC_URL` in the command is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
+Check that `PUBLIC_URL` (`sudo docker inspect binjy`) is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
 
 `TRUST_PROXY=1` counts sign-in attempts per visitor, from the `X-Forwarded-For` that nginx sets. Leave it out if nothing is in front of Binjy.
 `PORT` and `DATA_DIR` can also be changed.

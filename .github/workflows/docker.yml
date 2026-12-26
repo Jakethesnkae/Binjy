@@ -1,21 +1,31 @@
-# Sets Binjy up as the README does, except for the https part, then checks that it answers through nginx and uses its folder.
+# Runs install.sh on a clean server, and next to another site that already has nginx on ports 80 and 443. Twice each, because
+# the second time is an update. Real certificates need the real server, so the first goes without and the second gets a made-up one.
 name: Docker
 on:
   push: {branches: [main]}
   workflow_dispatch:
 permissions: {contents: read}
+env: {BINJY_REPO: "${{ github.repository }}", BINJY_REF: "${{ github.sha }}", BINJY_CERT: "0"}
 jobs:
   docker:
     runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {where: [alone, beside]}}
     steps:
+      - uses: actions/checkout@v4
       - run: |
-          exec 2> >(tee -a /tmp/said >&2); set -x
-          again() { sudo docker build -t binjy https://github.com/${{ github.repository }}.git#${{ github.sha }} && { sudo docker rm -f binjy binjy-https 2>/dev/null; [ -e /home/Binjy ] || sudo mv /opt/binjy /home/Binjy 2>/dev/null; sudo install -d -o 1000 -g 1000 /home/Binjy; } && sudo docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL=https://app.metadb.net -e TRUST_PROXY=1 -v /home/Binjy:/data binjy && sudo apt update && sudo apt install -y nginx certbot python3-certbot-nginx && { [ -e /etc/nginx/conf.d/binjy.conf ] || sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/nginx.conf; } && sudo nginx -t && sudo systemctl enable nginx && sudo systemctl reload-or-restart nginx; }
-          again; first=$SECONDS; again   # the second time is an update
-          site() { curl -fs --resolve app.metadb.net:80:127.0.0.1 "http://app.metadb.net$1"; }
-          for i in $(seq 30); do site /api/auth/options && break; sleep 1; done
-          site /player.js | grep -q openPlayer
-          sudo ls -la /home/Binjy | tee files; grep -q binjy.db files
-          echo "::notice::first time $first s, $(sudo docker stats --no-stream --format '{{.MemUsage}}' binjy), $(tail -n +4 files | awk '{print $NF}' | xargs)"
+          exec > >(tee -a /tmp/said) 2>&1; set -x
+          [ ${{ matrix.where }} = alone ] || sudo sh test/beside.sh
+          run() { sudo --preserve-env=BINJY_REPO,BINJY_REF,BINJY_CERT bash < install.sh; }
+          run; first=$SECONDS; run
+          if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve app.metadb.net:80:127.0.0.1 "http://app.metadb.net$1"; }
+          else site() { curl -fsk --resolve app.metadb.net:443:127.0.0.1 "https://app.metadb.net$1"; }; fi
+          site /api/auth/options; site /player.js | grep -q openPlayer
+          sudo ls /home/Binjy | grep binjy.db
+          if [ ${{ matrix.where }} = beside ]; then
+            other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
+            other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
+            sudo docker rm -f binjy; sudo docker restart metadb-nginx-1; sleep 3; other   # Binjy being off must not take the other site down
+          fi
+          echo "::notice::${{ matrix.where }}: first time $first s"
       - if: failure()
-        run: echo "::error::$({ tail -25 /tmp/said; sudo docker logs --tail 10 binjy; sudo tail -5 /var/log/nginx/error.log; } 2>&1 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+        run: echo "::error::$({ tail -40 /tmp/said; sudo docker logs --tail 8 binjy; sudo docker logs --tail 8 metadb-nginx-1; } 2>&1 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
