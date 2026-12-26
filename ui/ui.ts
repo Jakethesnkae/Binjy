@@ -710,7 +710,10 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   playback: () => () => show(bar("Video playback", "#/settings"), group(
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
-    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
+    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))),
+    ...(OWN ? [el("h2", {}, "This computer"), group(
+      option("HDR", "HDR films stay HDR when Windows has HDR switched on. Off: always fitted to a normal screen", el("input", {type: "checkbox", role: "switch", checked: OWN.settings.hdr, onchange: e => OWN!.change("hdr", e.target.checked)})),
+      option("Original sound to a receiver", "Sends Dolby, Atmos and DTS as they are over HDMI. Only for a receiver or soundbar that takes them; otherwise you may hear nothing", el("input", {type: "checkbox", role: "switch", checked: OWN.settings.spdif, onchange: e => OWN!.change("spdif", e.target.checked)})))] : [])),
   async libraries() {
     await wantHome()
     const list = el("div", {className: "group"})

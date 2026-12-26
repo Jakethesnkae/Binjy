@@ -1038,3 +1038,30 @@ func TestDevices(t *testing.T) {
 	until("the first tab to give up", tv, func(n news) bool { return n.Replaced })
 	until("two screens still", again, func(n news) bool { return len(n.Devices) == 2 })
 }
+
+// The Windows app's own player gets the untouched file, and hears which tracks inside it to take.
+func TestEverything(t *testing.T) {
+	w := newWorld(t)
+	w.plex["/library/metadata/7"] = plexBox("Metadata", plexVideo("7", "avi", "vc1", 10, 90000)) // nothing a browser could play
+	p := &Plex{Connection{Type: "plex", URL: w.fake(w.plex, "X-Plex-Token"), Token: token, Trusted: true}}
+	for _, c := range []struct {
+		audio, sub string
+		want       Pick
+		file       string
+	}{{"", "", Pick{1, 0}, ""}, {"14", "13", Pick{2, 2}, ""}, {"14", "12", Pick{2, 1}, ""}, {"", "15", Pick{1, 0}, "/library/streams/15"}} {
+		play, err := p.Play(t.Context(), Want{ID: "7", Audio: c.audio, Sub: c.sub, Can: []string{"everything"}, Draw: true})
+		if err != nil || play.How != "original" || play.HLS || play.Pick == nil || *play.Pick != c.want {
+			t.Fatalf("%+v: %v, %+v", c, err, play)
+		}
+		if (play.Subs != nil) != (c.file != "") || c.file != "" && !strings.HasSuffix(play.Subs.URL, c.file) {
+			t.Errorf("%+v: subtitles from %+v", c, play.Subs)
+		}
+	}
+	var s embySource
+	json.Unmarshal([]byte(`{"DefaultAudioStreamIndex":3,"MediaStreams":[{"Type":"Subtitle","Index":0,"IsExternal":true},{"Type":"Video","Index":1},{"Type":"Audio","Index":2},{"Type":"Audio","Index":3},{"Type":"Subtitle","Index":4},{"Type":"Subtitle","Index":5}]}`), &s)
+	for want, got := range map[Pick]*Pick{{2, 0}: s.pick(Want{}), {1, 2}: s.pick(Want{Audio: "2", Sub: "5"}), {2, 1}: s.pick(Want{Sub: "4"}), {1, 0}: s.pick(Want{Audio: "2", Sub: "0"})} {
+		if *got != want {
+			t.Errorf("wanted %+v, got %+v", want, *got)
+		}
+	}
+}

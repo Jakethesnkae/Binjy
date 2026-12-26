@@ -65,6 +65,11 @@ Binjy handles sign-in, browsing and rooms. Video goes straight from your media s
 So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
 traffic, in rooms too. Shared servers and guests without a login do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Binjy.
 
+## The Windows app
+
+The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with
+4K HEVC, HDR and every soundtrack and subtitle in it. *Settings, Video playback* has a switch that sends Dolby and DTS sound as it is to a receiver.
+
 ## Your other screens
 
 Open Binjy on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same

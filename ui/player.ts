@@ -16,7 +16,7 @@ const CAN = (() => {
 const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
-const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, quality: prefs.quality || 0, ...(plain ? {} : {can: CAN, draw: DRAWS})})
+const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, quality: prefs.quality || 0, ...(plain ? {} : {can: OWN ? [...CAN, "everything"] : CAN, draw: DRAWS})})
 
 // ---------- straight from the media server
 // Video comes from the person's own Plex, Jellyfin, Emby or Silo when this browser can get to it, and otherwise through Binjy.
@@ -25,6 +25,7 @@ const reached = new Map<string, Promise<boolean>>()
 const roundabout = (address: string) => { const {origin} = new URL(address), no = Promise.resolve(false); reached.set(origin, no); setTimeout(() => { if (reached.get(origin) === no) reached.delete(origin) }, 600000) }
 function reachable(address: string) {
   const {origin, protocol} = new URL(address)
+  if (OWN) return reached.get(origin) ?? Promise.resolve(true)   // not a browser, so it just tries
   if (location.protocol === "https:" && protocol !== "https:") return Promise.resolve(false)   // browsers refuse to mix the two
   if (!reached.has(origin)) reached.set(origin, fetch(origin, {mode: "no-cors", cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(4000)}).then(() => true, () => false))
   return reached.get(origin)!
@@ -66,7 +67,7 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   await begin(source, start, false, answer)
   if (!room) video.play().catch(() => {})
 }
-let failed = {key: "", at: 0}
+let failed = {key: "", at: 0}, playOwn = (_: Loading) => {}   // set by mpv.ts
 let starting = 0   // where the video that's still loading will start
 const whereNow = () => video.readyState ? video.currentTime : starting
 const trouble = (e: Error) => ({route: e instanceof TypeError || /^HTTP|cut off/.test(e.message), hopeless: e.message === TOO_LARGE})
@@ -91,11 +92,14 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     begin(source, at, again || around ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
   }
   p.broken = broken
-  video.onerror = () => { if (video.getAttribute("src") && !hls) arrives().then(ok => broken("This browser can't play the video.", {route: !ok})) }
+  video.onerror = () => { if ((OWN || video.getAttribute("src")) && !hls) arrives().then(ok => broken("This browser can't play the video.", {route: !ok})) }
   // Whether the file can be fetched at all, or only can't be shown. Only the first is a reason to go around.
   const arrives = () => fetch(from, {headers: {Range: "bytes=0-0"}, cache: "no-store", signal: AbortSignal.timeout(5000)}).then(r => { r.body?.cancel(); return r.ok }, () => false)
   let words: Words | undefined
-  if (p.sound) {
+  if (OWN) {
+    const whole = (path: string) => new URL(path, location.href).href
+    playOwn({url: whole(from), start, pick: p.pick, subs: p.subs ? whole(`/play/${p.play}/-/subs`) : undefined})
+  } else if (p.sound) {
     try {
       const file = await (p.file ?? openIt(p, start))
       if (mine !== session || play !== p) return file.close()
@@ -125,7 +129,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${direct ? ", direct" : ""}`
     tell()
   }, {once: true})
-  if (p.subs) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
+  if (p.subs && !OWN) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(tell, 10000)
 }
 // Lets go of the video but stays in the player.
@@ -307,7 +311,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
   more: () => pop("More", [
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
-    ...(document.pictureInPictureEnabled && !APP ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
+    ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
     ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
   ])}
 const QUALITIES: Record<number, string> = {0: "The file as it is", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
@@ -370,6 +374,7 @@ function measure() {
   const stats = $("stats"), on = !!prefs.stats && !box.hidden && !!play
   stats.hidden = !on; stats.classList.toggle("fades", prefs.statsHide !== false)
   if (!on) return
+  if (OWN) { stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", aboutOwn()].filter(Boolean).join("\n"); return }
   const q = video.getVideoPlaybackQuality?.(), at = video.currentTime
   let ahead = 0
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at

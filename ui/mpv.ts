@@ -1,0 +1,64 @@
+// The Windows app brings a player of its own, mpv, which shows the untouched file: 4K HEVC, HDR, and Dolby or DTS sound as it is.
+// It draws behind this page. Here it takes the place of the browser's video, so everything else works without knowing.
+type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
+type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed"} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps", data: number | null}
+  | {name: "eof-reached" | "paused-for-cache", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
+  | {name: "video-params", data: {w?: number, h?: number, gamma?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
+type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
+  settings: {hdr: boolean, spdif: boolean}, change(name: "hdr" | "spdif", on: boolean): void}
+const OWN = (window as {binjyPlayer?: OwnPlayer}).binjyPlayer
+
+/** What the performance overlay says about it. */
+let aboutOwn = () => ""
+if (OWN) {
+  document.documentElement.dataset.own = ""
+  const s = {src: "", time: 0, at: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null as {code: number} | null, loaded: 0, rate: 1, usual: 1, volume: video.volume, muted: video.muted}
+  const info: Record<string, any> = {}, say = (...names: string[]) => { for (const n of names) video.dispatchEvent(new Event(n)) }
+  // mpv tells the time a few times a second. In between it runs on, so rooms stay in step.
+  const now = () => s.ready >= 3 && !s.paused && !s.seeking && !s.ended ? Math.min(s.length || Infinity, s.time + Math.min(1, (performance.now() - s.at) / 1000) * s.rate) : s.time
+  const props: PropertyDescriptorMap & ThisType<HTMLVideoElement> = {
+    currentTime: {get: now, set(to: number) { if (!s.ready) return; s.time = Math.max(0, to); s.at = performance.now(); s.seeking = true; s.ended = false; OWN.set("time", s.time); say("seeking", "timeupdate") }},
+    duration: {get: () => s.length}, paused: {get: () => s.paused}, ended: {get: () => s.ended}, seeking: {get: () => s.seeking}, readyState: {get: () => s.ready}, error: {get: () => s.error},
+    videoWidth: {get: () => info["video-params"]?.w ?? 0}, videoHeight: {get: () => info["video-params"]?.h ?? 0},
+    buffered: {get: () => ({length: s.ready ? 1 : 0, start: () => Math.min(s.time, now()), end: () => Math.max(s.loaded, now())})},
+    playbackRate: {get: () => s.rate, set(to: number) { if (to === s.rate) return; s.time = now(); s.at = performance.now(); s.rate = to; OWN.set("speed", to); say("ratechange") }},
+    defaultPlaybackRate: {get: () => s.usual, set(to: number) { s.usual = to }},
+    volume: {get: () => s.volume, set(to: number) { s.volume = Math.max(0, Math.min(1, to)); OWN.set("volume", s.volume); say("volumechange") }},
+    muted: {get: () => s.muted, set(to: boolean) { s.muted = to; OWN.set("mute", to); say("volumechange") }},
+    play: {value() { if (!s.src) return Promise.reject(new DOMException("Nothing to play", "NotSupportedError")); if (s.ended) this.currentTime = 0; if (s.paused) { s.at = performance.now(); s.paused = false; OWN.set("pause", false); say("play"); if (s.ready >= 3) say("playing") } return Promise.resolve() }},
+    pause: {value() { if (s.paused) return; s.time = now(); s.paused = true; OWN.set("pause", true); say("pause") }},
+    // The page lets go of a video by emptying it.
+    load: {value() { if (s.src) OWN.stop(); Object.assign(s, {src: "", time: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null, loaded: 0}); say("emptied") }},
+    getVideoPlaybackQuality: {value: () => null},
+  }
+  for (const p of Object.values(props)) p.configurable = true
+  Object.defineProperties(video, props)
+  OWN.set("volume", s.volume); OWN.set("mute", s.muted)
+  playOwn = o => {
+    Object.assign(s, {src: o.url, time: o.start, at: performance.now(), length: NaN, ready: 0, seeking: false, ended: false, error: null, loaded: 0, rate: s.usual})
+    OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
+  }
+  OWN.on(h => {
+    if (h.name === "gone" || h.name === "failed") { if (s.src) { s.error = {code: 4}; s.ready = 0; say("error") } return }
+    if (!s.src) return
+    if (h.name === "loaded") { s.ready = Math.max(s.ready, 1); return say("durationchange", "loadedmetadata") }
+    if (h.name === "ready") {   // the picture for this moment is there, at the start or after a skip
+      const skipped = s.seeking
+      s.ready = 4; s.seeking = false; s.at = performance.now(); say("canplay")
+      if (skipped) say("seeked")
+      return s.paused ? undefined : say("playing")
+    }
+    info[h.name] = h.data
+    if (h.name === "time-pos" && h.data !== null && !s.seeking) { s.time = h.data; s.at = performance.now(); say("timeupdate") }
+    if (h.name === "duration" && h.data) { s.length = h.data; if (s.ready) say("durationchange") }
+    if (h.name === "demuxer-cache-time") s.loaded = h.data ?? 0
+    if (h.name === "paused-for-cache" && s.ready >= 2) { s.time = now(); s.at = performance.now(); s.ready = h.data ? 2 : 4; if (!s.paused) say(...(h.data ? ["waiting"] : ["canplay", "playing"])) }
+    if (h.name === "eof-reached" && h.data && !s.ended) { s.time = s.length || s.time; s.ended = s.paused = true; say("timeupdate", "pause", "ended") }
+  })
+  aboutOwn = () => {
+    const hdr = (g?: string) => g === "pq" || g === "hlg", film = hdr(info["video-params"]?.gamma), out = hdr(info["video-target-params"]?.gamma), sound = info["audio-out-params"], codec = info["audio-codec-name"]
+    return [`${Math.round(info["estimated-vf-fps"] ?? info["container-fps"] ?? 0)} frames a second, ${info["frame-drop-count"] ?? 0} dropped`, `${Math.max(0, s.loaded - now()).toFixed(0)} s loaded ahead`,
+      film ? out ? "HDR, sent to the screen as HDR" : "HDR, fitted to a normal screen" : "", codec ? `${codec.toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
+      `mpv, ${info["hwdec-current"] && info["hwdec-current"] !== "no" ? "on the graphics card" : "on the processor"}`].filter(Boolean).join("\n")
+  }
+}

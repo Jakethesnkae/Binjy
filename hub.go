@@ -259,6 +259,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
 	answer := object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}
+	if play.Pick != nil {
+		answer["pick"] = play.Pick
+	}
 	if play.Sound != nil {
 		answer["sound"] = play.Sound
 		if play.Subs != nil && play.Subs.Stream >= 0 {

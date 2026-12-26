@@ -148,6 +148,12 @@ type Sound struct {
 	Codec string `json:"codec"`
 }
 
+// Pick says which tracks inside the file a player of its own should take, counting from 1 within each kind. 0 is none.
+type Pick struct {
+	Audio int `json:"audio"`
+	Sub   int `json:"sub"`
+}
+
 // opens says whether the page's own engine can play this file as it is, so nothing has to be converted.
 func (w Want) opens(container, audio string) bool {
 	return w.can("engine") && slices.ContainsFunc(strings.Split(container, ","), func(c string) bool { return slices.Contains(engineFiles, c) }) && slices.Contains(engineSounds, audio)
@@ -165,6 +171,7 @@ type Play struct {
 	HLS                            bool
 	How                            string // "original", "copy" (video untouched, repackaged) or "convert"
 	Subs                           *Subtitles
+	Pick                           *Pick  // set for a player that opens everything itself
 	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
 	used                           time.Time
@@ -682,6 +689,29 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		return nil, userError("The server found nothing playable")
 	}
 	media, part := m.Media[0], m.Media[0].Part[0]
+	if w.can("everything") && (w.Kbps == 0 || media.Bitrate <= w.Kbps) {
+		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}}, 0, 0
+		for _, t := range part.Stream {
+			id := t.ID.String()
+			switch {
+			case t.StreamType == 2:
+				sounds++
+				if id == w.Audio || w.Audio == "" && t.Selected || play.Pick.Audio == 0 {
+					play.Pick.Audio = sounds
+				}
+			case t.StreamType == 3 && t.Key != "": // a file of its own next to the video
+				if id == w.Sub {
+					play.Subs = &Subtitles{URL: p.URL + t.Key, Stream: -1, Styled: t.Codec == "ass" || t.Codec == "ssa"}
+				}
+			case t.StreamType == 3:
+				texts++
+				if id == w.Sub {
+					play.Pick.Sub = texts
+				}
+			}
+		}
+		return play, nil
+	}
 	playable, firstAudio, audioNow, subNow, sounds := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", "", []Sound{}
 	sound := &Sound{Codec: media.AudioCodec}
 	audioCodec, burn := media.AudioCodec, w.Sub != ""
@@ -878,12 +908,34 @@ type embySource struct {
 		Codec, DeliveryMethod        string
 		DeliveryURL                  string `json:"DeliveryUrl"`
 		Index                        int
+		IsExternal                   bool
 	}
 }
 
 type object = map[string]any
 
 // sound is the soundtrack for the page's own engine, or nil when a browser plays the file by itself.
+func (s embySource) pick(w Want) *Pick {
+	out, sounds, texts := &Pick{}, 0, 0
+	for _, t := range s.MediaStreams {
+		index := strconv.Itoa(t.Index)
+		switch {
+		case t.IsExternal:
+		case t.Type == "Audio":
+			sounds++
+			if index == w.Audio || out.Audio == 0 || w.Audio == "" && s.DefaultAudioStreamIndex != nil && *s.DefaultAudioStreamIndex == t.Index {
+				out.Audio = sounds
+			}
+		case t.Type == "Subtitle":
+			texts++
+			if index == w.Sub {
+				out.Sub = texts
+			}
+		}
+	}
+	return out
+}
+
 func (s embySource) sound(w Want) *Sound {
 	sounds, chosen, video := 0, &Sound{}, "h264"
 	for _, t := range s.MediaStreams {
@@ -1174,7 +1226,18 @@ func (e *EmbyFamily) Picture(id, size string) string {
 }
 
 func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
-	body := object{"UserId": e.UserID, "DeviceProfile": e.browserProfile(w), "MaxStreamingBitrate": e.bitrate(w), "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
+	profile := e.browserProfile(w)
+	if w.can("everything") {
+		profile["DirectPlayProfiles"], profile["CodecProfiles"] = []object{{"Type": "Video"}}, []object{}
+		subs := []object{}
+		for _, how := range []string{"Embed", "External"} {
+			for _, f := range []string{"ass", "ssa", "srt", "subrip", "vtt", "webvtt", "mov_text", "pgssub", "pgs", "dvdsub", "dvbsub"} {
+				subs = append(subs, object{"Format": f, "Method": how})
+			}
+		}
+		profile["SubtitleProfiles"] = subs
+	}
+	body := object{"UserId": e.UserID, "DeviceProfile": profile, "MaxStreamingBitrate": e.bitrate(w), "AutoOpenLiveStream": true, "SubtitleStreamIndex": -1}
 	sub := -1
 	for name, value := range map[string]string{"AudioStreamIndex": w.Audio, "SubtitleStreamIndex": w.Sub} {
 		if value == "" {
@@ -1215,6 +1278,13 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 	if source.SupportsDirectPlay {
 		q := url.Values{"static": {"true"}, "mediaSourceId": {source.ID}, "playSessionId": {info.PlaySessionID}}
 		play.Entry, play.How = "/Videos/"+w.ID+"/stream?"+q.Encode(), "original"
+		if w.can("everything") {
+			play.Pick = source.pick(w)
+			if play.Pick.Sub > 0 {
+				play.Subs = nil // it's inside, with its own fonts
+			}
+			return play, nil
+		}
 		play.Sound = source.sound(w)
 		return play, nil
 	}
