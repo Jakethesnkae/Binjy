@@ -1115,6 +1115,31 @@ func TestEverything(t *testing.T) {
 	}
 }
 
+// The media server lists every device it sees: one browser is one device, however often it plays something. Two plays still never share a conversion.
+func TestSameDevice(t *testing.T) {
+	w := newWorld(t)
+	h := newHub()
+	plex := &Plex{Connection{Type: "plex", URL: w.fake(w.plex, "X-Plex-Token"), Token: token, Trusted: true}}
+	names := func(device string) (id, play, emby string) {
+		_, p, err := h.StartPlay(t.Context(), plex, Want{ID: "7", Device: device, On: "windows"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		x := plex.Headers(p.Device)
+		who := (&EmbyFamily{Connection: Connection{Type: "jellyfin"}}).Headers(p.Device).Get("Authorization")
+		if x.Get("X-Plex-Device-Name") != "Windows app" || strings.Contains(who, x.Get("X-Plex-Session-Identifier")) {
+			t.Errorf("%v, %s", x, who)
+		}
+		return x.Get("X-Plex-Client-Identifier"), x.Get("X-Plex-Session-Identifier"), who
+	}
+	id, play, emby := names("one\"\r\n")
+	id2, play2, emby2 := names("one\"\r\n")
+	other, _, _ := names("two")
+	if id != id2 || emby != emby2 || play == play2 || id == other || !validID.MatchString(id) {
+		t.Errorf("%s %s, %s %s, %s", id, play, id2, play2, other)
+	}
+}
+
 func TestScreens(t *testing.T) {
 	for agent, want := range map[string][2]string{
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 BinjyDesktop/0.4.0":    {"Windows", "Windows app"},

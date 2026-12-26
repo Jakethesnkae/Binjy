@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN || EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN || EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 

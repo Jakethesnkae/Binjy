@@ -514,11 +514,22 @@ type plexContainer struct {
 	GeneralDecisionText string
 }
 
+// whoAndPlay takes apart what StartPlay made: the device, which stays the same, and this one play on it.
+func whoAndPlay(device string) (who, play string) {
+	device, _, _ = strings.Cut(device, ".")
+	who, play, two := strings.Cut(device, "~")
+	if !two {
+		return who, who
+	}
+	return who, play
+}
+
 func (p *Plex) Headers(device string) http.Header {
 	h := http.Header{}
+	who, play := whoAndPlay(device)
 	h.Set("X-Plex-Token", p.Token)
-	h.Set("X-Plex-Client-Identifier", device)
-	h.Set("X-Plex-Session-Identifier", device) // without it Plex loses track of who reads the file, and stops them after five minutes
+	h.Set("X-Plex-Client-Identifier", who)
+	h.Set("X-Plex-Session-Identifier", play) // without it Plex loses track of who reads the file, and stops them after five minutes
 	h.Set("X-Plex-Product", "Binjy")
 	on, name := screenName(device)
 	h.Set("X-Plex-Device-Name", name)
@@ -887,10 +898,11 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	if !w.can("h264-10") {
 		extra += "+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value=8)"
 	}
+	_, session := whoAndPlay(w.Device)
 	q := url.Values{
 		"path": {"/library/metadata/" + w.ID}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"hls"}, "fastSeek": {"1"},
 		"directPlay": {"0"}, "directStream": {"1"}, "directStreamAudio": {"1"}, "subtitles": {"none"},
-		"videoBitrate": {strconv.Itoa(kbps)}, "maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"99"}, "videoResolution": {size}, "hasMDE": {"1"}, "transcodeSessionId": {w.Device}, "session": {w.Device}, // the names before and after Plex documented them
+		"videoBitrate": {strconv.Itoa(kbps)}, "maxVideoBitrate": {strconv.Itoa(kbps)}, "videoQuality": {"99"}, "videoResolution": {size}, "hasMDE": {"1"}, "transcodeSessionId": {session}, "session": {session}, // the names before and after Plex documented them
 		"X-Plex-Client-Profile-Extra": {extra},
 	}
 	if burn {
@@ -918,7 +930,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + w.Device + "/", Session: w.Device, HLS: true, How: how, Subs: subs, Why: why}, nil
+	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why}, nil
 }
 
 func (p *Plex) tell(ctx context.Context, what string, play *Play) error {
@@ -1108,7 +1120,8 @@ func (e *EmbyFamily) bitrate(w Want) int {
 
 func (e *EmbyFamily) Headers(device string) http.Header {
 	_, name := screenName(device)
-	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="%s", DeviceId="%s", Version="3.0"`, name, device)
+	id, _ := whoAndPlay(device)
+	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="%s", DeviceId="%s", Version="3.0"`, name, id)
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
 	if e.Type == "emby" {
@@ -1121,7 +1134,8 @@ func (e *EmbyFamily) Headers(device string) http.Header {
 }
 
 func (e *EmbyFamily) Pass(device string) url.Values {
-	q := url.Values{"api_key": {e.Token}, "DeviceId": {device}}
+	id, _ := whoAndPlay(device)
+	q := url.Values{"api_key": {e.Token}, "DeviceId": {id}}
 	if e.Type != "emby" { // Jellyfin is dropping the older name
 		q.Set("ApiKey", e.Token)
 	}
@@ -1402,7 +1416,8 @@ func (e *EmbyFamily) Remember(ctx context.Context, play *Play, at Place, state s
 func (e *EmbyFamily) Ping(context.Context, *Play) error { return nil }
 
 func (e *EmbyFamily) Stop(ctx context.Context, play *Play) error {
-	q := url.Values{"deviceId": {play.Device}, "playSessionId": {play.Session}}
+	id, _ := whoAndPlay(play.Device)
+	q := url.Values{"deviceId": {id}, "playSessionId": {play.Session}}
 	return fetch(ctx, e.client(), "DELETE", e.URL+"/Videos/ActiveEncodings?"+q.Encode(), e.Headers(play.Device), nil, nil)
 }
 

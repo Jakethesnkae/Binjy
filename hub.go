@@ -6,6 +6,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log"
 	"net"
@@ -247,7 +249,14 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 		w.Kbps = max(w.Kbps, 500)
 	}
 	w.Draw = w.Draw && canExtract
-	w.Device = rand.Text() + "." + cmp.Or(w.On, "web") // one per viewer, so two people never share or kill one conversion
+	// The media server lists every device it has seen, so a browser or app keeps the same name. Each play has one of its own too,
+	// so two of them never share or kill one conversion.
+	who := rand.Text() // a page from before this was asked
+	if w.Device != "" {
+		sum := sha256.Sum256([]byte(w.Device))
+		who = "binjy-" + hex.EncodeToString(sum[:12])
+	}
+	w.Device = who + "~" + rand.Text() + "." + cmp.Or(w.On, "web")
 	play, err := a.Play(ctx, w)
 	if err != nil {
 		return nil, nil, err
