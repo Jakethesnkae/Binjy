@@ -1053,6 +1053,30 @@ func TestDevices(t *testing.T) {
 	until("two screens still", again, func(n news) bool { return len(n.Devices) == 2 })
 }
 
+// An app hears servers on its network. Only those that Binjy can use too are shown, each once, and invited people can't look around in the owner's home.
+func TestNear(t *testing.T) {
+	w := newWorld(t)
+	says := func(what string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { io.WriteString(rw, what) }))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	emby, other := says(`{"ServerName":"Jay's server","Version":"4.9","Id":"e"}`), says("{}")
+	found := object{"found": []object{{"type": "emby", "address": "http://127.0.0.1:1"}, {"type": "emby", "address": emby}, {"type": "emby", "address": emby + "/"}, {"type": "silo", "address": other}, {"type": "kodi", "address": emby}, {"type": "emby", "address": "nonsense"}}}
+	var got struct {
+		Near []struct{ Type, Address, Name string }
+	}
+	w.json("owner", "/api/connect/near", found, &got)
+	if len(got.Near) != 1 || got.Near[0].Name != "Jay's server" || got.Near[0].Address != emby || got.Near[0].Type != "emby" {
+		t.Errorf("the owner sees %+v", got.Near)
+	}
+	w.json("member", "/api/connect/near", found, &got)
+	if len(got.Near) != 0 {
+		t.Errorf("an invited person sees %+v", got.Near)
+	}
+	w.call("", 401, "/api/connect/near", found)
+}
+
 // The Windows app's own player gets the untouched file, and hears which tracks inside it to take.
 func TestEverything(t *testing.T) {
 	w := newWorld(t)

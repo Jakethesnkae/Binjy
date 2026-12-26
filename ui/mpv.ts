@@ -7,13 +7,15 @@ type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"
   | {name: "eof-reached" | "paused-for-cache" | "pause", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
-  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+type Near = {type: ServerType, address: string}
 type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}
 const EXO = / BinjyApp\/\S+\+exo/.test(navigator.userAgent)
 const OWN = EXO ? exoPlayer() : (window as {binjyPlayer?: OwnPlayer}).binjyPlayer
 function exoPlayer(): OwnPlayer {
   const {ReactNativeWebView: app} = window as unknown as {ReactNativeWebView: {postMessage(what: string): void}}, say = (o: object) => app.postMessage("own?" + JSON.stringify(o))
-  return {load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { (window as {binjyHear?: typeof tell}).binjyHear = tell }}
+  let heard = (_: Near[]) => {}
+  return {near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { (window as {binjyHear?: (h: Heard | {name: "near", data: Near[]}) => void}).binjyHear = h => h.name === "near" ? heard(h.data) : tell(h) }}
 }
 
 /** The player's own settings, as the app lists them. They belong to this computer, not to the account. */

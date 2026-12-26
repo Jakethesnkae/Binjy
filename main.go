@@ -332,6 +332,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/prefs", a.member(a.passOn("prefs")))
 	mux.Handle("POST /api/prefs", a.member(a.passOn("prefs")))
 	mux.Handle("POST /api/connect", a.member(a.connect))
+	mux.Handle("POST /api/connect/near", a.member(a.near))
 	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 

@@ -3,6 +3,7 @@ package main
 // Adding a media server from the Account page.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -110,6 +111,49 @@ func addresses(typed string) ([]string, error) {
 		tries[i] = p.Scheme + "://" + strings.ToLower(p.Host) + path
 	}
 	return tries, nil
+}
+
+// near keeps the servers that Binjy itself can reach, of those an app says it heard on its own network.
+// An app may hear a server that Binjy can't use, because Binjy runs somewhere else.
+func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	type server struct {
+		Type    string `json:"type"`
+		Address string `json:"address"`
+		Name    string `json:"name"`
+		id      string
+	}
+	var d struct{ Found []server }
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	d.Found = d.Found[:min(len(d.Found), 24)]
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
+	var wait sync.WaitGroup
+	for i := range d.Found {
+		s := &d.Found[i]
+		tries, err := addresses(s.Address)
+		if err != nil || len(tries) != 1 || !slices.Contains([]string{"emby", "jellyfin", "silo"}, s.Type) {
+			continue
+		}
+		s.Address = tries[0]
+		wait.Go(func() {
+			var info struct{ ServerName, Version, ID string }
+			c := Connection{URL: s.Address, Trusted: u.trusts(s.Address)}
+			if fetch(ctx, c.client(), "GET", c.URL+"/System/Info/Public", nil, nil, &info) == nil && info.Version != "" {
+				s.Name, s.id = cmp.Or(short(info.ServerName, 60), "Media server"), cmp.Or(info.ID, s.Address)
+			}
+		})
+	}
+	wait.Wait()
+	near, seen := []server{}, map[string]bool{}
+	for _, s := range d.Found { // one server can be heard at several addresses
+		if s.id != "" && !seen[s.id] {
+			seen[s.id] = true
+			near = append(near, s)
+		}
+	}
+	return object{"near": near}, nil
 }
 
 func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password string) (any, error) {

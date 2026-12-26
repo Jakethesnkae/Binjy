@@ -70,6 +70,11 @@ traffic, in rooms too. Shared servers and guests without a login do. The player 
 The [app for phones and TVs](https://github.com/Jakethesnkae/Binjy-android) plays originals with Google's ExoPlayer, on the device's own video chip. What that can't play, such as DTS sound on most
 phones, the page plays as in a browser.
 
+## Finding servers at home
+
+The Windows and Android apps look for Emby, Jellyfin and Silo on the same network when you add a server. Binjy then checks which of them it can reach itself and only shows those, so this
+helps when Binjy runs in the same home. A browser can't look around on a network, so there you type the address.
+
 ## The Windows app
 
 The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with

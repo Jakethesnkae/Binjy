@@ -467,7 +467,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
     if (kind in KINDS) return () => connectForm(kind as ServerType)
-    return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))))
+    return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))), nearby())
   },
   join() {
     welcome("Welcome to Binjy", "Make an account, then connect your own Plex, Jellyfin, Emby or Silo.", (error, back) => {
@@ -620,13 +620,27 @@ function serverSheet(c: Server, everyone?: User[]) {
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
-function connectForm(kind: ServerType) {
-  const address = field("Server address", {placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
+/** Servers on the same network, for the apps: a browser can't look for them. Stays empty when there are none that Binjy can use. */
+function nearby(kind?: ServerType) {
+  const box = el("div", {role: "status"})
+  if (OWN?.near) {
+    box.append(el("p", {className: "dim"}, "Looking on your network…"))
+    OWN.near().then(async found => {
+      const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
+      const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && c.url === n.address))
+      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: n.address, onclick: () => connectForm(n.type, n.address)})))] : []))
+    }).catch(() => box.replaceChildren())
+  }
+  return box
+}
+function connectForm(kind: ServerType, at = "") {
+  const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
     await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
-  }))
+  }), ...(at ? [] : [nearby(kind)]))
+  if (at) who.input.focus()
 }
 async function startPlex() {
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", {})
