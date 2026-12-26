@@ -9,7 +9,7 @@ type Item = Card & {overview: string, resume: number, length: number, rated: str
   chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[]}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
-type Problem = {server: string, error: string, expired?: ServerType, at?: string}
+type Problem = {server: string, error: string, expired?: ServerType, at?: string, type?: ServerType}
 type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
 type Watching = Card & {user: string, device: string, paused: boolean}
 
@@ -25,7 +25,7 @@ type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id:
 
 type Tracks = {audio: string | null, sub: string | null}
 type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean}
-type Play = {play: string, url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, told?: boolean, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
+type Play = {play: string, url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, told?: boolean, allowed?: Promise<boolean>, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,

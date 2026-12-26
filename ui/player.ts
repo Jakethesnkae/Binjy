@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
@@ -41,9 +41,9 @@ async function whereFrom(p: Play) {
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
 }
 
-/** Whether this app is in the same home as someone's own Plex, which then allows more. */
+/** Whether this device is in the same home as someone's own Plex, which then allows more. */
 async function atHomeWith(server?: string) {
-  const h = server && homes[server], at = h && HOME && await HOME.home(h).catch(() => "")
+  const h = server && homes[server], at = h && HOME && await mayLook() && await HOME.home(h).catch(() => "")
   return !!at && await reachable(at, true)
 }
 
@@ -51,7 +51,8 @@ async function atHomeWith(server?: string) {
 // It gives what Plex said, "" if a page isn't allowed to see that, and null if it didn't get there.
 async function toPlex(p: Play, path?: string): Promise<string | null> {
   if (!path || !p.plex) return null
-  const home = p.home && byApp(p) && await p.found
+  const home = p.home && (byApp(p) || !OWN) && await p.found
+  if (home && HOME && !OWN && await reachable(home, true)) return fetch(home + path, {mode: "no-cors", credentials: "omit", cache: "no-store", keepalive: true, signal: AbortSignal.timeout(8000)}).then(() => "", () => null)
   if (home && HOME && await reachable(home, true)) {
     const got = await HOME.carry({key: "", ...p.home!, method: "GET", path, headers: {Accept: "application/json"}, body: ""}).catch((): Fetched => ({status: 0})), {data} = got
     return got.status < 200 || got.status > 299 ? null : typeof data === "string" ? atob(data) : new TextDecoder().decode(data)
@@ -81,8 +82,15 @@ function forget(p?: Play | null, at?: Where) {
   fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told})}).catch(() => {})
 }
 
+/** Asks Plex for the film, before opening it. Gives false if Plex refuses. */
+const allowed = (p: Play) => p.allowed ??= (async () => {
+  if (!p.plex?.ask || !(await whereFrom(p)).how) return true
+  const refused = (said: string | null) => Number(said?.match(/"?generalDecisionCode"?[:=]\s*"?(\d+)/)?.[1]) > 1000
+  return !(refused(await toPlex(p, p.plex.ask)) && refused(await toPlex(p, p.plex.ask + "&hasMDE=1&subtitles=none&subtitleStreamID=0")))   // some versions only take it the other way
+})()
+
 // Opens a file for our own engine, already at the place where it will start.
-const openIt = async (p: Play, at: number) => { const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
+const openIt = async (p: Play, at: number) => { await allowed(p); const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
@@ -126,12 +134,9 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   // Only for video that has to come through Binjy: when that's busy it gets smaller, and when it's full nobody new can start.
   if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work") }
   if (!direct && p.left === "low" && !source.small && !(prefs.quality && prefs.quality <= 4000)) { drop(); toast("Binjy is busy, so this plays in 720p"); source.small = true; return begin(source, start, plain) }
-  if (direct && p.plex?.ask) {   // before the file, because Plex gives it to whoever asked
-    const refused = (said: string | null) => Number(said?.match(/"?generalDecisionCode"?[:=]\s*"?(\d+)/)?.[1]) > 1000
-    const no = refused(await toPlex(p, p.plex.ask)) && refused(await toPlex(p, p.plex.ask + "&hasMDE=1&subtitles=none&subtitleStreamID=0"))   // some versions only take it the other way
-    if (mine !== session) return drop()
-    if (no) { drop(); roundabout(from); return begin(source, start, plain) }
-  }
+  const may = await allowed(p)
+  if (mine !== session) return drop()
+  if (!may) { drop(); roundabout(from); return begin(source, start, plain) }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
   let retries = 3

@@ -104,8 +104,9 @@ type Connection struct {
 	// Trusted connections may point into the home network: the owner added them, or uses the same address.
 	Trusted bool `json:"trusted"`
 	// Own connections are this person's sign-in, so their own browser may use it. Shared ones are somebody else's.
-	Own  bool   `json:"own"`
-	user string // whose apps can fetch from it, if it only answers at home
+	Own  bool     `json:"own"`
+	Home []string `json:"home"` // where it is inside its own home, and the address its home has on the internet
+	user string   // whose apps can fetch from it, if it only answers at home
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -323,7 +324,7 @@ func publicAddress(ip netip.Addr) bool {
 
 func (c *Connection) client() *http.Client {
 	if id, at := c.home(); id != "" {
-		return &http.Client{Transport: throughApp{c.user, id, at}, CheckRedirect: outside.CheckRedirect}
+		return &http.Client{Transport: throughApp{c.user, c.Type, id, at}, CheckRedirect: outside.CheckRedirect}
 	}
 	if c.Trusted {
 		return anywhere
@@ -365,7 +366,12 @@ func (c *Connection) about(ctx context.Context) (string, []string) {
 		_ = fetch(ctx, c.client(), "GET", c.URL+"/servers", (&Plex{*c}).Headers("binjy"), nil, &servers) // without it, the apps still look for the server themselves
 		for _, s := range servers.MediaContainer.Server {
 			if s.MachineIdentifier == id {
-				at = append(at, "http://"+s.Host+":"+cmp.Or(s.Port.String(), "32400"))
+				port := cmp.Or(s.Port.String(), "32400")
+				at = append(at, "http://"+s.Host+":"+port)
+				if _, cert, ok := strings.Cut(c.URL, "."); ok && strings.HasPrefix(c.URL, "https://") && strings.Contains(cert, ".plex.direct") { // Plex has a certificate for each address, so browsers can go there too
+					cert, _, _ = strings.Cut(cert, ":")
+					at = append(at, "https://"+strings.ReplaceAll(s.Host, ".", "-")+"."+cert+":"+port)
+				}
 			}
 		}
 	}

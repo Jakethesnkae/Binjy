@@ -134,12 +134,12 @@ func newWorld(t *testing.T) *world {
 	redirect := httptest.NewServer(http.RedirectHandler(thief.URL, 302))
 	silo := w.fake(jellyfin(), "Authorization")
 	owned := []Connection{
-		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, ""},
-		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, ""},
-		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, ""},
-		{"S", "silo", "S", silo, token, "u1", true, false, ""},
-		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, ""},
-		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, ""}}
+		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, nil, ""},
+		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, nil, ""},
+		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, nil, ""},
+		{"S", "silo", "S", silo, token, "u1", true, false, nil, ""},
+		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, nil, ""},
+		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, nil, ""}}
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("who")
 		internal := strings.HasPrefix(r.URL.Path, "/internal/")
@@ -1442,5 +1442,63 @@ func TestPlexAtHome(t *testing.T) {
 	got := (&Connection{Type: "plex", URL: s.URL, Token: token, Trusted: true, Own: true}).near(t.Context())
 	if got["id"] != "plex-1234" || !slices.Contains(got["tried"].([]string), "http://192.168.1.20:32400") || slices.Contains(got["tried"].([]string), "http://192.168.1.9:32400") {
 		t.Error(got)
+	}
+}
+
+// A Plex server is kept with where it is in its own home, and can be added by way of an app there when nothing else works.
+func TestPlexFromHome(t *testing.T) {
+	const id = "0123456789abcdef"
+	s := plexServer{Name: "Den", ClientIdentifier: id, AccessToken: "t", PublicAddress: "203.0.113.9", Connections: []plexAddress{
+		{URI: "https://192-168-1-20.aabbcc.plex.direct:32400", Local: true}, {URI: "https://203-0-113-9.aabbcc.plex.direct:32400"}, {URI: "https://relay.example.com:8443", Relay: true}}}
+	home := []string{"https://192-168-1-20.aabbcc.plex.direct:32400", "http://192.168.1.20:32400", "203.0.113.9"}
+	if got := s.atHome(); !slices.Equal(got, home) {
+		t.Error(got)
+	}
+	if c := (&Connection{URL: "https://nowhere.invalid", Home: home}); !c.sharesInternet(t.Context(), "203.0.113.9") || c.sharesInternet(t.Context(), "198.51.100.1") {
+		t.Error("who shares their internet connection")
+	}
+	w := newWorld(t)
+	app := &helper{asks: make(chan object), gone: make(chan struct{})}
+	go func() {
+		for {
+			select {
+			case q := <-app.asks:
+				if q["type"] != "plex" || q["id"] != id || !slices.Equal(q["tried"].([]string), []string{"http://192.168.1.20:32400"}) {
+					t.Error("asked: ", q)
+				}
+				helpers.mu.Lock()
+				waiting := helpers.asked[q["key"].(string)]
+				helpers.mu.Unlock()
+				waiting.answer <- &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"MediaContainer":{"machineIdentifier":"` + id + `"}}`))}
+			case <-app.gone:
+				return
+			}
+		}
+	}()
+	u, nowhere := &User{ID: "traveler"}, func() (string, error) { return "", userError("nobody there") }
+	at, _ := url.Parse(w.base)
+	a := &App{auth: at, key: "key"}
+	pin := func() *plexPin { return &plexPin{found: map[string]func() (string, error){id: nowhere}} }
+	if err := a.addPlexServer(t.Context(), u, pin(), []plexServer{s}, id); err == nil {
+		t.Error("added without a way to it")
+	}
+	saved := make(chan Connection, 1)
+	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		var d struct{ Add Connection }
+		json.NewDecoder(r.Body).Decode(&d)
+		saved <- d.Add
+		io.WriteString(rw, "{}")
+	}))
+	defer auth.Close()
+	a.auth, _ = url.Parse(auth.URL)
+	helpers.mu.Lock()
+	helpers.open[u.ID] = []*helper{app}
+	helpers.mu.Unlock()
+	defer helpers.drop(u.ID, app)
+	if err := a.addPlexServer(t.Context(), u, pin(), []plexServer{s}, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-saved; got.URL != "http://192-168-1-20-32400."+id+atHome || !slices.Equal(got.Home, home) {
+		t.Errorf("%+v", got)
 	}
 }

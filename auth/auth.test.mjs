@@ -89,8 +89,10 @@ test("servers are private until the owner shares them, and tokens are stored loc
   assert.ok(!JSON.stringify(mine).includes("tok-secret"))
   assert.deepEqual((await servers(owner)).map(c => [c.token, c.trusted]), [["tok-secret", true]])
   assert.deepEqual(await servers(ann.cookies), [])
+  await call(`/internal/connections?user=${boss.id}`, {add: {type: "jellyfin", name: "Home", url: "http://192.168.1.5:8096", token: "tok-secret", userId: "u1", account: "me", home: ["http://10.0.0.2:1"]}})
+  assert.deepEqual((await servers(owner))[0].home, ["http://10.0.0.2:1"])
   const share = (who, people) => call(`/internal/connections?user=${who.id}`, {share: mine.id, with: people})
-  await share(boss, [her.id]); assert.equal((await servers(ann.cookies)).length, 1)
+  await share(boss, [her.id]); assert.deepEqual((await servers(ann.cookies)).map(c => c.home), [[]], "she isn't told where it is")
   await share(boss, []); assert.equal((await servers(ann.cookies)).length, 0)
   await share(boss, ["*"]); assert.equal((await servers(ann.cookies)).length, 1)
   const seen = (await call(`/internal/connections?user=${her.id}`)).data.connections[0]

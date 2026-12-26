@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS connection (id TEXT PRIMARY KEY, person TEXT NOT NULL
   token TEXT NOT NULL, user_id TEXT NOT NULL, account TEXT NOT NULL, UNIQUE (person, type, url));
 CREATE TABLE IF NOT EXISTS pref (person TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS share (connection TEXT NOT NULL REFERENCES connection ON DELETE CASCADE, person TEXT NOT NULL, PRIMARY KEY (connection, person))`)
+// Since December 2026: where the server is inside its own home, as a list.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('connection') WHERE name = 'home'").get()) db.exec("ALTER TABLE connection ADD COLUMN home TEXT NOT NULL DEFAULT '[]'")
 const all = (sql, ...a) => db.prepare(sql).all(...a), one = (sql, ...a) => db.prepare(sql).get(...a), run = (sql, ...a) => db.prepare(sql).run(...a)
 
 // Server tokens, the Google secret and the mail password are locked with the key in the secret file.
@@ -144,15 +146,15 @@ const internal = {
     const trusted = open() && found.user.role !== "owner" ? [] : ownerURLs()   // strangers stay out of the owner's home network
     return {id: found.user.id, role: found.user.role, ownerUrls: trusted, connections: usable(found.user.id).map(c => ({
       id: c.id, type: c.type, name: c.name, url: c.url, token: unseal(c.token), userId: c.user_id, trusted: c.by_role === "owner" || trusted.includes(c.url),
-      own: c.person === found.user.id}))}
+      own: c.person === found.user.id, home: c.person === found.user.id ? JSON.parse(c.home) : []}))}
   },
 
   "GET connections": (_, person) => connections(person),
   "POST connections": (_, person, d) => {
     if (d.add) {
       const a = d.add
-      run(`INSERT INTO connection VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person, type, url) DO UPDATE SET name = excluded.name, token = excluded.token, user_id = excluded.user_id, account = excluded.account`,
-        randomBytes(9).toString("base64url"), person, a.type, a.name, a.url, seal(a.token), a.userId, a.account)
+      run(`INSERT INTO connection (id, person, type, name, url, token, user_id, account, home) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person, type, url) DO UPDATE SET name = excluded.name, token = excluded.token, user_id = excluded.user_id, account = excluded.account, home = excluded.home`,
+        randomBytes(9).toString("base64url"), person, a.type, a.name, a.url, seal(a.token), a.userId, a.account, JSON.stringify(a.home ?? []))
     }
     if (d.remove) run("DELETE FROM connection WHERE id = ? AND person = ?", text(d.remove), person)
     if (d.share && Array.isArray(d.with)) {

@@ -63,9 +63,10 @@ const fine = new Set<string>()   // servers that gave a picture before, so one t
 const misses: Record<string, number> = {}   // posters that didn't come from a server. Some titles have none, so one says little
 /** Finds out which servers this browser gets pictures from by itself. Nothing waits long for it: until it's known, they come through Binjy. */
 async function findPictures() {
-  const {pictures: all, homes: found} = await api<{pictures: typeof pictures, homes: typeof homes}>("/api/pictures" + (OWN?.carry ? "?home" : "")).catch(() => ({pictures: {}, homes: {}}))
+  const {pictures: all, homes: found} = await api<{pictures: typeof pictures, homes: typeof homes}>("/api/pictures" + (HOME ? "?home" : "")).catch(() => ({pictures: {}, homes: {}}))
   pictures = {}; homes = found
-  for (const h of Object.values(homes)) HOME?.home(h)   // looks ahead, so nobody waits for it when a film starts
+  // Looks ahead, so nobody waits for it when a film starts. A browser puts a question on the screen first, so there only when they do seem to be at home.
+  mayLook().then(may => { for (const h of Object.values(homes)) if (may || h.here) HOME?.home(h) })
   await Promise.all(Object.entries(all).map(async ([server, sizes]) => { if (await reachable(sizes[""])) pictures[server] = sizes }))
 }
 let picturesOf = "", finding: Promise<void> | null = null
@@ -123,7 +124,8 @@ function lookHere(errors: Problem[]) {
     if (looked.has(e.at!)) lost()
     else {
       looked.add(e.at!); says.textContent = `Looking for ${e.server} on this network. If your browser asks, choose Allow`
-      HOME.who(e.at!).catch(() => null).then(found => { if (!found) return lost(); if (says.isConnected) { forgetHome(); route() } })
+      const looking = e.type === "plex" ? Promise.resolve(null) : HOME.who(e.at!).catch(() => null)   // a page can't read what Plex answers
+      looking.then(found => { if (!found) return lost(); if (says.isConnected) { forgetHome(); route() } })
     }
     return says
   })

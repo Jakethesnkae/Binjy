@@ -5,9 +5,11 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -188,6 +190,7 @@ func (a *App) pictures(_ http.ResponseWriter, r *http.Request, u *User) (any, er
 			c := on.Conn()
 			if c.Type == "plex" && r.URL.Query().Has("home") { // the apps find out ahead whether they're in the same home, because Plex allows more there
 				if at := c.near(ctx); at != nil {
+					at["here"] = c.sharesInternet(ctx, a.clientIP(r))
 					mu.Lock()
 					homes[c.ID] = at
 					mu.Unlock()
@@ -213,6 +216,16 @@ func (a *App) pictures(_ http.ResponseWriter, r *http.Request, u *User) (any, er
 	}
 	wait.Wait()
 	return object{"pictures": out, "homes": homes}, nil
+}
+
+// sharesInternet says whether someone at this address on the internet may well be in the server's own home.
+func (c *Connection) sharesInternet(ctx context.Context, ip string) bool {
+	server, err := url.Parse(c.URL)
+	if err != nil || ip == "" {
+		return false
+	}
+	at, _ := net.DefaultResolver.LookupHost(ctx, server.Hostname())
+	return slices.Contains(append(at, c.Home...), ip)
 }
 
 // public says whether the person's own browser can and may go to this server by itself: their own sign-in, on an address on the internet.

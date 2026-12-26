@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -68,7 +69,7 @@ func (u *User) trusts(address string) bool {
 }
 
 func (a *App) save(ctx context.Context, u *User, c Connection, account string) (any, error) {
-	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account}
+	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account, "home": c.Home}
 	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, nil)
 	if u.Role == "owner" { // others may use the owner's addresses
 		a.visitors.forget("")
@@ -293,8 +294,26 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 
 type plexServer struct {
 	Name, Provides, ClientIdentifier, AccessToken string
+	PublicAddress                                 string
 	Owned, Presence                               bool
 	Connections                                   []plexAddress
+}
+
+var plexDirect = regexp.MustCompile(`^https://(\d+)-(\d+)-(\d+)-(\d+)\.[0-9a-f]+\.plex\.direct(:\d+)$`)
+
+// atHome lists where this server is inside its own home: the way with a certificate, which browsers need, and the plain one. Last is where its home is on the internet.
+func (s plexServer) atHome() (out []string) {
+	for _, c := range s.Connections {
+		if m := plexDirect.FindStringSubmatch(c.URI); c.Local && m != nil {
+			out = append(out, c.URI, "http://"+strings.Join(m[1:5], ".")+m[5])
+		} else if c.Local {
+			out = append(out, strings.TrimRight(c.URI, "/"))
+		}
+	}
+	if s.PublicAddress != "" {
+		out = append(out, s.PublicAddress)
+	}
+	return out
 }
 
 type plexAddress struct {
@@ -394,14 +413,25 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		return userError("Pick a server from the list")
 	}
 	s := servers[at]
+	home := s.atHome()
 	address, err := a.lookFor(u, pin, s)()
+	for _, at := range home { // Binjy can't get there, but the person's own app may be in the same home
+		p, bad := url.Parse(at)
+		if err == nil || bad != nil || p.Scheme != "http" || len(helpers.of(u.ID)) == 0 {
+			continue
+		}
+		inside := Connection{Type: "plex", URL: homeURL(p, id), user: u.ID}
+		if inside.serverID(ctx) == id {
+			address, err = inside.URL, nil
+		}
+	}
 	if err != nil {
 		a.mu.Lock()
 		delete(pin.found, id) // look again next time
 		a.mu.Unlock()
 		return err
 	}
-	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken}, "")
+	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken, Home: home}, "")
 	return err
 }
 

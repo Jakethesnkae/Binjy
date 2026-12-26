@@ -36,8 +36,9 @@ type Problem struct {
 	// Expired is the kind of server when this person's own sign-in there no longer works, so the page can offer a new one.
 	Expired string `json:"expired,omitempty"`
 	// At is where this person's own server was at home, when it only answers there and none of their screens is there.
-	At string `json:"at,omitempty"`
-	id string
+	At   string `json:"at,omitempty"`
+	Type string `json:"type,omitempty"`
+	id   string
 }
 
 type Hub struct {
@@ -123,6 +124,7 @@ func gather[T any](ctx context.Context, jobs []job[T]) ([]T, []Problem) {
 			p := Problem{Server: c.Name, Error: explain(err), id: c.ID}
 			if c.Own && errors.Is(err, errNotHome) {
 				_, p.At = c.home()
+				p.Type = c.Type
 			}
 			if c.Own && errors.Is(err, statusError(401)) {
 				p.Expired = c.Type
@@ -350,7 +352,7 @@ func (c *Connection) near(ctx context.Context) object {
 		known = about{id, append(at, c.URL)}
 		abouts.Store(c.URL, known)
 	}
-	return object{"type": c.Type, "id": known.(about).id, "tried": known.(about).at}
+	return object{"type": c.Type, "id": known.(about).id, "tried": slices.Concat(c.Home, known.(about).at)}
 }
 
 // signed is this play's path on the media server, with the sign-in.

@@ -103,7 +103,7 @@ func (c *Connection) home() (id, at string) {
 }
 
 // throughApp makes requests by way of this person's apps.
-type throughApp struct{ user, id, at string }
+type throughApp struct{ user, kind, id, at string }
 
 func (t throughApp) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !strings.HasSuffix(req.URL.Host, atHome) { // a picture kept elsewhere
@@ -123,7 +123,7 @@ func (t throughApp) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	var tooBig *http.Response // this one won't, but another may
 	for _, app := range helpers.of(t.user) {
-		res, err := app.ask(req.Context(), t.user, object{"id": t.id, "tried": []string{t.at}, "method": req.Method, "path": req.URL.RequestURI(), "headers": h, "body": string(body)})
+		res, err := app.ask(req.Context(), t.user, object{"type": t.kind, "id": t.id, "tried": []string{t.at}, "method": req.Method, "path": req.URL.RequestURI(), "headers": h, "body": string(body)})
 		if err != nil {
 			return nil, err
 		}

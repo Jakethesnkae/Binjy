@@ -9,7 +9,7 @@ type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
   settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
 type Near = {type: ServerType, address: string, id?: string, name?: string}
-type Homely = {type: ServerType, id: string, tried: string[]}
+type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   // here: this device shares its internet connection with the server
 type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Binjy asks of a server that only answers at home
 type Fetched = {status: number, type?: string, location?: string, range?: string, data?: Uint8Array<ArrayBuffer> | string}   // status 0: no such server here; text is base64
 type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}

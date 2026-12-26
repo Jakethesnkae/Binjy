@@ -2,7 +2,7 @@
 // Chrome and Edge do since version 142, and then let a secure page open an address at home. Where a browser refuses, an app at home does it instead.
 type Homeward = Required<Pick<OwnPlayer, "home" | "who" | "carry">>
 const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.protocol !== "https:" ? null : (() => {
-  const PRIVATE = /^http:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?$/, INFO = "/System/Info/Public", MOST = 16 << 20   // Binjy takes no more
+  const PRIVATE = /^http:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?$/, PLEX = /^https:\/\/(10-\d+|192-168|172-(1[6-9]|2\d|3[01]))-\d+-\d+\.[0-9a-f]+\.plex\.direct(:\d+)?$/, INFO = "/System/Info/Public", MOST = 16 << 20   // Binjy takes no more
   const get = (url: string, wait: number, more: RequestInit = {}) => fetch(url, {cache: "no-store", credentials: "omit", ...more, signal: AbortSignal.timeout(wait)})
   const who = async (address: string, wait = 60000) => {   // long, because the browser's question waits for an answer
     const typed = address.trim().replace(/\/+$/, ""), at = typed.includes("://") ? typed : "http://" + typed
@@ -13,16 +13,18 @@ const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.pro
     return {id: Id, name: String(ServerName ?? "")}
   }
   const lately = new Map<string, {at: number, found: Promise<string>}>()
-  const home = ({id, tried}: {id: string, tried: string[]}) => {
+  // A Plex server has a certificate for its address at home, which no other server can show. So an answer there is enough, and no page may read more.
+  const plexHome = (tried: string[], wait: number) => Promise.any(tried.filter(a => PLEX.test(a)).slice(0, 8).map(a => get(a + "/identity", wait, {mode: "no-cors"}).then(() => { store.set("home-asked", "1"); return a }))).catch(() => "")
+  const home = ({type, id, tried, here}: Omit<Homely, "type"> & {type?: ServerType}) => {
     const key = [id, ...tried].join(" "), known = lately.get(key)
     if (known && performance.now() - known.at < 60000) return known.found
-    const found = Promise.any(tried.filter(a => PRIVATE.test(a)).slice(0, 8).map(async a => { if ((await who(a, 2000))?.id !== id) throw Error("another server"); return a })).catch(() => "")
+    const found = type === "plex" ? lookState().then(s => plexHome(tried, here && s !== "granted" ? 60000 : 2000)) : Promise.any(tried.filter(a => PRIVATE.test(a)).slice(0, 8).map(async a => { if ((await who(a, 2000))?.id !== id) throw Error("another server"); return a })).catch(() => "")
     lately.set(key, {at: performance.now(), found})
     return found
   }
   const sizes = new Map<string, Promise<number>>()
-  const carry = async ({id, tried, method, path, headers, body}: Errand): Promise<Fetched> => {
-    const at = await home({id, tried})
+  const carry = async ({type, id, tried, method, path, headers, body}: Errand): Promise<Fetched> => {
+    const at = type === "plex" ? "" : await home({id, tried})   // a page may not read what Plex says
     if (!at || !path.startsWith("/")) return {status: 0}
     const pass = Object.fromEntries(Object.entries(headers).filter(([k]) => /^(accept|authorization|content-type|range|x-emby-(token|authorization))$/i.test(k)))
     const r = await get(at + path, 18000, {method, headers: pass, body: body || undefined}), h = (name: string) => r.headers.get(name) ?? ""

@@ -81,6 +81,8 @@ When you're home, films come straight from the server on your own network and do
 - The Windows and Android apps find the server by themselves. This works for Plex, Jellyfin, Emby and Silo.
 - In Chrome and Edge, add the server with its home address, like `192.168.1.20:8096`, and choose *Allow* when the browser asks to look on your network. This works for Jellyfin, Emby and Silo.
 - Safari doesn't allow this, and Firefox may not either.
+- Plex works from home in any browser that can open its `plex.direct` address. Binjy keeps that address when you sign in with Plex, so servers added before December 27, 2026 have to be added once more. The question
+  only comes up when you share an internet connection with the server.
 
 Plex shows whoever plays it as local or remote by who talks to it. So the playing device asks Plex for the film and reports progress itself, for someone's own server that it can reach. Otherwise Binjy does,
 and Plex shows Binjy's address.
