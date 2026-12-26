@@ -4,9 +4,11 @@
 type Bunny = typeof import("mediabunny")
 type Packet = import("mediabunny").EncodedPacket
 type Sound = {codec: string, config: AudioDecoderConfig | null, same: boolean, channels: number, rate: number, lower: boolean}
-type Opened = {lib: Bunny, length: number, video: {codec: string, config: VideoDecoderConfig}, sound: Sound | null, close(): void, spare?: ReturnType<typeof asAAC>,   // a sound converter that's already running
+type Opened = {lib: Bunny, length: number, video: {codec: string, config: VideoDecoderConfig}, sound: Sound | null, close(): void, words?: Words, spare?: ReturnType<typeof asAAC>,   // a sound converter that's already running
   /** Everything from the last whole picture before a moment on, in the order of the file. */
   packets(from: number): AsyncGenerator<[kind: "video" | "audio", packet: Packet]>, ready(at: number): Promise<unknown>}
+/** Subtitles found inside the film while it's being read. They grow as the reading goes on. */
+type Words = {text(): string, fonts(): Promise<Uint8Array[]>, told: (() => void) | null}
 type Piece = {bytes: Uint8Array<ArrayBuffer>, from: number, to: number}
 
 const PARTS = "/lib/mediabunny-1.66.8/", Pieces = window.ManagedMediaSource ?? window.MediaSource
@@ -18,7 +20,7 @@ const fits = (kind: string, name?: string) => !!name && Pieces!.isTypeSupported(
 const DECODERS: Record<string, string> = {ac3: "ac3", eac3: "ac3", dts: "dts", dca: "dts", truehd: "truehd"}
 
 /** Finds out what a file holds and loads what's needed to start at a moment. Asking early makes starting later quick. */
-async function openFile(url: string, nth: number, at: number, soundCodec = ""): Promise<Opened> {
+async function openFile(url: string, nth: number, at: number, soundCodec = "", inside?: number): Promise<Opened> {
   const plain = {ac3: "ac-3", eac3: "ec-3", aac: "mp4a.40.2"}[soundCodec]   // the parts for the sound come along while the file is being opened
   const parts = DECODERS[soundCodec] && !fits("audio", plain) ? Promise.all([part(DECODERS[soundCodec]), part("aac")]) : null
   parts?.catch(() => {})
@@ -49,15 +51,18 @@ async function openFile(url: string, nth: number, at: number, soundCodec = ""): 
     if (isMKV) {
       const [v, a] = [1, 2].map(type => mkv.tracks.filter(t => t.type === type)), one = v[0], two = sound && a[nth]
       if (!one?.plain || two && !two.plain) throw Error("packed tracks")
+      const third = inside === undefined ? undefined : mkv.tracks[inside], reading = third?.type === 17 && (third.plain || third.zip) ? linesOf(third) : null
+      const words: Words | undefined = reading ? {text: reading.text, fonts: () => mkv.fonts().catch(() => []), told: null} : undefined
       let early: {at: number, bytes: Promise<Bytes>} | null = null
-      return {...file, length: mkv.length, ready: async at => { early = {at, bytes: mkv.from(at)}; await (await early.bytes).see(1 << 20) },
+      return {...file, words, length: mkv.length, ready: async at => { early = {at, bytes: mkv.from(at)}; await (await early.bytes).see(1 << 20) },
         async* packets(from) {
           const bytes = await (early?.at === from ? early.bytes : mkv.from(from))
           early = null
           let started = false
           try {
-            for await (const b of mkv.blocks(bytes, [one.number, two?.number ?? -1])) {
+            for await (const b of mkv.blocks(bytes, [one.number, two?.number ?? -1, reading ? third!.number : -1])) {
               if (b.track === one.number) { if (started ||= b.key) yield ["video", new lib.EncodedPacket(b.data, b.key ? "key" : "delta", b.time, one.step)] }
+              else if (reading && b.track === third!.number) { const data = third!.zip ? await unzip(b.data) : b.data; if (reading.add(data, b.time, b.lasts)) words!.told?.() }
               else yield ["audio", new lib.EncodedPacket(b.data, "key", b.time, two!.step)]
             }
           } finally { bytes.close() }
@@ -161,13 +166,13 @@ async function asAAC({lib, sound}: Pick<Opened, "lib" | "sound">) {
 }
 
 /** Plays an opened file in a video element. Skipping works as with any other video. */
-async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (why: string, hopeless: boolean) => void) {
+async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (e: Error) => void) {
   const {lib, sound} = file, media = new Pieces!(), address = URL.createObjectURL(media)
   let turn = 0, over = false, begun = start, wakeUp = () => {}
   type Lane = {buffer: SourceBuffer, to: number, busy: Promise<unknown>, kind: "video" | "audio", codec: string, scale: number}
   const lanes: Lane[] = []
   const stop = () => { if (over) return; over = true; turn++; wakeUp(); video.removeEventListener("seeking", seeking); video.removeEventListener("timeupdate", moved); URL.revokeObjectURL(address); file.close(); video.disableRemotePlayback = false }
-  const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed("The video stopped loading. Go back and try again.", (e as Error).message === TOO_LARGE) } }
+  const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed(e as Error) } }
 
   const change = (lane: Lane, what: (b: SourceBuffer) => void) => lane.busy = lane.busy.catch(() => {}).then(() => new Promise<void>((ok, no) => {
     if (over || media.readyState === "closed") return ok()

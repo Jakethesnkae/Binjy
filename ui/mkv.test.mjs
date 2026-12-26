@@ -3,7 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import vm from "node:vm"
-const {unlace, MKV, vint, Bytes} = vm.runInThisContext(readFileSync(new URL("../web/mkv.js", import.meta.url), "utf8") + "; ({unlace, MKV, vint, Bytes})")
+const {unlace, MKV, vint, Bytes, linesOf, unzip} = vm.runInThisContext(readFileSync(new URL("../web/mkv.js", import.meta.url), "utf8") + "; ({unlace, MKV, vint, Bytes, linesOf, unzip})")
 const lens = (b, how) => [...unlace(new Uint8Array(b), how)].map(p => p.length)
 
 test("several sounds in one block", () => {
@@ -50,4 +50,14 @@ test("preparing and playing at the same moment share one download", async () => 
   while (got.length < 200) got.push(...await bytes.take(5))
   await early
   assert.deepEqual(got, [...file]); assert.equal(asked, 1)
+})
+test("subtitles inside a film", async () => {
+  const b = text => new TextEncoder().encode(text), ass = linesOf({codec: "S_TEXT/ASS", about: b("[Script Info]\nPlayResX: 1280\n\n[V4+ Styles]\nStyle: Sign,Arial\n\n[Events]\nFormat: old\n")})
+  assert.equal(ass.add(b("7,2,Sign,Jake,0,0,0,,Hello, {\\b1}you\nthere"), 3661.5, 2.25), true); assert.equal(ass.add(b("7,2,Sign,Jake,0,0,0,,Hello, {\\b1}you\nthere"), 3661.5, 2.25), false)
+  assert.equal(ass.text(), "[Script Info]\nPlayResX: 1280\n\n[V4+ Styles]\nStyle: Sign,Arial\n\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 2,1:01:01.50,1:01:03.75,Sign,Jake,0,0,0,,Hello, {\\b1}you\\Nthere\n")
+  const srt = linesOf({codec: "S_TEXT/UTF8", about: b("")})
+  srt.add(b("<i>Two</i>\r\nlines <font color=red>red</font>"), 1, 1)
+  assert.match(srt.text(), /Dialogue: 0,0:00:01\.00,0:00:02\.00,Default,,0,0,0,,\{\\i1\}Two\{\\i0\}\\Nlines red\n$/)
+  assert.equal(linesOf({codec: "S_HDMV/PGS", about: b("")}), null)
+  assert.deepEqual([...await unzip(new Uint8Array((await import("node:zlib")).deflateSync(Buffer.from("hey"))))], [104, 101, 121])
 })

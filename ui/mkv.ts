@@ -1,6 +1,6 @@
 // Reads MKV and WebM as one stream from any moment, giving out each picture and sound as soon as it arrives.
-type Part = {track: number, time: number, key: boolean, data: Uint8Array}
-type Strand = {number: number, type: number, step: number, strip: Uint8Array, plain: boolean}
+type Part = {track: number, time: number, key: boolean, data: Uint8Array, lasts: number}
+type Strand = {number: number, type: number, step: number, strip: Uint8Array, plain: boolean, zip: boolean, codec: string, about: Uint8Array}
 
 /** Bytes of a file from one place on, taken no faster than they are used. */
 class Bytes {
@@ -59,7 +59,7 @@ class Bytes {
   close() { this.stop.abort(); this.parts = [] }
 }
 
-const MK = {segment: 0x18538067, seek: 0x114d9b74, info: 0x1549a966, tracks: 0x1654ae6b, cues: 0x1c53bb6b, cluster: 0x1f43b675, group: 0xa0, simple: 0xa3, block: 0xa1, time: 0xe7}
+const MK = {segment: 0x18538067, seek: 0x114d9b74, info: 0x1549a966, tracks: 0x1654ae6b, cues: 0x1c53bb6b, cluster: 0x1f43b675, group: 0xa0, simple: 0xa3, block: 0xa1, time: 0xe7, files: 0x1941a469}
 const whole = (b: Uint8Array) => b.reduce((n, x) => n * 256 + x, 0)
 function vint(b: Uint8Array, at: number, keep: boolean): [number, number] {   // value and length; Infinity means "not said"
   const n = Math.clz32(b[at]) - 23
@@ -79,7 +79,7 @@ const child = (b: Uint8Array | undefined, ...path: number[]) => path.reduce<Uint
 const float = (b: Uint8Array) => { const v = new DataView(b.buffer, b.byteOffset, b.length); return b.length === 4 ? v.getFloat32(0) : v.getFloat64(0) }
 
 class MKV {
-  tracks: Strand[] = []; length = 0; private tick = .001; private base = 0; private body = 0; private cues: {time: number, at: number}[] = []; private cuesAt = 0
+  tracks: Strand[] = []; length = 0; private tick = .001; private base = 0; private body = 0; private cues: {time: number, at: number}[] = []; private cuesAt = 0; private filesAt = 0
   private first?: Bytes   // still at the first cluster, for starting at the beginning
   private start = new Uint8Array()   // everything before it
   constructor(private url: string) {}
@@ -89,6 +89,7 @@ class MKV {
     if (whole((await file.see(4))) !== 0x1a45dfa3) { file.close(); return false }
     for (;;) {
       const [id, size, head] = await this.next(file)
+      if (id === MK.files) this.filesAt = file.at
       if (id === MK.segment) { await file.take(head); this.base = file.at; continue }
       if (id === MK.cluster) { this.body = file.at; this.start = file.past(); break }
       if (id === MK.info || id === MK.tracks || id === MK.seek || id === MK.cues) { await file.take(head); this.learn(id, await file.take(size)) } else await file.skip(head + size)
@@ -103,11 +104,12 @@ class MKV {
   private async next(file: Bytes) { const b = await file.see(12), [id, a] = vint(b, 0, true), [size, c] = vint(b, a, false); if (Number.isNaN(id) || Number.isNaN(size)) throw Error("not a video file"); return [id, size, a + c] }
   private learn(id: number, b: Uint8Array) {
     if (id === MK.info) { this.tick = whole(child(b, 0x2ad7b1) ?? new Uint8Array([15, 66, 64])) / 1e9; const d = child(b, 0x4489); if (d) this.length = float(d) * this.tick }
-    if (id === MK.seek) for (const [i, s] of elements(b)) if (i === 0x4dbb && whole(child(s, 0x53ab) ?? new Uint8Array()) === MK.cues) this.cuesAt = whole(child(s, 0x53ac)!)
+    if (id === MK.seek) for (const [i, s] of elements(b)) if (i === 0x4dbb && whole(child(s, 0x53ab) ?? new Uint8Array()) === MK.cues) this.cuesAt = whole(child(s, 0x53ac)!); else if (i === 0x4dbb && whole(child(s, 0x53ab) ?? new Uint8Array()) === MK.files) this.filesAt = this.base + whole(child(s, 0x53ac)!)
     if (id === MK.cues) for (const [i, p] of elements(b)) if (i === 0xbb) for (const [j, t] of elements(p)) if (j === 0xb7 && whole(child(t, 0xf7)!) === this.tracks.find(t => t.type === 1)?.number) this.cues.push({time: whole(child(p, 0xb3)!) * this.tick, at: whole(child(t, 0xf1)!)})
     if (id === MK.tracks) for (const [i, t] of elements(b)) if (i === 0xae) {
       const packed = child(t, 0x6d80, 0x6240, 0x5034), how = packed && whole(child(packed, 0x4254) ?? new Uint8Array([0]))   // 3: the same first bytes left out of every block
-      this.tracks.push({number: whole(child(t, 0xd7)!), type: whole(child(t, 0x83)!), step: whole(child(t, 0x23e383) ?? new Uint8Array()) / 1e9, strip: how === 3 ? child(packed, 0x4255)!.slice() : new Uint8Array(), plain: !child(t, 0x6d80) || how === 3})
+      this.tracks.push({number: whole(child(t, 0xd7)!), type: whole(child(t, 0x83)!), step: whole(child(t, 0x23e383) ?? new Uint8Array()) / 1e9, strip: how === 3 ? child(packed, 0x4255)!.slice() : new Uint8Array(), plain: !child(t, 0x6d80) || how === 3,
+        zip: how === 0, codec: new TextDecoder().decode(child(t, 0x86) ?? new Uint8Array()), about: (child(t, 0x63a2) ?? new Uint8Array()).slice()})
     }
   }
   private async index() {
@@ -127,6 +129,17 @@ class MKV {
     first?.close()
     return new Bytes(this.url, place)
   }
+  /** The fonts that came with the film, for its subtitles. */
+  async fonts() {
+    if (!this.filesAt) return []
+    const file = new Bytes(this.url, this.filesAt)
+    try {
+      const [id, size, head] = await this.next(file)
+      if (id !== MK.files || size > 60e6) return []
+      await file.take(head)
+      return [...elements(await file.take(size))].filter(([i, f]) => i === 0x61a7 && /font|ttf|otf|octet/i.test(new TextDecoder().decode(child(f, 0x4660) ?? new Uint8Array()))).map(([, f]) => child(f, 0x465c)!.slice())
+    } finally { file.close() }
+  }
   async* blocks(file: Bytes, wanted: number[]): AsyncGenerator<Part> {
     const know = new Map(this.tracks.map(t => [t.number, t]))
     let time = 0
@@ -141,12 +154,12 @@ class MKV {
       await file.take(head)
       const all = await file.take(size), b = group ? child(all, MK.block)! : all, [track, n] = vint(b, 0, false), t = know.get(track)
       if (!t || !wanted.includes(track)) continue
-      const flags = b[n + 2], key = group ? !child(all, 0xfb) : !!(flags & 0x80), when = (time + ((b[n] << 8 | b[n + 1]) << 16 >> 16)) * this.tick
+      const flags = b[n + 2], key = group ? !child(all, 0xfb) : !!(flags & 0x80), lasts = group ? whole(child(all, 0x9b) ?? new Uint8Array()) * this.tick : 0, when = (time + ((b[n] << 8 | b[n + 1]) << 16 >> 16)) * this.tick
       let i = 0
       for (const data of unlace(b.subarray(n + 3), flags >> 1 & 3)) {
         const full = t.strip.length ? new Uint8Array(t.strip.length + data.length) : data
         if (t.strip.length) { full.set(t.strip); full.set(data, t.strip.length) }
-        yield {track, time: when + i++ * t.step, key, data: full}
+        yield {track, time: when + i++ * t.step, key, data: full, lasts}
       }
     }
   }
@@ -161,4 +174,36 @@ function* unlace(b: Uint8Array, how: number): Generator<Uint8Array> {
   else for (let i = 1; i < count; i++) { const [v, n] = vint(b, at, false); at += n; sizes.push(i > 1 ? sizes[i - 2] + v - (2 ** (7 * n - 1) - 1) : v) }
   for (const s of sizes) { yield b.subarray(at, at + s); at += s }
   yield b.subarray(at)
+}
+// ---------- subtitles inside the film
+const unzip = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())
+const assTime = (s: number) => { const n = Math.max(0, Math.round(s * 100)); return `${Math.floor(n / 360000)}:${String(Math.floor(n / 6000) % 60).padStart(2, "0")}:${String(Math.floor(n / 100) % 60).padStart(2, "0")}.${String(n % 100).padStart(2, "0")}` }
+const PLAIN_ASS = `[Script Info]
+ScriptType: v4.00+
+PlayResX: 384
+PlayResY: 288
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,Arial,16,&Hffffff,&Hffffff,&H0,&H0,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1
+`
+/** Writes the lines of one subtitle track as an ASS file, or gives null for a kind that isn't text. */
+function linesOf({codec, about}: Pick<Strand, "codec" | "about">) {
+  const styled = /^S_TEXT\/(ASS|SSA)$/.test(codec)
+  if (!styled && codec !== "S_TEXT/UTF8") return null
+  const head = (styled ? new TextDecoder().decode(about).replace(/\0/g, "").split(/^\[Events\]/im)[0] : PLAIN_ASS) + "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+  const lines = new Set<string>()
+  return {
+    text: () => head + [...lines].join(""),
+    /** True when this one is new: after a skip back the same lines come by again. */
+    add(data: Uint8Array, at: number, lasts: number) {
+      const said = new TextDecoder().decode(data).replace(/\0+$/, ""), when = `${assTime(at)},${assTime(at + (lasts || 5))}`
+      const [, layer = "0", rest = ""] = said.match(/^[^,]*,([^,]*),([^]*)$/) ?? []   // which line of the original file, its layer, and everything after the times
+      const text = styled ? rest.replace(/\r?\n/g, "\\N") : "Default,,0,0,0,," + said.trim().replace(/<(\/?)([biu])>/gi, (_, off, tag) => `{\\${tag.toLowerCase()}${off ? 0 : 1}}`).replace(/<\/?[a-z][^>]*>/gi, "").replace(/\r?\n/g, "\\N")
+      const line = `Dialogue: ${styled ? parseInt(layer) || 0 : 0},${when},${text}\n`, before = lines.size
+      lines.add(line)
+      return lines.size > before
+    },
+  }
 }

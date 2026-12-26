@@ -734,7 +734,9 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
 	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
 	original := untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
-	if untouched && !original && w.opens(media.Container, sound.Codec) {
+	// The page's engine reads text subtitles along with an MKV. Any other way, Binjy would have to read the whole film for them.
+	inside := subs != nil && subs.Stream >= 0 && media.Container == "mkv"
+	if untouched && (!original || inside) && w.opens(media.Container, sound.Codec) {
 		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound}, nil
 	}
 	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.

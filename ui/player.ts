@@ -21,6 +21,8 @@ const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/r
 // ---------- straight from the media server
 // Video comes from the person's own Plex, Jellyfin, Emby or Silo when this browser can get to it, and otherwise through Binjy.
 const reached = new Map<string, Promise<boolean>>()
+// Something in between can be wrong for a moment, so a server that couldn't be used directly gets another chance later.
+const roundabout = (address: string) => { const {origin} = new URL(address), no = Promise.resolve(false); reached.set(origin, no); setTimeout(() => { if (reached.get(origin) === no) reached.delete(origin) }, 600000) }
 function reachable(address: string) {
   const {origin, protocol} = new URL(address)
   if (location.protocol === "https:" && protocol !== "https:") return Promise.resolve(false)   // browsers refuse to mix the two
@@ -34,7 +36,7 @@ const tell = () => play && api("/api/ping/" + play.play, place()).catch(() => {}
 const forget = (p?: Play | null, at: object = {}) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify(at)}).catch(() => {})
 
 // Opens a file for our own engine, already at the place where it will start.
-const openIt = async (p: Play, at: number) => { const f = await openFile(new URL(p.direct && await reachable(p.direct) ? p.direct : p.url, location.href).href, p.sound!.track, at, p.sound!.codec); f.ready(at).catch(() => {}); return f }
+const openIt = async (p: Play, at: number) => { const f = await openFile(new URL(p.direct && await reachable(p.direct) ? p.direct : p.url, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
@@ -64,8 +66,10 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   await begin(source, start, false, answer)
   if (!room) video.play().catch(() => {})
 }
+let failed = {key: "", at: 0}
 let starting = 0   // where the video that's still loading will start
 const whereNow = () => video.readyState ? video.currentTime : starting
+const trouble = (e: Error) => ({route: e instanceof TypeError || /^HTTP|cut off/.test(e.message), hopeless: e.message === TOO_LARGE})
 async function begin(source: Source, start: number, plain?: boolean, answer?: Promise<Play | null> | null) {
   const mine = session
   starting = start
@@ -74,25 +78,31 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
   play = p
   let retries = 3
-  // If the quick way doesn't work on this device, ask once more for a plain conversion that plays everywhere.
-  const broken = (text: string, hopeless = false) => {
+  // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
+  const broken = (text: string, why: {route?: boolean, hopeless?: boolean} = {}) => {
     if (mine !== session || play !== p) return
-    if (direct && !hopeless) reached.set(new URL(from).origin, Promise.resolve(false))   // from now on through Binjy, starting with this one
-    else if (plain) return playerFail(Error(text))
-    const at = video.currentTime || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
+    const at = whereNow() || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
+    const key = JSON.stringify(source), before = failed.key === key && performance.now() - failed.at < 60000, went = video.readyState > 0
+    failed = {key, at: performance.now()}
+    const again = went && !before && !why.hopeless, around = !again && direct && (!!why.route || !!plain)
+    if (!again && !around && plain) return playerFail(Error(text))
+    if (around) roundabout(from)
     unload(); box.classList.add("busy"); pressed = performance.now()
-    begin(source, at, direct && !hopeless ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
+    begin(source, at, again || around ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
   }
   p.broken = broken
-  video.onerror = () => { if (video.getAttribute("src") && !hls) broken("This browser can't play the video.") }
+  video.onerror = () => { if (video.getAttribute("src") && !hls) arrives().then(ok => broken("This browser can't play the video.", {route: !ok})) }
+  // Whether the file can be fetched at all, or only can't be shown. Only the first is a reason to go around.
+  const arrives = () => fetch(from, {headers: {Range: "bytes=0-0"}, cache: "no-store", signal: AbortSignal.timeout(5000)}).then(r => { r.body?.cancel(); return r.ok }, () => false)
+  let words: Words | undefined
   if (p.sound) {
     try {
       const file = await (p.file ?? openIt(p, start))
       if (mine !== session || play !== p) return file.close()
-      const run = await runFile(video, file, start, broken)
+      const run = await runFile(video, file, start, e => broken("The video stopped loading. Go back and try again.", trouble(e)))
       if (mine !== session || play !== p) return run.stop()
-      engine = run
-    } catch (e) { console.warn("engine", e); return broken("This browser can't play the video.") }
+      engine = run; words = file.words
+    } catch (e) { console.warn("engine", e); return broken("This browser can't play the video.", trouble(e as Error)) }
   } else if (p.hls && window.Hls?.isSupported()) {
     // The media server's sign-in is in the address, but its playlists don't always repeat it.
     const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
@@ -103,7 +113,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     hls = new Hls({...(xhrSetup && {xhrSetup}), startPosition: start, startFragPrefetch: true, maxBufferLength: 60, maxMaxBufferLength: 120, backBufferLength: 60, manifestLoadingTimeOut: 60000, fragLoadingTimeOut: 60000})
     hls.on(Hls.Events.ERROR, (_, e) => {
       if (!e.fatal || !hls) return
-      if (direct && video.readyState < 1 || e.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || e.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR || !retries--) return broken("The video stopped loading. Go back and try again.")
+      if (direct && video.readyState < 1 || e.details === Hls.ErrorDetails.MANIFEST_INCOMPATIBLE_CODECS_ERROR || e.details === Hls.ErrorDetails.BUFFER_ADD_CODEC_ERROR || !retries--) return broken("The video stopped loading. Go back and try again.", {route: e.type === Hls.ErrorTypes.NETWORK_ERROR})
       e.type === Hls.ErrorTypes.MEDIA_ERROR ? hls.recoverMediaError() : hls.startLoad()
     })
     hls.loadSource(from); hls.attachMedia(video)
@@ -115,7 +125,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${direct ? ", direct" : ""}`
     tell()
   }, {once: true})
-  if (p.subs) draws(p).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
+  if (p.subs) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(tell, 10000)
 }
 // Lets go of the video but stays in the player.
@@ -140,7 +150,7 @@ function closePlayer(another?: boolean) {
 const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
 const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
-async function draws(p: Play) {
+async function draws(p: Play, words?: Words) {
   const stopped = new AbortController()
   const mine: NonNullable<typeof drawing> = drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
   const base = `/play/${p.play}/-/`, get = async (path: string) => {
@@ -148,21 +158,31 @@ async function draws(p: Play) {
     if (!r.ok) throw Error("HTTP " + r.status)
     return r
   }
-  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get("subs"), penWorker()])
-  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader()
+  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, words ? null : get("subs"), penWorker()])
   let text = "", shown = 0
   const update = async () => {
     const whole = text.slice(0, text.lastIndexOf("\n") + 1)   // never half a line
     if (whole.length === shown || !whole.includes("[Events]")) return
     shown = whole.length
     if (mine.pen) return mine.pen.renderer.setTrack(whole)
-    const fonts: string[] = await (await get("fonts")).json()
+    const fonts = words ? await words.fonts() : (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
     if (stopped.signal.aborted) return
-    mine.pen = new JASSUB({video, subContent: whole, fonts: fonts.map(n => new URL(`${base}font/${n}`, location.href).href), queryFonts: false, defaultFont: "liberation sans",
+    mine.pen = new JASSUB({video, subContent: whole, fonts, queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
       wasmWorkerUrl: LIB + "jassub-worker.js", modernWasmWorkerUrl: LIB + "jassub-worker-modern.js"})
     await mine.pen.ready
   }
+  if (words) {   // straight from the film, as far as it has been read
+    let busy = false, more = true
+    words.told = async () => {
+      more = true
+      if (busy || stopped.signal.aborted) return
+      busy = true
+      try { while (more && !stopped.signal.aborted) { more = false; text = words.text(); await update(); await new Promise(ok => setTimeout(ok, 700)) } } catch (e) { console.warn("subtitles", e) } finally { busy = false }
+    }
+    return words.told()
+  }
+  const reader = r!.body!.pipeThrough(new TextDecoderStream()).getReader()
   try {
     for (let last = 0; ;) {
       const {done, value} = await reader.read()
@@ -309,7 +329,7 @@ $("line").addEventListener("pointermove", e => {
   peek.style.left = Math.max(peek.offsetWidth / 2, Math.min(width - peek.offsetWidth / 2, e.clientX - left)) + "px"
 })
 for (const e of ["pointerleave", "pointerup", "pointercancel"]) $("line").addEventListener(e, () => { $("peek").hidden = true })
-document.addEventListener("fullscreenchange", () => label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen"))
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.querySelector<HTMLDialogElement>("#player > dialog.pop")?.close(); label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen") })
 
 // Whatever a browser forgets to say: a video that moves on isn't waiting.
 let moved = 0

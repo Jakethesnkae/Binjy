@@ -260,6 +260,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	answer := object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}
 	if play.Sound != nil {
 		answer["sound"] = play.Sound
+		if play.Subs != nil && play.Subs.Stream >= 0 {
+			answer["inside"] = play.Subs.Stream // the page may find them there itself
+		}
 	}
 	return answer, play, nil
 }
