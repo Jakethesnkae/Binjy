@@ -47,6 +47,7 @@ if (TV) {
       if (!way || way[0] && !chosen) return   // left and right skip, until a button is chosen
       wake()
     }
+    if (e.key === "Enter" && at.matches("input[type=checkbox]")) { done(); return at.click() }   // browsers only do this for the space bar
     if (!way || way[0] && at.matches("input:not([type=checkbox])") && at.value) return   // moves in the text, or along the slider
     done(); steer(way)
   }, true)

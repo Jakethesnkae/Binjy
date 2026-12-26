@@ -76,7 +76,8 @@ section>.head .round{display:none}section>.head:not(:has(.round:enabled)) .round
 .badge{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:14px;background:#fff;color:#000;font-style:normal;font-weight:700;font-size:1.25rem}.badge.plain{background:var(--s2);color:#fff}
 .avatar{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;background:hsl(var(--h) 70% 78%);color:#000;font-weight:650;font-size:1.1rem}
 .me{display:flex;flex-wrap:wrap;align-items:center;gap:1rem;margin:.6rem 0 1.8rem;max-width:42rem}.me .avatar{width:68px;height:68px;font-size:1.8rem}.me>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.me p{color:var(--dim)}
-input[role=switch]{appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:32px;background:#444;cursor:pointer;transition:background .2s}input[role=switch]::before{content:"";display:block;width:26px;height:26px;margin:3px;border-radius:50%;background:#fff;transition:translate .2s,background .2s}
+input.group input[type=checkbox]:not([role]){flex:none;width:24px;height:24px;margin:0;accent-color:#fff;cursor:pointer}
+[role=switch]{appearance:none;flex:none;width:52px;height:32px;margin:0;border-radius:32px;background:#444;cursor:pointer;transition:background .2s}input[role=switch]::before{content:"";display:block;width:26px;height:26px;margin:3px;border-radius:50%;background:#fff;transition:translate .2s,background .2s}
 input[role=switch]:checked{background:#fff}input[role=switch]:checked::before{translate:20px 0;background:#000}input[role=switch]:disabled{opacity:.4}
 .form{display:grid;gap:1.1rem;max-width:26rem}
 dialog{width:min(30rem,100%);max-width:none;max-height:min(90dvh,48rem);margin:auto auto 0;padding:1.3rem 1.3rem max(1.5rem,env(safe-area-inset-bottom));border:0;border-radius:32px 32px 0 0;background:color-mix(in srgb,var(--ground),#fff 8%);color:#fff;overflow-y:auto}

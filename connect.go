@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -34,13 +35,16 @@ func (a *App) save(ctx context.Context, u *User, c Connection, account string) (
 }
 
 func (a *App) connect(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
-	var d struct{ Type, Address, Username, Password, Key, Server string }
+	var d struct {
+		Type, Address, Username, Password, Key string
+		Servers                                []string
+	}
 	if err := read(w, r, &d); err != nil {
 		return nil, err
 	}
 	switch d.Type {
 	case "plex":
-		return a.addPlex(r.Context(), u, d.Key, d.Server)
+		return a.addPlex(r.Context(), u, d.Key, d.Servers)
 	case "jellyfin", "emby", "silo":
 		return a.addEmbyFamily(r.Context(), u, d.Type, d.Address, d.Username, d.Password)
 	}
@@ -213,14 +217,39 @@ func (a *App) checkPlex(_ http.ResponseWriter, r *http.Request, u *User) (any, e
 	return object{"approved": pin.token != "", "servers": out}, nil
 }
 
-func (a *App) addPlex(ctx context.Context, u *User, key, id string) (any, error) {
+// addPlex adds every chosen server, and says what went wrong with the ones that didn't work.
+func (a *App) addPlex(ctx context.Context, u *User, key string, ids []string) (any, error) {
 	pin, servers, err := a.plexServers(ctx, u, key)
 	if err != nil {
 		return nil, err
 	}
+	if len(ids) == 0 || len(ids) > 50 {
+		return nil, userError("Pick a server from the list")
+	}
+	errs := make([]error, len(ids))
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() { errs[i] = a.addPlexServer(ctx, u, pin, servers, id) })
+	}
+	wg.Wait()
+	failed := object{}
+	for i, err := range errs {
+		if err != nil {
+			failed[ids[i]] = explain(err)
+		}
+	}
+	if len(failed) == 0 { // otherwise they may want to try the rest again
+		a.mu.Lock()
+		delete(a.pins, key)
+		a.mu.Unlock()
+	}
+	return object{"failed": failed}, nil
+}
+
+func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers []plexServer, id string) error {
 	at := slices.IndexFunc(servers, func(s plexServer) bool { return s.ClientIdentifier == id })
 	if at < 0 {
-		return nil, userError("Pick a server from the list")
+		return userError("Pick a server from the list")
 	}
 	s := servers[at]
 	// Plex lists every address of a server. Try them all, then take the best that answered: home network, direct, relay.
@@ -257,10 +286,8 @@ func (a *App) addPlex(ctx context.Context, u *User, key, id string) (any, error)
 		}
 	}
 	if best < 0 {
-		return nil, userError("Binjy couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
+		return userError("Binjy couldn't reach " + s.Name + ". Check that it's on, and that Remote Access is on if it's somewhere else")
 	}
-	a.mu.Lock()
-	delete(a.pins, key)
-	a.mu.Unlock()
-	return a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: strings.TrimRight(s.Connections[best].URI, "/"), Token: s.AccessToken}, "")
+	_, err := a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: strings.TrimRight(s.Connections[best].URI, "/"), Token: s.AccessToken}, "")
+	return err
 }

@@ -543,12 +543,35 @@ async function pickPlex(key: string) {
   const sorry = (title: string, text: string) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
   if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Binjy.")
   if (!d.servers.length) return sorry("No Plex servers", "That Plex account has no servers of its own and none shared with it.")
-  const note = el("p", {role: "status"})
-  const pick = async (s: Found) => {
-    note.className = ""; note.textContent = `Looking for ${s.name}…`
-    try { await api("/api/connect", {type: "plex", key, server: s.id}); forgetHome(); location.hash = "#/" } catch (e) { note.className = "bad"; note.textContent = reason(e) }
+  const note = el("p", {role: "status"}), several = d.servers.length > 1
+  const rows = d.servers.map(s => {
+    const tick = el("input", {type: "checkbox", value: s.id, checked: s.owned || !several}), row = option(s.name, s.owned ? "Your server" : "Shared with you", tick)
+    row.prepend(badge("plex"))
+    return {tick, row, name: s.name}
+  })
+  const all = el("input", {type: "checkbox"}), add = el("button", {type: "button", className: "main"}), open = () => rows.filter(r => !r.tick.disabled), chosen = () => open().filter(r => r.tick.checked)
+  const count = () => {
+    const n = chosen().length
+    all.checked = n > 0 && n === open().length; all.indeterminate = n > 0 && !all.checked
+    add.disabled = !n; add.textContent = n ? `Add ${plural(n, "server", "servers")}` : "Choose a server"
   }
-  return () => show(bar("Choose a Plex server", "#/connect"), group(...d.servers.map(s => line({lead: badge("plex"), title: s.name, sub: s.owned ? "Your server" : "Shared with you", onclick: () => pick(s)}))), note)
+  all.onchange = () => { for (const r of open()) r.tick.checked = all.checked; count() }
+  for (const r of rows) r.tick.onchange = count
+  add.onclick = async () => {
+    const picked = chosen()
+    add.disabled = true; note.className = ""; note.textContent = `Looking for ${picked.length === 1 ? picked[0].name : "your servers"}…`
+    try {
+      const {failed} = await api<{failed: Record<string, string>}>("/api/connect", {type: "plex", key, servers: picked.map(r => r.tick.value)})
+      forgetHome()
+      if (!Object.keys(failed).length) return location.hash = "#/"
+      for (const r of picked) { const why = failed[r.tick.value]; r.row.querySelector("small")!.textContent = why ?? "Added"; r.tick.disabled = !why }
+      note.className = "bad"; note.textContent = "Some servers couldn't be added. The others are ready to watch."
+      if (Object.keys(failed).length === picked.length) note.textContent = "That didn't work. Check the servers and try again."
+    } catch (e) { note.className = "bad"; note.textContent = reason(e) }
+    count()
+  }
+  count()
+  return () => show(bar("Choose Plex servers", "#/connect"), group(...(several ? [option("Select all", "", all)] : []), ...rows.map(r => r.row)), add, note)
 }
 
 // ---------- settings

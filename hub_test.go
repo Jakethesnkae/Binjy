@@ -720,12 +720,17 @@ func TestPlexSignIn(t *testing.T) {
 	if !state.Approved || len(state.Servers) != 1 || state.Servers[0].Name != "Den" {
 		t.Errorf("%+v", state)
 	}
-	w.call("owner", 400, "/api/connect", object{"type": "plex", "key": pin.Key, "server": "p"})
-	w.call("owner", 200, "/api/connect", object{"type": "plex", "key": pin.Key, "server": "m1"})
+	w.call("owner", 400, "/api/connect", object{"type": "plex", "key": pin.Key, "servers": []string{}})
+	var answer struct{ Failed map[string]string }
+	w.json("owner", "/api/connect", object{"type": "plex", "key": pin.Key, "servers": []string{"p", "m1"}}, &answer)
+	if len(answer.Failed) != 1 || answer.Failed["p"] == "" {
+		t.Errorf("one server failing must not stop the others: %+v", answer)
+	}
 	if len(w.saved) != 1 || w.saved[0].URL != direct.URL || w.saved[0].Token != token {
 		t.Errorf("must pick the direct address that proved itself: %+v", w.saved)
 	}
-	w.call("owner", 404, "/api/connect/plex/"+pin.Key, nil)
+	w.call("owner", 200, "/api/connect", object{"type": "plex", "key": pin.Key, "servers": []string{"m1"}})
+	w.call("owner", 404, "/api/connect/plex/"+pin.Key, nil) // used up once everything worked
 }
 
 // Video goes straight from the media server only to the person whose sign-in it is.
