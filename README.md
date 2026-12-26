@@ -7,15 +7,24 @@ Go serves the site, talks to your media servers and carries the video. The pages
 
 ## Set up
 
+Point `app.metadb.net` at the server, then start Binjy. It gets its own folder and a port only this server can reach:
+
 ```sh
-sudo install -d -o 1000 -g 1000 /opt/binjy && sudo docker run -d --name binjy --restart unless-stopped -p 8000:8000 -v /opt/binjy:/data $(sudo docker build -q https://github.com/Jakethesnkae/Binjy.git#main)
+sudo docker rm -f binjy 2>/dev/null; sudo install -d -o 1000 -g 1000 /home/Binjy && sudo docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL=https://app.metadb.net -e TRUST_PROXY=1 -v /home/Binjy:/data $(sudo docker build -q https://github.com/Jakethesnkae/Binjy.git#main)
 ```
 
-Everything Binjy keeps is in `/opt/binjy`. To update, run `sudo docker rm -f binjy` and then the same line again. If another app uses port 8000,
-change the first number, as in `-p 8123:8000`.
+Then nginx puts it on the address, with https (on Debian or Ubuntu, once):
 
-Open `http://YOUR-COMPUTER:8000` and create the owner account. Do this at home before making Binjy reachable from
-outside: a new one belongs to whoever opens it first. After an hour without an owner it locks until restarted.
+```sh
+sudo apt install -y nginx certbot python3-certbot-nginx && sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/nginx.conf && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx --redirect -d app.metadb.net
+```
+
+Open `https://app.metadb.net` right away and create the owner account: a new Binjy belongs to whoever opens it first. After an hour without an
+owner it locks until `sudo docker restart binjy`.
+
+To update, run the first command again. For another address, change it in both commands and in `/etc/nginx/conf.d/binjy.conf` before running
+Certbot. For another port, change `8842` in the first command and in that file. If your nginx runs in Docker itself, leave out `127.0.0.1:` and
+send it to the server's own address, port 8842.
 
 Everything else is on the page:
 
@@ -24,7 +33,7 @@ Everything else is on the page:
 - **Settings, People:** invites that work once for 7 days, password reset links, and removing people.
 - **Settings, This Binjy:** the main address, Google sign-in and email.
 
-`/data` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
+`/home/Binjy` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
 
 Each person also has their own theme, playback quality, languages and library order under Settings, saved to their account.
 
@@ -38,11 +47,10 @@ Invited people can only add servers on the public internet, or ones at an addres
 
 ### If you can't sign in
 
-Set the environment variable `PUBLIC_URL` to the address you open, such as `http://192.168.1.20:8000`, and restart. It overrides the saved
-main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
+Check that `PUBLIC_URL` in the first command is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
 
-Behind a reverse proxy that sets `X-Forwarded-For`, set `TRUST_PROXY=1` so sign-in limits count each visitor separately, and pass on
-the original `Host` header. `PORT` and `DATA_DIR` can also be changed.
+`TRUST_PROXY=1` counts sign-in attempts per visitor, from the `X-Forwarded-For` that nginx sets. Leave it out if nothing is in front of Binjy.
+`PORT` and `DATA_DIR` can also be changed.
 
 ## Where to run it
 
@@ -58,8 +66,6 @@ Binjy handles sign-in, browsing and rooms. Video goes straight from your media s
 
 So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
 traffic, in rooms too. Shared servers and guests without a login do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles always come through Binjy.
-
-To reach Binjy from outside, put an HTTPS reverse proxy or a private network such as Tailscale in front.
 
 ## Home page
 
