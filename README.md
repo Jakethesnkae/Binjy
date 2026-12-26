@@ -75,6 +75,15 @@ phones, the page plays as in a browser.
 The Windows and Android apps look for Emby, Jellyfin and Silo on the same network when you add a server. Binjy then checks which of them it can reach itself and only shows those, so this
 helps when Binjy runs in the same home. A browser can't look around on a network, so there you type the address.
 
+## Playing from home
+
+Add a server with the address that works away from home. When you're home, the Windows and Android apps find the same server on your network and play straight from it, so the film doesn't leave
+the house. If it doesn't answer there, they use the outside address, and after that they go through Binjy. This works for Plex, Jellyfin, Emby and Silo. Menus and posters still come through Binjy.
+The website never uses the home address, because browsers don't let a secure page open an address at home.
+
+An app only uses a home address after a server with the right id has answered there. In Docker, a server can only be found if its search port is open too: `7359/udp` for Emby and Jellyfin,
+`32414/udp` for Plex, or host networking.
+
 ## The Windows app
 
 The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with

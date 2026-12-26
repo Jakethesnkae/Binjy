@@ -294,7 +294,50 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 	if at := play.direct(ctx); at != "" {
 		answer["direct"] = at
 	}
+	if w.can("home") {
+		if at := play.home(ctx); at != nil {
+			answer["home"] = at
+		}
+	}
 	return answer, nil
+}
+
+// abouts holds what each server said about itself, by address, because that hardly ever changes.
+var abouts sync.Map
+
+// home is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
+// Like direct it holds the person's own sign-in. The app only uses it once a server with this id has answered there.
+func (p *Play) home(ctx context.Context) object {
+	c := p.on.Conn()
+	if !c.Own {
+		return nil
+	}
+	type about struct {
+		id string
+		at []string
+	}
+	known, ok := abouts.Load(c.URL)
+	if !ok {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		id, at := c.about(ctx)
+		if id == "" {
+			return nil
+		}
+		known = about{id, append(at, c.URL)}
+		abouts.Store(c.URL, known)
+	}
+	return object{"type": c.Type, "id": known.(about).id, "tried": known.(about).at, "at": p.signed()}
+}
+
+// signed is this play's path on the media server, with the sign-in.
+func (p *Play) signed() string {
+	path, query, _ := strings.Cut(p.Entry, "?")
+	q, _ := url.ParseQuery(query)
+	for name, v := range p.on.Pass(p.Device) {
+		q[name] = v
+	}
+	return path + "?" + q.Encode()
 }
 
 // alsoPublic lists hosts that count as public in tests.
@@ -315,16 +358,7 @@ func (p *Play) direct(ctx context.Context) string {
 			return ""
 		}
 	}
-	at, err := url.Parse(c.URL + p.Entry)
-	if err != nil {
-		return ""
-	}
-	q := at.Query()
-	for name, v := range p.on.Pass(p.Device) {
-		q[name] = v
-	}
-	at.RawQuery = q.Encode()
-	return at.String()
+	return c.URL + p.signed()
 }
 
 // overview is how busy this Binjy is. It says how many, never who or what.

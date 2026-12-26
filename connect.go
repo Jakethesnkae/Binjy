@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -185,6 +186,11 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 		return nil, private
 	}
 	if err != nil {
+		if p, _ := url.Parse(tries[0]); p != nil {
+			if ip, no := netip.ParseAddr(p.Hostname()); no == nil && !publicAddress(ip) {
+				return nil, userError("That address only works inside its own home, and this Binjy runs somewhere else. Enter the address you use away from home. The Windows and Android apps still play straight from home when you're there")
+			}
+		}
 		return nil, userError("No media server answered at that address. Check it, and that Binjy can reach it")
 	}
 	if c.Name == "" {

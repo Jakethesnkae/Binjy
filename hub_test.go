@@ -810,6 +810,29 @@ func TestOwnDomains(t *testing.T) {
 	}
 }
 
+// An app learns how to get a play inside the home, but only for the person's own sign-in.
+func TestHome(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		io.WriteString(rw, `{"Id":"e1-server","LocalAddresses":["http://192.168.4.20:8096"],"LocalAddress":"http://10.0.0.5:8096"}`)
+	}))
+	defer s.Close()
+	at := s.URL
+	c := Connection{Type: "emby", URL: at, Token: token, Trusted: true, Own: true}
+	play := &Play{on: adapterFor(c), Entry: "/Videos/7/stream?static=true", Device: "binjy-1~2"}
+	got := play.home(t.Context())
+	if fmt.Sprint(got["type"], got["id"], got["tried"]) != fmt.Sprint("emby", "e1-server", []string{"http://192.168.4.20:8096", "http://10.0.0.5:8096", at}) {
+		t.Error("wrong server: ", got)
+	}
+	if u, err := url.Parse(fmt.Sprint(got["at"])); err != nil || u.Path != "/Videos/7/stream" || u.Query().Get("static") != "true" || u.Query().Get("api_key") != token {
+		t.Error("not a complete path: ", got["at"])
+	}
+	c.Own = false
+	play.on = adapterFor(c)
+	if play.home(t.Context()) != nil {
+		t.Error("a shared server's sign-in must stay here")
+	}
+}
+
 // Video goes straight from the media server only to the person whose sign-in it is.
 func TestDirect(t *testing.T) {
 	w := newWorld(t)

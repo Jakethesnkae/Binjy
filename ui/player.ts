@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN || EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN || EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
@@ -34,20 +34,27 @@ function reachable(address: string, app = false) {
   return reached.get(origin)!
 }
 
+// In the apps: the same server at home first, if it answers there. Browsers don't let a page do that.
+async function whereFrom(p: Play) {
+  const home = p.home && byApp(p) && await (p.found ??= OWN!.home!(p.home).catch(() => ""))
+  if (home && await reachable(home, true)) return {from: home + p.home!.at, how: "from your home network"}
+  return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
+}
+
 // The media server remembers where its own people are, so any other app of theirs goes on from there.
 const place = () => ({at: video.currentTime, length: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused})
 const tell = () => play && api("/api/ping/" + play.play, place()).catch(() => {})
 const forget = (p?: Play | null, at: object = {}) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify(at)}).catch(() => {})
 
 // Opens a file for our own engine, already at the place where it will start.
-const openIt = async (p: Play, at: number) => { const f = await openFile(new URL(p.direct && await reachable(p.direct, byApp(p)) ? p.direct : p.url, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
+const openIt = async (p: Play, at: number) => { const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
 let ready: {key: string, made: number, answer: Promise<Play | null>} | null = null
 function prepare(source: Source, at = 0) {
   unprepare()
-  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.sound) (p.file = openIt(p, at)).catch(() => {}); else if (p.direct) reachable(p.direct, byApp(p)); return p }).catch(() => null)}
+  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.sound) (p.file = openIt(p, at)).catch(() => {}); else whereFrom(p); return p }).catch(() => null)}
 }
 function unprepare() { ready?.answer.then(p => { p?.file?.then(f => f.close(), () => {}); forget(p) }); ready = null }
 function take(source: Source) {
@@ -78,7 +85,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   const mine = session
   starting = start
   const p = await answer ?? await ask(source, plain)
-  const direct = !!p.direct && await reachable(p.direct, byApp(p)), from = direct ? p.direct! : p.url
+  const {from, how} = await whereFrom(p), direct = !!how
   if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
@@ -134,7 +141,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     if (start) video.addEventListener("loadedmetadata", () => { if (play === p) video.currentTime = start }, {once: true})
   }
   video.addEventListener("playing", () => {
-    if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${direct ? ", direct" : ""}`
+    if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${how && ", " + how}`
     dressBar(); tell()
   }, {once: true})
   if (p.subs && (!own || EXO)) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })

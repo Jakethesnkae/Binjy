@@ -326,8 +326,16 @@ func (c *Connection) client() *http.Client {
 
 // serverID is what the media server calls itself, whatever address it is reached at, or "".
 func (c *Connection) serverID(ctx context.Context) string {
+	id, _ := c.about(ctx)
+	return id
+}
+
+// about is what the media server calls itself, and the addresses it says it has at home.
+func (c *Connection) about(ctx context.Context) (string, []string) {
 	var info struct {
 		ID             string `json:"Id"`
+		LocalAddress   string
+		LocalAddresses []string
 		MediaContainer struct{ MachineIdentifier string }
 	}
 	path := "/System/Info/Public"
@@ -335,9 +343,9 @@ func (c *Connection) serverID(ctx context.Context) string {
 		path = "/identity"
 	}
 	if fetch(ctx, c.client(), "GET", c.URL+path, nil, nil, &info) != nil {
-		return ""
+		return "", nil
 	}
-	return info.ID + info.MediaContainer.MachineIdentifier
+	return info.ID + info.MediaContainer.MachineIdentifier, append(info.LocalAddresses, info.LocalAddress)
 }
 
 func send(ctx context.Context, client *http.Client, method, address string, h http.Header, body any) (*http.Response, error) {
