@@ -84,6 +84,7 @@ func (a *App) user(r *http.Request) (*User, error) {
 		return nil, errSignIn
 	}
 	for _, c := range u.Connections {
+		c.user = u.ID
 		u.all = append(u.all, adapterFor(c))
 	}
 	return u, nil
@@ -327,6 +328,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/devices/events", a.member(a.deviceEvents))
 	mux.Handle("POST /api/devices/state", a.member(a.deviceState))
 	mux.Handle("POST /api/devices/do", a.member(a.deviceOrder))
+	mux.Handle("POST /api/relay", a.member(a.relay))
+	mux.Handle("POST /api/relay/{key}", a.member(a.relayed))
 	mux.Handle("GET /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("POST /api/connections", a.member(a.passOn("connections")))
 	mux.Handle("GET /api/prefs", a.member(a.passOn("prefs")))

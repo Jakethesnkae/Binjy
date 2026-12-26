@@ -27,7 +27,9 @@ addEventListener("unhandledrejection", e => note("error", e.reason))
 class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
 const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
+let helpHome = () => Promise.resolve()   // set by mpv.ts
 async function api<T = unknown>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
+  if (!/^\/api\/(auth|prefs|devices)/.test(path)) await helpHome()
   const asked = performance.now(), r = await fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
@@ -616,28 +618,29 @@ function serverSheet(c: Server, everyone?: User[]) {
     draw()
   }
   draw()
-  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), el("code", {}, c.url), ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
+  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Binjy app for Windows or Android is open in the same home") : el("code", {}, c.url), ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
-/** Servers on the same network, for the apps: a browser can't look for them. Stays empty when there are none that Binjy can use. */
+/** Servers on the same network, for the apps: a browser can't look for them. Stays empty when there are none. */
 function nearby(kind?: ServerType) {
   const box = el("div", {role: "status"})
   if (OWN?.near) {
     box.append(el("p", {className: "dim"}, "Looking on your network…"))
     OWN.near().then(async found => {
       const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
-      const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && c.url === n.address))
+      const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.binjy`))))
       box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: n.address, onclick: () => connectForm(n.type, n.address)})))] : []))
     }).catch(() => box.replaceChildren())
   }
   return box
 }
 function connectForm(kind: ServerType, at = "") {
-  const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : "The address that works away from home, if you have one")
+  const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : OWN?.who ? "The address you use at home works too" : "The address that works away from home, unless Binjy runs in your home")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
-    await api("/api/connect", {type: kind, address: address.input.value, username: who.input.value, password: password.input.value})
+    const there = await OWN?.who?.(address.input.value).catch(() => null)   // Binjy itself may be somewhere else
+    await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
   }), ...(at ? [] : [nearby(kind)]))
   if (at) who.input.focus()

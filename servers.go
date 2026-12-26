@@ -104,7 +104,8 @@ type Connection struct {
 	// Trusted connections may point into the home network: the owner added them, or uses the same address.
 	Trusted bool `json:"trusted"`
 	// Own connections are this person's sign-in, so their own browser may use it. Shared ones are somebody else's.
-	Own bool `json:"own"`
+	Own  bool   `json:"own"`
+	user string // whose apps can fetch from it, if it only answers at home
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -318,6 +319,9 @@ func publicAddress(ip netip.Addr) bool {
 }
 
 func (c *Connection) client() *http.Client {
+	if id, at := c.home(); id != "" {
+		return &http.Client{Transport: throughApp{c.user, id, at}, CheckRedirect: outside.CheckRedirect}
+	}
 	if c.Trusted {
 		return anywhere
 	}

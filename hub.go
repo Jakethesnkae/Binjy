@@ -295,7 +295,7 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 		answer["direct"] = at
 	}
 	if w.can("home") {
-		if at := play.home(ctx); at != nil {
+		if at := play.near(ctx); at != nil {
 			answer["home"] = at
 		}
 	}
@@ -305,9 +305,9 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 // abouts holds what each server said about itself, by address, because that hardly ever changes.
 var abouts sync.Map
 
-// home is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
+// near is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
 // Like direct it holds the person's own sign-in. The app only uses it once a server with this id has answered there.
-func (p *Play) home(ctx context.Context) object {
+func (p *Play) near(ctx context.Context) object {
 	c := p.on.Conn()
 	if !c.Own {
 		return nil
@@ -323,6 +323,9 @@ func (p *Play) home(ctx context.Context) object {
 		id, at := c.about(ctx)
 		if id == "" {
 			return nil
+		}
+		if _, inside := c.home(); inside != "" {
+			at = append(at, inside)
 		}
 		known = about{id, append(at, c.URL)}
 		abouts.Store(c.URL, known)
@@ -349,7 +352,7 @@ var alsoPublic string
 func (p *Play) direct(ctx context.Context) string {
 	c := p.on.Conn()
 	server, err := url.Parse(c.URL)
-	if !c.Own || err != nil {
+	if inside, _ := c.home(); !c.Own || err != nil || inside != "" {
 		return ""
 	}
 	if !slices.Contains(strings.Split(alsoPublic, ","), server.Host) {

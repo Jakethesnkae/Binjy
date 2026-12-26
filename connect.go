@@ -76,6 +76,7 @@ func (a *App) save(ctx context.Context, u *User, c Connection, account string) (
 func (a *App) connect(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	var d struct {
 		Type, Address, Username, Password, Key string
+		Home                                   string // the id of the server the app found at this address
 		Servers                                []string
 	}
 	if err := read(w, r, &d); err != nil {
@@ -85,7 +86,7 @@ func (a *App) connect(w http.ResponseWriter, r *http.Request, u *User) (any, err
 	case "plex":
 		return a.addPlex(r.Context(), u, d.Key, d.Servers)
 	case "jellyfin", "emby", "silo":
-		return a.addEmbyFamily(r.Context(), u, d.Type, d.Address, d.Username, d.Password)
+		return a.addEmbyFamily(r.Context(), u, d.Type, d.Address, d.Username, d.Password, d.Home)
 	}
 	return nil, userError("Unknown kind of server")
 }
@@ -114,13 +115,14 @@ func addresses(typed string) ([]string, error) {
 	return tries, nil
 }
 
-// near keeps the servers that Binjy itself can reach, of those an app says it heard on its own network.
-// An app may hear a server that Binjy can't use, because Binjy runs somewhere else.
+// near keeps the servers that Binjy can use, of those an app says it heard on its own network: the ones Binjy reaches by itself,
+// and those that the app will have to fetch from.
 func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	type server struct {
 		Type    string `json:"type"`
 		Address string `json:"address"`
 		Name    string `json:"name"`
+		ID      string `json:"id"`
 		id      string
 	}
 	var d struct{ Found []server }
@@ -128,7 +130,7 @@ func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 		return nil, err
 	}
 	d.Found = d.Found[:min(len(d.Found), 24)]
-	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	var wait sync.WaitGroup
 	for i := range d.Found {
@@ -154,17 +156,31 @@ func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 			near = append(near, s)
 		}
 	}
+	if len(helpers.of(u.ID)) > 0 {
+		for _, s := range d.Found {
+			if s.id == "" && !seen[s.ID] && homeID.MatchString(s.ID) && isHTTP(s.Address) && slices.Contains([]string{"emby", "jellyfin", "silo"}, s.Type) {
+				seen[s.ID] = true
+				s.Name = cmp.Or(short(s.Name, 60), "Media server")
+				near = append(near, s)
+			}
+		}
+	}
 	return object{"near": near}, nil
 }
 
-func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password string) (any, error) {
+func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password, home string) (any, error) {
 	tries, err := addresses(typed)
 	if err != nil {
 		return nil, err
 	}
-	c := Connection{Type: kind}
+	c := Connection{Type: kind, user: u.ID}
+	byApp := homeID.MatchString(home) && len(helpers.of(u.ID)) > 0
+	wait := answerTime
+	if byApp {
+		wait /= 4 // there is another way
+	}
 	names := make([]string, len(tries))
-	probe, cancel := context.WithTimeout(ctx, answerTime)
+	probe, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	best, errs := first(len(tries), func(int) time.Duration { return time.Second }, func(i int) error {
 		var info struct{ ServerName, Version string }
@@ -181,6 +197,13 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	} else {
 		err = errs[len(errs)-1]
 	}
+	if best < 0 && byApp {
+		found, _ := url.Parse(tries[len(tries)-1])
+		c.URL = homeURL(found, home)
+		var info struct{ ServerName string }
+		err = fetch(ctx, c.client(), "GET", c.URL+"/System/Info/Public", nil, nil, &info)
+		c.Name = info.ServerName
+	}
 	var private userError
 	if errors.As(err, &private) {
 		return nil, private
@@ -188,7 +211,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	if err != nil {
 		if p, _ := url.Parse(tries[0]); p != nil {
 			if ip, no := netip.ParseAddr(p.Hostname()); no == nil && !publicAddress(ip) {
-				return nil, userError("That address only works inside its own home, and this Binjy runs somewhere else. Enter the address you use away from home. The Windows and Android apps still play straight from home when you're there")
+				return nil, userError("That address only works inside its own home, and this Binjy runs somewhere else. Add it in the Binjy app for Windows or Android while you're home, or enter an address that also works away from home")
 			}
 		}
 		return nil, userError("No media server answered at that address. Check it, and that Binjy can reach it")

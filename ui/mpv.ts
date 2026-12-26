@@ -7,17 +7,20 @@ type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"
   | {name: "eof-reached" | "paused-for-cache" | "pause", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
-  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, home?(o: {type: ServerType, id: string, tried: string[], at: string}): Promise<string>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
-type Near = {type: ServerType, address: string}
+  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, home?(o: {type: ServerType, id: string, tried: string[], at: string}): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+type Near = {type: ServerType, address: string, id?: string, name?: string}
+type Errand = {key: string, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Binjy asks of a server that only answers at home
+type Fetched = {status: number, type?: string, location?: string, range?: string, data?: Uint8Array<ArrayBuffer> | string}   // status 0: no such server here; text is base64
 type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}
 const EXO = / BinjyApp\/\S+\+exo/.test(navigator.userAgent)
 const OWN = EXO ? exoPlayer() : (window as {binjyPlayer?: OwnPlayer}).binjyPlayer
 function exoPlayer(): OwnPlayer {
   const {ReactNativeWebView: app} = window as unknown as {ReactNativeWebView: {postMessage(what: string): void}}, say = (o: object) => app.postMessage("own?" + JSON.stringify(o))
   let heard = (_: Near[]) => {}
-  const homes = new Map<string, (at: string) => void>()   // who waits for which server
-  const home = (o: {id: string}) => new Promise<string>(ok => { homes.set(o.id, ok); say({do: "home", ...o}); setTimeout(ok, 6000, "") })
-  return {...(/\+home/.test(navigator.userAgent) && {home}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { (window as {binjyHear?: (h: Heard | {name: "near", data: Near[]} | {name: "home", data: {id: string, at: string}}) => void}).binjyHear = h => h.name === "near" ? heard(h.data) : h.name === "home" ? homes.get(h.data.id)?.(h.data.at) : tell(h) }}
+  const waits = new Map<number, (got: any) => void>()
+  let asks = 0
+  const ask = <T>(what: string, o: object, none: T) => new Promise<T>(ok => { const n = ++asks, done = (got: T) => { waits.delete(n); ok(got) }; waits.set(n, done); say({...o, do: what, ask: n}); setTimeout(done, 30000, none) })
+  return {...(/\+home/.test(navigator.userAgent) && {home: (o: object) => ask("home", o, ""), who: (address: string) => ask("who", {address}, null), carry: (o: object) => ask<Fetched>("carry", o, {status: 0})}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { (window as {binjyHear?: (h: Heard | {name: "near", data: Near[]} | {name: "answer", data: {ask: number, got: unknown}}) => void}).binjyHear = h => h.name === "near" ? heard(h.data) : h.name === "answer" ? waits.get(h.data.ask)?.(h.data.got) : tell(h) }}
 }
 
 /** The player's own settings, as the app lists them. They belong to this computer, not to the account. */
@@ -135,4 +138,42 @@ if (OWN) {
       kind && (out ? kind + ", sent to the screen as HDR" : kind + ", fitted to a normal screen"), codec ? `${codec.replace(/^mp4a.*/, "aac").replace(/^vnd\./, "").toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
       EXO ? "ExoPlayer" : `mpv, ${info["hwdec-current"] && info["hwdec-current"] !== "no" ? "on the graphics card" : "on the processor"}`].filter(Boolean).join("\n")
   }
+}
+
+// ---------- servers that only answer in this home
+// Binjy may run somewhere else. It then sends what it wants to ask such a server here, the app asks it, and the answer goes back.
+// shortcut: only over https. Plain http allows 6 connections at once, and waiting pictures would take them all. Such a Binjy usually runs at home anyway.
+if (OWN?.carry && location.protocol === "https:") {
+  let line: Promise<void> | null = null, hurry = () => {}
+  const run = async (a: Errand) => {
+    const got = await OWN.carry!(a).catch((): Fetched => ({status: 0})), {data} = got
+    const sent = await fetch("/api/relay/" + a.key, {method: "POST", body: typeof data === "string" ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data ?? null,
+      headers: {"X-Status": String(got.status), ...(got.type && {"X-Type": got.type}), ...(got.location && {"X-Location": got.location}), ...(got.range && {"X-Range": got.range})}})
+    if (sent.status === 413) await fetch("/api/relay/" + a.key, {method: "POST", headers: {"X-Status": "413"}})   // too big for the nginx in front
+  }
+  const listen = async (ready: () => void) => {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 30000)) {
+      const quiet = new AbortController()
+      let timer: number | undefined
+      const awake = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), 50000) }   // Binjy says something every 20 seconds
+      try {
+        awake()
+        const answer = await fetch("/api/relay", {method: "POST", signal: quiet.signal, headers: {"Content-Type": "application/json"}, body: "{}"})
+        if (answer.status === 401 || answer.status === 404) { line = null; ready(); if (answer.status === 404) helpHome = () => Promise.resolve(); return }   // signed out, or an older Binjy
+        if (!answer.ok) throw Error("HTTP " + answer.status)
+        const lines = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
+        for (let text = ""; ;) {
+          const {done, value} = await lines.read()
+          if (done) break
+          text += value; wait = 1000; awake()
+          const whole = text.split("\n"); text = whole.pop()!
+          for (const one of whole) if (one) { ready(); const a = JSON.parse(one) as Partial<Errand>; if (a.key) run(a as Errand).catch(() => {}) }
+        }
+      } catch {}
+      clearTimeout(timer)
+      await new Promise<void>(ok => { hurry = ok; setTimeout(ok, wait) })
+    }
+  }
+  helpHome = () => line ??= new Promise<void>(ready => { setTimeout(ready, 2000); void listen(ready) })
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) hurry() })
 }

@@ -29,6 +29,7 @@ site_config() { # http, or https once there is a certificate
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_buffering off;
+        client_max_body_size 20m;
         proxy_read_timeout 120s;'
   cat <<EOF
 # Binjy, written by its install.sh.

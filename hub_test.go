@@ -133,12 +133,12 @@ func newWorld(t *testing.T) *world {
 	redirect := httptest.NewServer(http.RedirectHandler(thief.URL, 302))
 	silo := w.fake(jellyfin(), "Authorization")
 	owned := []Connection{
-		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false},
-		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false},
-		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false},
-		{"S", "silo", "S", silo, token, "u1", true, false},
-		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false},
-		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false}}
+		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, ""},
+		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, ""},
+		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, ""},
+		{"S", "silo", "S", silo, token, "u1", true, false, ""},
+		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, ""},
+		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, ""}}
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("who")
 		internal := strings.HasPrefix(r.URL.Path, "/internal/")
@@ -819,7 +819,7 @@ func TestHome(t *testing.T) {
 	at := s.URL
 	c := Connection{Type: "emby", URL: at, Token: token, Trusted: true, Own: true}
 	play := &Play{on: adapterFor(c), Entry: "/Videos/7/stream?static=true", Device: "binjy-1~2"}
-	got := play.home(t.Context())
+	got := play.near(t.Context())
 	if fmt.Sprint(got["type"], got["id"], got["tried"]) != fmt.Sprint("emby", "e1-server", []string{"http://192.168.4.20:8096", "http://10.0.0.5:8096", at}) {
 		t.Error("wrong server: ", got)
 	}
@@ -828,7 +828,7 @@ func TestHome(t *testing.T) {
 	}
 	c.Own = false
 	play.on = adapterFor(c)
-	if play.home(t.Context()) != nil {
+	if play.near(t.Context()) != nil {
 		t.Error("a shared server's sign-in must stay here")
 	}
 }
@@ -1176,5 +1176,87 @@ func TestScreens(t *testing.T) {
 		if got := [2]string{h.Get("X-Plex-Platform"), h.Get("X-Plex-Device-Name")}; got != want {
 			t.Errorf("%s: %v", agent, got)
 		}
+	}
+}
+
+// A server at home that Binjy can't reach is asked by way of the person's own app, and by nobody else's.
+func TestRelay(t *testing.T) {
+	w := newWorld(t)
+	old := answerTime
+	answerTime = 400 * time.Millisecond
+	defer func() { answerTime = old }()
+	const id = "e1-server"
+	open := func(who string, answer func(path string) (int, string)) (asked chan string) {
+		req, _ := http.NewRequestWithContext(t.Context(), "POST", w.base+"/api/relay", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "who", Value: who})
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(err, res)
+		}
+		asked = make(chan string, 50)
+		lines := json.NewDecoder(res.Body)
+		lines.Decode(&struct{}{})
+		go func() {
+			defer res.Body.Close()
+			for {
+				var q struct {
+					Key, ID, Method, Path, Body string
+					Tried                       []string
+				}
+				if lines.Decode(&q) != nil {
+					return
+				}
+				if q.Key == "" {
+					continue
+				}
+				if q.ID != id || !slices.Equal(q.Tried, []string{"http://127.0.0.1:1"}) {
+					t.Error("asked for another server: ", q.ID)
+				}
+				asked <- q.Method + " " + q.Path + " " + q.Body
+				w.call("member", map[bool]int{true: 200, false: 404}[who == "member"], "/api/relay/"+q.Key, object{}, "X-Status", "0") // only the one who was asked may answer
+				status, body := answer(q.Path)
+				w.call(who, map[bool]int{true: 200, false: 404}[who != "member"], "/api/relay/"+q.Key, json.RawMessage(body), "X-Status", fmt.Sprint(status), "X-Type", "application/json")
+			}
+		}()
+		return asked
+	}
+	found := object{"found": []object{{"type": "emby", "address": "http://127.0.0.1:1", "id": id, "name": "Attic"}, {"type": "emby", "address": "http://127.0.0.1:2", "id": id}, {"type": "emby", "address": "http://127.0.0.1:3", "id": "x/../y"}}}
+	var got struct {
+		Near []struct{ Address, Name, ID string }
+	}
+	if w.json("owner", "/api/connect/near", found, &got); len(got.Near) != 0 {
+		t.Errorf("without an app there is no way to it: %+v", got.Near)
+	}
+	add := object{"type": "emby", "address": "127.0.0.1:1", "home": id, "username": "jake", "password": "right"}
+	if text := w.call("owner", 400, "/api/connect", add); !strings.Contains(string(text), "inside its own home") {
+		t.Errorf("says %s", text)
+	}
+	asked := open("owner", func(path string) (int, string) {
+		if path == "/System/Info/Public" {
+			return 200, `{"Id":"e1-server","ServerName":"Attic","Version":"4.9"}`
+		}
+		return 200, `{"AccessToken":"at-home","User":{"Id":"u1","Name":"jake"}}`
+	})
+	if w.json("owner", "/api/connect/near", found, &got); len(got.Near) != 1 || got.Near[0].Name != "Attic" || got.Near[0].ID != id {
+		t.Errorf("with an app: %+v", got.Near)
+	}
+	w.call("owner", 200, "/api/connect", add)
+	if len(w.saved) != 1 || w.saved[0].URL != "http://127-0-0-1-1."+id+atHome || w.saved[0].Name != "Attic" || w.saved[0].Token != "at-home" {
+		t.Errorf("saved %+v", w.saved)
+	}
+	if first, then := <-asked, <-asked; first != "GET /System/Info/Public " || !strings.HasPrefix(then, "POST /Users/AuthenticateByName {") {
+		t.Error("asked: ", first, then)
+	}
+	c := Connection{Type: "emby", URL: w.saved[0].URL, Token: token, Own: true, user: "owner"}
+	if c.serverID(t.Context()) != id {
+		t.Error("the server doesn't answer")
+	}
+	if at := (&Play{on: adapterFor(c), Entry: "/v?a=1"}).direct(t.Context()); at != "" {
+		t.Error("a browser can't get there: ", at)
+	}
+	c.user = "member" // somebody else, whose own apps aren't in that home
+	if c.serverID(t.Context()) != "" {
+		t.Error("someone else's app was asked")
 	}
 }
