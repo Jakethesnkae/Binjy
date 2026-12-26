@@ -69,7 +69,7 @@ traffic, in rooms too. Shared servers and guests without a login do. The player 
 
 The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with
 4K HEVC, HDR, Dolby Vision (sent as HDR10) and every soundtrack and subtitle in it. Its
-picture, sound and subtitle settings are under *Settings, Video playback*, and stay on that computer.
+picture, sound and subtitle settings are under *Settings, Video playback*, and stay on that computer. The app updates itself; *Settings* shows its version and a button to do it right away.
 
 ## Your other screens
 
