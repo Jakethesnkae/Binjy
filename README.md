@@ -162,6 +162,8 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
 - For video that comes straight from a media server, a person's own login to that server is sent to their own browser, as those servers' own websites do.
   Nobody else's ever is.
 - While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
+- At most 500 Mbps of video goes through this server at once. Above 60% of that, new viewers get 720p, and when it's full nobody new can start; whoever is watching stays in. Films that play straight from a media server don't count. To change it, run `install.sh` with `BINJY_VIDEO_MBPS` set.
+- Binjy remembers who's signed in for up to 30 seconds. Signing out counts at once, but someone who changed their password elsewhere can stay in that long.
 - The owner is the first account. They can make others admins, who can invite, remove and reset members, and open or close sign-ups. Admins can't
   change the owner or each other, share the owner's servers, or see the mail and Google settings.
 

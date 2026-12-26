@@ -16,7 +16,7 @@ type Watching = Card & {user: string, device: string, paused: boolean}
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number}
-type Overview = {watching: number, rooms: number, carried: number, since: number, version: string}
+type Overview = {watching: number, rooms: number, carried: number, flow: number, most: number, since: number, version: string}
 type Invited = {id: string, note: string}
 type Team = {people: User[], invites: Invited[]}
 type Server = {id: string, type: ServerType, name: string, url: string, account: string, mine: boolean, open: boolean, shared: string[]}
@@ -24,8 +24,8 @@ type SignIns = {google?: boolean, open?: boolean, setup?: false | "open" | "clos
 type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id: string} | null, mail?: {host: string, port: number, username: string, from: string} | null}
 
 type Tracks = {audio: string | null, sub: string | null}
-type Source = Partial<Tracks> & {server?: string, id?: string, room?: string}
-type Play = {play: string, url: string, direct?: string, home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
+type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean}
+type Play = {play: string, url: string, direct?: string, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, subs: boolean, sound?: {track: number, codec: string}, inside?: number, pick?: {audio: number, sub: number}, file?: Promise<Opened>, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,

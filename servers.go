@@ -218,6 +218,7 @@ type Play struct {
 	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
 	used                           time.Time
+	through                        bool // it has been let through Binjy
 
 	item       string
 	mine       bool // the viewer's own sign-in, so the server may remember where they stopped

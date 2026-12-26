@@ -324,8 +324,7 @@ func (a *App) streamHome(w http.ResponseWriter, r *http.Request, server *Connect
 		if from <= to {
 			next = get(from, last(from))
 		}
-		n, err := w.Write(now.body)
-		a.hub.carried.Add(int64(n))
+		_, err := metered{w, a.hub}.Write(now.body)
 		if err != nil || next == nil {
 			return nil
 		}

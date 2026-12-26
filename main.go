@@ -32,7 +32,7 @@ import (
 var webFiles embed.FS
 
 const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https: http:; connect-src 'self' https: http:; worker-src 'self' blob:; " + // video may come straight from the media server
-	"img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"img-src 'self' data: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
 type User struct {
@@ -58,6 +58,7 @@ type App struct {
 	trustProxy bool
 	mu         sync.Mutex
 	pins       map[string]*plexPin
+	visitors   visitors
 }
 
 // ---------- signing in
@@ -76,18 +77,20 @@ func (a *App) user(r *http.Request) (*User, error) {
 	if cookie == "" {
 		return nil, errSignIn
 	}
-	var u *User
-	if err := a.ask(r.Context(), "GET", "session", cookie, nil, &u); err != nil {
-		return nil, err
-	}
-	if u == nil {
-		return nil, errSignIn
-	}
-	for _, c := range u.Connections {
-		c.user = u.ID
-		u.all = append(u.all, adapterFor(c))
-	}
-	return u, nil
+	return a.visitors.find(r.Context(), cookie, func(ctx context.Context) (*User, error) {
+		var u *User
+		if err := a.ask(ctx, "GET", "session", cookie, nil, &u); err != nil {
+			return nil, err
+		}
+		if u == nil {
+			return nil, errSignIn
+		}
+		for _, c := range u.Connections {
+			c.user = u.ID
+			u.all = append(u.all, adapterFor(c))
+		}
+		return u, nil
+	})
 }
 
 // clientIP feeds Better Auth's rate limits, so it must not come from a header the caller controls.
@@ -109,6 +112,9 @@ func (a *App) authProxy() http.Handler {
 		p.Out.Header.Set("X-Site-Host", p.In.Host)
 	}, ModifyResponse: func(r *http.Response) error {
 		r.Header.Set("Cache-Control", "no-store")
+		if r.Request.Method != "GET" { // such as signing out, or a new password
+			a.visitors.leave(strings.Join(r.Request.Header["Cookie"], "; "))
+		}
 		return nil
 	}, ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 		log.Print("sign-in service: ", err)
@@ -193,6 +199,13 @@ func (a *App) passOn(path string) userHandler {
 		}
 		if err := a.ask(r.Context(), r.Method, path+"?user="+url.QueryEscape(u.ID), "", body, &out); err != nil {
 			return nil, err
+		}
+		switch { // what the owner does can change what others may use
+		case r.Method != "POST" || path == "prefs":
+		case path == "connections" && u.Role != "owner":
+			a.visitors.forget(u.ID)
+		default:
+			a.visitors.forget("")
 		}
 		if out.Error != "" {
 			return nil, userError(out.Error)
@@ -294,6 +307,7 @@ func (a *App) routes() http.Handler {
 		item.Server, item.ServerName = on.Conn().ID, on.Conn().Name
 		return item, nil
 	}))
+	mux.Handle("GET /api/pictures", a.member(a.pictures))
 	mux.Handle("GET /poster", a.member(a.poster))
 	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
 		return a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
@@ -462,6 +476,10 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 	if v := r.Header.Get("Range"); v != "" {
 		h.Set("Range", v)
 	}
+	if err := a.hub.admit(play); err != nil {
+		fail(err)
+		return
+	}
 	if inside, _ := server.home(); inside != "" && !play.HLS {
 		if err := a.streamHome(w, r, server, target, h); err != nil {
 			fail(err)
@@ -500,8 +518,7 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	n, _ := io.Copy(w, res.Body)
-	a.hub.carried.Add(n)
+	io.Copy(metered{w, a.hub}, res.Body)
 }
 
 // ---------- starting up

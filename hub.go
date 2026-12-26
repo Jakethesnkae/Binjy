@@ -49,7 +49,8 @@ type Hub struct {
 
 	started time.Time
 	homes   map[string][]*device // everyone's own screens, by account
-	carried atomic.Int64         // bytes of video that went through here instead of straight to the viewer
+	flow    meter
+	carried atomic.Int64 // bytes of video that went through here instead of straight to the viewer
 }
 
 func newHub() *Hub {
@@ -274,6 +275,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
 	answer := object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}
+	if left := h.room(); left != "" {
+		answer["left"] = left // only matters to someone who can't get it straight from the server
+	}
 	if play.Why != "" {
 		answer["why"] = play.Why
 	}
@@ -356,17 +360,18 @@ var alsoPublic string
 // Binjy is then on that network too, and a browser would ask people for permission to look around in theirs.
 func (p *Play) direct(ctx context.Context) string {
 	c := p.on.Conn()
-	server, err := url.Parse(c.URL)
-	if inside, _ := c.home(); !c.Own || err != nil || inside != "" {
+	if !c.public(ctx) {
 		return ""
 	}
-	if !slices.Contains(strings.Split(alsoPublic, ","), server.Host) {
-		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", server.Hostname())
-		if err != nil || len(ips) == 0 || slices.ContainsFunc(ips, func(ip netip.Addr) bool { return !publicAddress(ip.Unmap()) }) {
-			return ""
-		}
-	}
 	return c.URL + p.signed()
+}
+
+func onInternet(ctx context.Context, server *url.URL) bool {
+	if slices.Contains(strings.Split(alsoPublic, ","), server.Host) {
+		return true
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", server.Hostname())
+	return err == nil && len(ips) > 0 && !slices.ContainsFunc(ips, func(ip netip.Addr) bool { return !publicAddress(ip.Unmap()) })
 }
 
 // overview is how busy this Binjy is. It says how many, never who or what.
@@ -384,7 +389,7 @@ func (h *Hub) overview() any {
 			rooms++
 		}
 	}
-	return object{"watching": watching, "rooms": rooms, "carried": h.carried.Load(), "since": h.started.UnixMilli(), "version": version}
+	return object{"watching": watching, "rooms": rooms, "carried": h.carried.Load(), "flow": h.flow.add(time.Now(), 0), "most": videoMost, "since": h.started.UnixMilli(), "version": version}
 }
 
 func (h *Hub) play(key string) (*Play, error) {

@@ -70,6 +70,11 @@ func (u *User) trusts(address string) bool {
 func (a *App) save(ctx context.Context, u *User, c Connection, account string) (any, error) {
 	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account}
 	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, nil)
+	if u.Role == "owner" { // others may use the owner's addresses
+		a.visitors.forget("")
+	} else {
+		a.visitors.forget(u.ID)
+	}
 	return object{"name": c.Name}, err
 }
 
@@ -258,15 +263,19 @@ func plexHeaders(client, token string) http.Header {
 }
 
 func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
-	if err := read(w, r, &struct{}{}); err != nil {
-		return nil, err
-	}
-	pin := &plexPin{user: u.ID, client: "binjy-" + u.ID, made: time.Now()}
-	var answer struct {
+	var answer struct { // Plex shows people who asked for a sign-in, so their browser does that. If it couldn't, Binjy does
 		ID   int
 		Code string
 	}
-	if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins?strong=true", plexHeaders(pin.client, ""), nil, &answer); err != nil {
+	if err := read(w, r, &answer); err != nil {
+		return nil, err
+	}
+	pin := &plexPin{user: u.ID, client: "binjy-" + u.ID, made: time.Now()}
+	if answer.ID != 0 || answer.Code != "" {
+		if answer.ID < 0 || !validID.MatchString(answer.Code) {
+			return nil, userError("Bad request")
+		}
+	} else if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins?strong=true", plexHeaders(pin.client, ""), nil, &answer); err != nil {
 		return nil, userError("Plex's website isn't answering. Try again in a moment")
 	}
 	pin.id, pin.code = answer.ID, answer.Code
@@ -319,7 +328,7 @@ func (a *App) plexServers(ctx context.Context, u *User, key string) (*plexPin, [
 	}
 	if pin.token == "" {
 		var answer struct{ AuthToken string }
-		if err := fetch(ctx, anywhere, "GET", plexTV+"/api/v2/pins/"+strconv.Itoa(pin.id), plexHeaders(pin.client, ""), nil, &answer); err != nil {
+		if err := fetch(ctx, anywhere, "GET", plexTV+"/api/v2/pins/"+strconv.Itoa(pin.id)+"?code="+url.QueryEscape(pin.code), plexHeaders(pin.client, ""), nil, &answer); err != nil {
 			return nil, nil, userError("Plex's approval ran out. Start again")
 		}
 		if answer.AuthToken == "" {

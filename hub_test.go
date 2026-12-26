@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1302,5 +1303,93 @@ func TestStreamHome(t *testing.T) {
 		if status := map[bool]int{true: 200, false: 206}[ask == ""]; w.Code != status || !bytes.Equal(w.Body.Bytes(), film[want[0]:want[1]]) || w.Header().Get("Content-Length") != fmt.Sprint(want[1]-want[0]) {
 			t.Errorf("%q: %d, %d bytes, %v", ask, w.Code, w.Body.Len(), w.Header())
 		}
+	}
+}
+
+// A person is asked about once, however many requests come at the same time, and a change counts at once.
+func TestVisitors(t *testing.T) {
+	var v visitors
+	var asked atomic.Int64
+	role := "member"
+	ask := func(context.Context) (*User, error) {
+		asked.Add(1)
+		time.Sleep(20 * time.Millisecond)
+		return &User{ID: "jay", Role: role}, nil
+	}
+	var wait sync.WaitGroup
+	for range 200 {
+		wait.Go(func() {
+			if u, err := v.find(t.Context(), "a", ask); err != nil || u.ID != "jay" {
+				t.Error(u, err)
+			}
+		})
+	}
+	wait.Wait()
+	if asked.Load() != 1 {
+		t.Error("asked ", asked.Load(), " times")
+	}
+	role = "admin"
+	v.forget("somebody else")
+	if u, _ := v.find(t.Context(), "a", ask); u.Role != "member" {
+		t.Error("forgot someone who had nothing to do with it")
+	}
+	v.forget("jay")
+	if u, _ := v.find(t.Context(), "a", ask); u.Role != "admin" {
+		t.Error("the change doesn't count")
+	}
+	out := func(context.Context) (*User, error) { return nil, errSignIn }
+	v.leave("a") // signed out
+	if _, err := v.find(t.Context(), "a", out); err != errSignIn {
+		t.Error("still in after signing out")
+	}
+	if u, err := v.find(t.Context(), "a", ask); err != nil || u == nil {
+		t.Error("a refusal was remembered")
+	}
+	gone, stop := context.WithCancel(t.Context())
+	stop()
+	v.leave("a")
+	v.find(gone, "a", ask) // someone who hangs up doesn't spoil it for the next
+	if u, err := v.find(t.Context(), "a", ask); err != nil || u.ID != "jay" {
+		t.Error(u, err)
+	}
+}
+
+func TestVideoRoom(t *testing.T) {
+	h := newHub()
+	now := time.Now()
+	mbps := func(n int64) { h.flow.add(now, n*1e6/8*30) }
+	watching, late := &Play{}, &Play{}
+	if h.room() != "" || h.admit(watching) != nil {
+		t.Error("there is room")
+	}
+	if mbps(videoMost * 7 / 10); h.room() != "low" || h.admit(&Play{}) != nil {
+		t.Error("busy: ", h.room())
+	}
+	if mbps(videoMost); h.room() != "full" || h.admit(late) == nil || h.admit(watching) != nil {
+		t.Error("full: ", h.room(), ", someone already watching must stay in")
+	}
+	if h.flow.add(now.Add(40*time.Second), 0) != 0 {
+		t.Error("old video still counts")
+	}
+}
+
+// Pictures go straight only with the person's own sign-in.
+func TestPictures(t *testing.T) {
+	own := func(kind, at string, mine bool) Adapter {
+		return adapterFor(Connection{ID: kind + fmt.Sprint(mine), Type: kind, URL: at, Token: token, Own: mine})
+	}
+	alsoPublic = "media.test,plex.test"
+	defer func() { alsoPublic = "" }()
+	u := &User{all: sources{own("emby", "https://media.test/emby", true), own("plex", "https://plex.test", true), own("emby", "https://media.test", false), own("jellyfin", "http://192.168.1.2:8096", true), own("silo", "http://home.abcdef"+atHome, true)}}
+	got, err := (&App{}).pictures(nil, httptest.NewRequest("GET", "/", nil), u)
+	all := got.(map[string]map[string]string)
+	if err != nil || len(all) != 2 || len(all["embytrue"]) != len(pictureSizes) {
+		t.Fatal(err, all)
+	}
+	if at, _ := url.Parse(all["embytrue"][""]); at.Path != "/emby/Items/"+pictureID+"/Images/Primary" || at.Query().Get("api_key") != token || at.Query().Get("maxWidth") != "300" {
+		t.Error(at)
+	}
+	if at, _ := url.Parse(all["plextrue"]["wide"]); at.Query().Get("url") != "/library/metadata/"+pictureID+"/art" || at.Query().Get("X-Plex-Token") != token {
+		t.Error(at)
 	}
 }

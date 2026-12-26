@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
@@ -86,7 +86,11 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   starting = start
   const p = await answer ?? await ask(source, plain)
   const {from, how} = await whereFrom(p), direct = !!how
-  if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
+  const drop = () => { p.file?.then(f => f.close(), () => {}); forget(p) }
+  if (mine !== session) return drop()
+  // Only for video that has to come through Binjy: when that's busy it gets smaller, and when it's full nobody new can start.
+  if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work") }
+  if (!direct && p.left === "low" && !source.small && !(prefs.quality && prefs.quality <= 4000)) { drop(); toast("Binjy is busy, so this plays in 720p"); source.small = true; return begin(source, start, plain) }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
   let retries = 3

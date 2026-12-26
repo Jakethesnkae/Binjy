@@ -55,11 +55,32 @@ function icon(name: Icon) {
 const round = (name: Icon, ariaLabel: string, onclick?: () => unknown) => el("button", {className: "round", ariaLabel, title: ariaLabel, onclick}, icon(name))
 const itemLink = (i: {server: string, id: string}) => `#/item/${i.server}/${encodeURIComponent(i.id)}`
 const facts = (...list: (string | false | undefined)[]) => el("p", {className: "facts"}, ...list.filter((t): t is string => !!t).map(t => el("span", {}, t)))
+/** How to get each server's pictures without Binjy in between, by size. Binjy only says it for someone's own servers. */
+let pictures: Record<string, Record<string, string>> = {}
+const fine = new Set<string>()   // servers that gave a picture before, so one that's missing there is really missing
+const misses: Record<string, number> = {}   // posters that didn't come from a server. Some titles have none, so one says little
+/** Finds out which servers this browser gets pictures from by itself. Nothing waits long for it: until it's known, they come through Binjy. */
+async function findPictures() {
+  const all = await api<typeof pictures>("/api/pictures").catch(() => ({} as typeof pictures))
+  pictures = {}
+  await Promise.all(Object.entries(all).map(async ([server, sizes]) => { if (await reachable(sizes[""])) pictures[server] = sizes }))
+}
+let picturesOf = "", finding: Promise<void> | null = null
+/** Once per person, and again after their servers changed. */
+const knowPictures = () => { if (me && picturesOf !== me.id) { picturesOf = me.id; finding = findPictures() } return finding }
+function showPicture(img: HTMLImageElement, server: string, id: string, size = "") {
+  const at = pictures[server]?.[size]
+  if (!at) { img.src = picture(server, id, size); return img }
+  img.addEventListener("load", () => fine.add(server), {once: true})
+  img.addEventListener("error", e => { if (fine.has(server)) return; e.stopImmediatePropagation(); if (!size && (misses[server] = (misses[server] ?? 0) + 1) > 2) delete pictures[server]; img.src = picture(server, id, size) }, {once: true})
+  img.src = at.replace("PICTURE", encodeURIComponent(id))
+  return img
+}
 const picture = (server: string, id: string, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
-  const img = el("img", {alt: "", loading: "lazy", src: picture(i.server, id, size)})
-  img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; img.src = picture(i.server, i.poster) }
+  const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
+  img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
   return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []))
 }
 const card = (i: Card, server?: boolean) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
@@ -129,12 +150,12 @@ function tint(img?: HTMLImageElement) {
 // The artwork behind a title, loaded: wide if there is one, otherwise the poster out of focus.
 async function scene(i: Card) {
   for (const size of ["wide", ""]) {
-    const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})
+    const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})   // through Binjy: a page may only read the colors of its own pictures
     try { await img.decode(); return img } catch {}
   }
 }
 function titled(i: Card) {
-  const h = el("h1", {}, i.title), logo = el("img", {alt: i.title, src: picture(i.server, i.poster, "logo")})
+  const h = el("h1", {}, i.title), logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
   logo.onload = () => h.replaceChildren(logo)
   return h
 }
@@ -318,7 +339,7 @@ async function loadMe() {
   applyPrefs()
   const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
   $("side").replaceChildren(...links.map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
-  mark(); connectDevices()
+  mark(); connectDevices(); knowPictures()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -338,7 +359,7 @@ const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
-const forgetHome = () => { home = loading = null; store.set("home", "") }
+const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
 async function freshHome(): Promise<Kept> {
   await loadHome()
   const page = home!, first = page.rows[0]?.items[0], now = {user: me!.id, page, top: first && await getItem(first.server, first.id).catch(() => undefined)}
@@ -384,7 +405,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
       await searchAll(q, mine.signal, (items, errors, done) => {
         const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLAnchorElement).hash : ""
         const several = new Set(items.map(i => i.serverName)).size > 1
-        list.replaceChildren(...items.slice(0, 7).map(i => el("a", {href: itemLink(i)}, el("img", {alt: "", src: picture(i.server, i.poster), loading: "lazy", onerror: e => { (e.target as Element).classList.add("none") }}), el("span", {}, el("b", {}, i.title), el("small", {}, [i.sub, several && i.serverName].filter(Boolean).join("  "))))),
+        list.replaceChildren(...items.slice(0, 7).map(i => el("a", {href: itemLink(i)}, Object.assign(showPicture(el("img", {alt: "", loading: "lazy"}), i.server, i.poster), {onerror: (e: Event) => { (e.target as Element).classList.add("none") }}), el("span", {}, el("b", {}, i.title), el("small", {}, [i.sub, several && i.serverName].filter(Boolean).join("  "))))),
           ...(done && !items.length ? [el("p", {}, errors.length ? `${errors[0].server}: ${errors[0].error}` : `Nothing found for “${q}”`)] : !done && !items.length ? [el("p", {}, "Searching…")] : []),
           ...(items.length ? [el("a", {href: "#/search/" + encodeURIComponent(q), className: "all"}, el("span", {}, el("b", {}, items.length > 7 ? `See all ${items.length}${done ? "" : " so far"}` : "Open the search page")))] : []))
         list.hidden = false
@@ -415,6 +436,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
     let old: Kept | null = null
     try { old = JSON.parse(store.get("home")!) } catch {}
+    if (me) await Promise.race([knowPictures(), new Promise(ok => setTimeout(ok, 400))])
     if (!me || !old || old.user !== me.id || !old.page.rows.length) return homePage(await freshHome())
     home ??= old.page
     const mine = visit, was = JSON.stringify(old)
@@ -667,7 +689,10 @@ function connectForm(kind: ServerType, at = "") {
   if (at) who.input.focus()
 }
 async function startPlex() {
-  const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", {})
+  // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Binjy does.
+  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true", "X-Plex-Product": "Binjy", "X-Plex-Client-Identifier": "binjy-" + me!.id}), {method: "POST", headers: {Accept: "application/json"}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+    .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
+  const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
   history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
   location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Binjy", forwardUrl: back})

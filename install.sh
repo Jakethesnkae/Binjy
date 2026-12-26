@@ -14,7 +14,7 @@ start_binjy() { # with extra options for docker run
   docker rm -f binjy binjy-https >/dev/null 2>&1 || true
   [ -e $FOLDER ] || [ ! -e /opt/binjy ] || mv /opt/binjy $FOLDER # where it was kept at first
   install -d -o 1000 -g 1000 $FOLDER
-  docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://$SITE" -e TRUST_PROXY=1 -v $FOLDER:/data "$@" binjy >/dev/null
+  docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://$SITE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${BINJY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" binjy >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
   die "Binjy didn't start. See: sudo docker logs binjy"
 }
