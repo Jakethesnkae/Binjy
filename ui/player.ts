@@ -58,13 +58,17 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   pressed = performance.now()
   closePlayer(true)
   watching = item ? {item, source} : null
-  box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("people").textContent = ""
+  box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
+  $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("share").hidden = !room; $("seats").hidden = !room
   await begin(source, start, false, answer)
   if (!room) video.play().catch(() => {})
 }
+let starting = 0   // where the video that's still loading will start
+const whereNow = () => video.readyState ? video.currentTime : starting
 async function begin(source: Source, start: number, plain?: boolean, answer?: Promise<Play | null> | null) {
   const mine = session
+  starting = start
   const p = await answer ?? await ask(source, plain)
   const direct = !!p.direct && await reachable(p.direct), from = direct ? p.direct! : p.url
   if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
@@ -125,6 +129,7 @@ function unload() {
 }
 function closePlayer(another?: boolean) {
   session++
+  document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
   if (play && watching && length) onWatched?.(watching.item.id, at > length * .9 ? 0 : at)
   unload(); unprepare()
@@ -199,9 +204,10 @@ addEventListener("pageshow", e => { if (e.persisted) route() })
 // ---------- the player's own controls
 const box = $("player"), seek = $("seek") as HTMLInputElement
 let hiding: number | undefined, dragging = false
+const volume = $("volume") as HTMLInputElement
 const wake = () => {
   box.classList.remove("quiet"); clearTimeout(hiding)
-  hiding = setTimeout(() => { if (!video.paused && !dragging) box.classList.add("quiet") }, 3000)
+  hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
 const toggle = () => room ? roomToggle() : upNext ? upNext.go() : video.paused ? video.play().catch(() => {}) : video.pause()
@@ -216,24 +222,98 @@ const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(
 function draw() {
   const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
   seek.max = String(long); if (!dragging) seek.value = String(at)
-  seek.style.setProperty("--at", long ? at / long * 100 + "%" : "0%")
+  const share = (t: number) => String(long ? Math.min(1, t / long) : 0)
+  let got = 0
+  for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .5) got = video.buffered.end(i)
+  seek.style.setProperty("--at", share(at)); seek.style.setProperty("--got", share(Math.max(at, got)))
   seek.setAttribute("aria-valuetext", clock(at))
-  $("time").textContent = `${clock(at)} / ${clock(long)}`
+  const ends = new Date(Date.now() + (long - at) / (video.playbackRate || 1) * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
+  $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${ends}`)] : []))
+  const mark = watching?.item.marks?.find(m => at >= m.from && at < m.to - 3)   // titles kept from before this existed have none
+  $("jump").hidden = !mark || !!room
+  if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : "Skip credits"; $("jump").onclick = () => seekTo(mark.to) }
 }
 function state() {
   const still = room ? !roomGoing() : video.paused
   label("toggle", still ? "play" : "pause", still ? "Play" : "Pause")
-  label("mute", video.muted ? "muted" : "sound", video.muted ? "Turn sound on" : "Turn sound off")
+  const silent = video.muted || !video.volume
+  label("mute", silent ? "muted" : "sound", silent ? "Turn sound on" : "Turn sound off")
+  volume.value = String(silent ? 0 : video.volume); volume.style.setProperty("--at", volume.value)
   wake()
 }
 for (const e of ["timeupdate", "durationchange", "seeking", "emptied"]) video.addEventListener(e, draw)
 for (const e of ["play", "pause", "volumechange", "emptied"]) video.addEventListener(e, state)
 for (const e of ["waiting", "seeking", "loadstart"]) video.addEventListener(e, () => box.classList.add("busy"))
 for (const e of ["playing", "canplay", "seeked", "emptied", "error"]) video.addEventListener(e, () => box.classList.remove("busy"))
+// ---------- volume, and the menus at the end of the bar
+function quietly() { if (!video.volume) video.volume = 1; else video.muted = !video.muted }
+video.volume = Math.min(1, Math.max(0, +(store.get("volume") ?? 1))) || 1
+volume.oninput = () => { video.muted = false; video.volume = +volume.value; if (video.volume) store.set("volume", volume.value) }
+volume.onchange = () => volume.blur()
+
+type Choice = {title: string, sub?: string, on?: boolean, act: () => unknown}
+function pop(title: string, choices: Choice[]) {
+  const menu = sheet(title, group(...choices.map(c => el("button", {type: "button", ariaPressed: c.on === undefined ? null : String(c.on), onclick: () => { menu.close(); c.act() }},
+    el("span", {}, el("b", {}, c.title), ...(c.sub ? [el("small", {}, c.sub)] : [])), ...(c.on ? [icon("check")] : [])))))
+  menu.classList.add("pop"); menu.addEventListener("close", wake); wake()
+  const on = menu.querySelector<HTMLElement>("[aria-pressed=true]")
+  on?.focus(); on?.scrollIntoView({block: "center"})
+}
+/** Goes on from the same moment with another soundtrack, other subtitles or another quality. */
+async function change(tracks: Partial<Tracks> = {}) {
+  const r = room, was = watching, still = video.paused && video.readyState > 0   // one that is still loading is about to play
+  if (r?.is) return openPlayer(r.is.title, {room: r.me.room}, roomPlace()).then(follow).catch(playerFail)
+  if (!was) return
+  await openPlayer(titleOf(was.item), {...was.source, ...tracks}, whereNow(), was.item).catch(playerFail)
+  if (still) video.pause()
+}
+const heardNow = () => { const i = watching?.item; return i?.audio.find(t => t.id === watching!.source.audio) ?? i?.audio.find(t => t.default) ?? i?.audio[0] }
+const readNow = () => watching?.item.subs.find(t => t.id === watching!.source.sub)
+const chaptersNow = () => { const all = watching?.item.chapters ?? []; return all.length > 1 ? all.map((c, n) => ({...c, title: c.title || `Chapter ${n + 1}`})) : [] }
+const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
+const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
+  audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
+  subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})}))]),
+  chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
+  quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
+  more: () => pop("More", [
+    ...(room ? [] : [{title: "Speed", sub: video.playbackRate === 1 ? "Normal" : video.playbackRate + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: video.playbackRate === s, act: () => { video.playbackRate = s; draw() }})))}]),
+    {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
+    ...(document.pictureInPictureEnabled && !APP ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
+    ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
+  ])}
+const QUALITIES: Record<number, string> = {0: "The file as it is", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
+/** Shows what is chosen now, and leaves out what this title doesn't have. */
+function dressBar() {
+  const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
+  const i = watching?.item, chapters = chaptersNow()
+  tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
+  tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length)
+  tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
+  tool("quality", "settings", "Quality", QUALITY.find(([v]) => v === (prefs.quality || 0))![1])
+  tool("more", "dots", "More")
+  drawMarks()
+}
+function drawMarks() {
+  const long = Number.isFinite(video.duration) ? video.duration : 0
+  $("marks").replaceChildren(...(long ? [...(watching?.item.marks ?? []).map(m => el("i", {className: "part", style: `left:${m.from / long * 100}%;width:${Math.max(0, Math.min(m.to, long) - m.from) / long * 100}%`})),
+    ...chaptersNow().filter(c => c.at > 1 && c.at < long).map(c => el("i", {style: `left:${c.at / long * 100}%`}))] : []))
+}
+video.addEventListener("durationchange", drawMarks)
+// Pointing at the line tells which moment and chapter that is.
+$("line").addEventListener("pointermove", e => {
+  const {left, width} = seek.getBoundingClientRect(), at = Math.max(0, Math.min(1, (e.clientX - left - 9) / (width - 18))) * (video.duration || 0), peek = $("peek")
+  if (!Number.isFinite(at) || !at) return
+  peek.hidden = false; peek.textContent = [chaptersNow().findLast(c => c.at <= at)?.title, clock(at)].filter(Boolean).join("  ")
+  peek.style.left = Math.max(peek.offsetWidth / 2, Math.min(width - peek.offsetWidth / 2, e.clientX - left)) + "px"
+})
+for (const e of ["pointerleave", "pointerup", "pointercancel"]) $("line").addEventListener(e, () => { $("peek").hidden = true })
+document.addEventListener("fullscreenchange", () => label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen"))
+
 seek.oninput = () => { dragging = true; draw(); wake() }
 seek.onchange = () => { dragging = false; seekTo(+seek.value); seek.blur() }
-label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 10 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
-$("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(10); $("mute").onclick = () => { video.muted = !video.muted }; $("full").onclick = screen_
+label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 30 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
+$("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(30); $("mute").onclick = quietly; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.
 box.addEventListener("click", e => { if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
@@ -249,8 +329,8 @@ video.addEventListener("pointerup", e => {
 video.addEventListener("dblclick", () => { if (performance.now() - skipped > 500) screen_() })
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
 const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknown}> = {
-  play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 10 seconds", key: "ArrowRight", act: () => skip(10)},
-  full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: () => { video.muted = !video.muted }}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
+  play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 30 seconds", key: "ArrowRight", act: () => skip(30)},
+  full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: quietly}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
 const shortcut = (k: Shortcut) => prefs.keys?.[k] ?? SHORTCUTS[k].key
 
 // How playback is going, for whoever wants to know.
@@ -268,10 +348,10 @@ function measure() {
 }
 setInterval(measure, 1000)
 // Headset and lock screen buttons do the same as the ones on screen.
-for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(10)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
+for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(30)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
-  if (box.hidden || e.ctrlKey || e.metaKey || e.altKey || e.target === seek) return
-  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => shortcut(k) === e.key), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(10), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
+  if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
+  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => shortcut(k) === e.key), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
   if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)

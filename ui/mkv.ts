@@ -4,17 +4,22 @@ type Strand = {number: number, type: number, step: number, strip: Uint8Array, pl
 
 /** Bytes of a file from one place on, taken no faster than they are used. */
 class Bytes {
-  private parts: Uint8Array[] = []; private have = 0; private from?: ReadableStreamDefaultReader<Uint8Array>; private end = false; private stop = new AbortController()
+  private parts: Uint8Array[] = []; private have = 0; private from?: ReadableStreamDefaultReader<Uint8Array>; private end = false; private size = 0; private stop = new AbortController()
   constructor(private url: string, public at: number) {}
-  private async more() {
+  private busy?: Promise<boolean>
+  /** Gets the next bytes. Two readers at once, such as preparing and playing, share one download. */
+  private more() { return this.busy ??= this.load().finally(() => { this.busy = undefined }) }
+  private async load() {
     for (let tries = 0; ;) try {
       if (!this.from) {
-        const start = this.at + this.have, r = await fetch(this.url, {headers: {Range: `bytes=${start}-`}, signal: this.stop.signal})
+        const start = this.at + this.have, r = await fetch(this.url, {headers: {Range: `bytes=${start}-`}, signal: this.stop.signal, cache: "no-store"})   // from its cache, a browser may give half of an earlier, stopped download
         if (r.status === 416) { this.end = true; return false }
         if (r.status !== 206 && !(r.status === 200 && !start)) throw Error("HTTP " + r.status)
+        this.size = start + Number(r.headers.get("Content-Length") ?? 0)
         this.from = r.body!.getReader()
       }
       const {done, value} = await this.from.read()
+      if (done && this.at + this.have < this.size) throw Error("cut off")
       if (done) { this.end = true; return false }
       this.parts.push(value); this.have += value.length
       return true
@@ -44,6 +49,7 @@ class Bytes {
   }
   async skip(n: number) {
     while (n > this.have) {
+      if (this.busy) { await this.busy; continue }
       if (n - this.have > 4e6) { this.kept?.push(new Uint8Array(n)); this.at += n; this.parts = []; this.have = 0; this.from?.cancel().catch(() => {}); this.from = undefined; return }
       if (this.have) { n -= this.have; this.drop(this.have) }
       if (!await this.more()) return

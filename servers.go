@@ -118,6 +118,21 @@ type Item struct {
 	Episodes []Episode `json:"episodes"`
 	Audio    []Track   `json:"audio"`
 	Subs     []Track   `json:"subs"`
+	Year     int       `json:"year"`
+	Chapters []Chapter `json:"chapters"`
+	Marks    []Mark    `json:"marks"`
+}
+
+type Chapter struct {
+	Title string  `json:"title"`
+	At    float64 `json:"at"`
+}
+
+// Mark is a part people like to skip: "intro" or "credits".
+type Mark struct {
+	Kind string  `json:"kind"`
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
 }
 
 type Watching struct {
@@ -411,6 +426,14 @@ type plexItem struct {
 	Media                                                                                                 []plexMedia
 	User                                                                                                  struct{ Title string }
 	Player                                                                                                struct{ Product, State string }
+	Chapter                                                                                               []struct {
+		Tag             string
+		StartTimeOffset float64
+	}
+	Marker []struct {
+		Type                           string
+		StartTimeOffset, EndTimeOffset float64
+	}
 }
 
 type plexMedia struct {
@@ -435,8 +458,8 @@ type plexContainer struct {
 	Directory []struct{ Key, Title, Type string }
 	Metadata  []plexItem
 	Hub       []struct {
-		Title, Type string
-		Metadata    []plexItem
+		Title, Type, HubIdentifier string
+		Metadata                   []plexItem
 	}
 	GeneralDecisionCode int
 	GeneralDecisionText string
@@ -534,6 +557,9 @@ func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
 	}
 	var rows []Row
 	for _, h := range c.Hub {
+		if path == "/hubs/promoted" && (h.Title == "Continue Watching" || strings.Contains(strings.ToLower(h.HubIdentifier), "continue")) {
+			continue // it has a request of its own, and would show twice
+		}
 		if items := plexCards(h.Metadata); len(items) > 0 {
 			rows = append(rows, Row{Title: h.Title, Items: items})
 		}
@@ -574,7 +600,7 @@ func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
 }
 
 func (p *Plex) metadata(ctx context.Context, id string) (plexItem, error) {
-	c, err := p.get(ctx, "/library/metadata/"+id, "binjy", nil)
+	c, err := p.get(ctx, "/library/metadata/"+id, "binjy", url.Values{"includeChapters": {"1"}, "includeMarkers": {"1"}})
 	if err == nil && len(c.Metadata) == 0 {
 		err = statusError(404)
 	}
@@ -589,7 +615,15 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
+	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Year: m.Year, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+	for _, c := range m.Chapter {
+		out.Chapters = append(out.Chapters, Chapter{c.Tag, c.StartTimeOffset / 1000})
+	}
+	for _, k := range m.Marker {
+		if k.Type == "intro" || k.Type == "credits" {
+			out.Marks = append(out.Marks, Mark{k.Type, k.StartTimeOffset / 1000, k.EndTimeOffset / 1000})
+		}
+	}
 	if m.Type == "show" {
 		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "binjy", nil)
 		if err != nil {
@@ -822,6 +856,10 @@ type embyItem struct {
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
 	UserData                       struct{ PlayedPercentage, PlaybackPositionTicks float64 }
+	Chapters                       []struct {
+		Name, MarkerType   string
+		StartPositionTicks float64
+	}
 }
 
 type embySource struct {
@@ -1036,14 +1074,15 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
 		return nil, statusError(404)
 	}
 	i := page.Items[0]
-	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}}
+	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+	e.chapters(ctx, out, i)
 	if out.Kind == "show" {
 		page.Items = nil
 		if err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page); err != nil {
@@ -1076,6 +1115,45 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		}
 	}
 	return out, nil
+}
+
+// chapters fills in the chapters and the parts to skip. Emby mixes the two; Jellyfin 10.10 and newer keeps the parts apart.
+func (e *EmbyFamily) chapters(ctx context.Context, out *Item, i embyItem) {
+	from := -1.
+	for _, c := range i.Chapters {
+		at := c.StartPositionTicks / 1e7
+		switch c.MarkerType {
+		case "IntroStart":
+			from = at
+		case "IntroEnd":
+			if from >= 0 {
+				out.Marks = append(out.Marks, Mark{"intro", from, at})
+			}
+		case "CreditsStart":
+			out.Marks = append(out.Marks, Mark{"credits", at, out.Length})
+		default:
+			out.Chapters = append(out.Chapters, Chapter{c.Name, at})
+		}
+	}
+	if e.Type != "jellyfin" || out.Kind == "show" {
+		return
+	}
+	var parts struct {
+		Items []struct {
+			Type                 string
+			StartTicks, EndTicks float64
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if e.get(ctx, "/MediaSegments/"+out.ID, url.Values{}, &parts) != nil {
+		return // older servers don't have them
+	}
+	for _, p := range parts.Items {
+		if kind := map[string]string{"Intro": "intro", "Outro": "credits"}[p.Type]; kind != "" {
+			out.Marks = append(out.Marks, Mark{kind, p.StartTicks / 1e7, p.EndTicks / 1e7})
+		}
+	}
 }
 
 func (e *EmbyFamily) Picture(id, size string) string {

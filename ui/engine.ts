@@ -24,7 +24,7 @@ async function openFile(url: string, nth: number, at: number, soundCodec = ""): 
   parts?.catch(() => {})
   const mkv = new MKV(url), [lib, isMKV] = await Promise.all([import(PARTS + "engine.js") as Promise<Bunny>, mkv.open()])
   // Mediabunny works out the formats from the start of the file, which is already here.
-  const online = () => new lib.UrlSource(url, {maxCacheSize: 48 << 20, getRetryDelay: n => n < 3 ? .5 * 2 ** n : null}), formats = [lib.MATROSKA, lib.WEBM, lib.MP4, lib.QTFF]
+  const online = () => new lib.UrlSource(url, {requestInit: {cache: "no-store"}, maxCacheSize: 48 << 20, getRetryDelay: n => n < 3 ? .5 * 2 ** n : null}), formats = [lib.MATROSKA, lib.WEBM, lib.MP4, lib.QTFF]
   let input = new lib.Input({formats, source: isMKV ? new lib.CustomSource({getSize: () => mkv.before, read: (a, b) => mkv.head(a, b)}) : online()})
   const close = () => { mkv.close(); input.dispose() }
   try {

@@ -3,7 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import {readFileSync} from "node:fs"
 import vm from "node:vm"
-const {unlace, MKV, vint} = vm.runInThisContext(readFileSync(new URL("../web/mkv.js", import.meta.url), "utf8") + "; ({unlace, MKV, vint})")
+const {unlace, MKV, vint, Bytes} = vm.runInThisContext(readFileSync(new URL("../web/mkv.js", import.meta.url), "utf8") + "; ({unlace, MKV, vint, Bytes})")
 const lens = (b, how) => [...unlace(new Uint8Array(b), how)].map(p => p.length)
 
 test("several sounds in one block", () => {
@@ -31,4 +31,23 @@ test("a small file, whole and from the middle", async () => {
   const later = [[1, 30, true, [1, 30]], [2, 30.005, true, [9, 9, 7]], [1, 30.04, false, [2]]]
   assert.deepEqual(await all(0), [[1, 0, true, [1, 0]], [2, .005, true, [9, 9, 7]], [1, .04, false, [2]], ...later])
   assert.deepEqual(await all(42), later)
+})
+test("a download that stops halfway is picked up again", async () => {
+  const file = Uint8Array.from({length: 100}, (_, n) => n)
+  let asked = 0
+  globalThis.fetch = async (_, {headers}) => { const from = +headers.Range.match(/=(\d+)/)[1]; return new Response(file.slice(from, asked++ ? 100 : 40), {status: 206, headers: {"Content-Length": String(100 - from)}}) }
+  assert.deepEqual([...await new Bytes("x", 10).take(90)], [...file.slice(10)]); assert.equal(asked, 2)
+})
+test("preparing and playing at the same moment share one download", async () => {
+  const file = Uint8Array.from({length: 200}, (_, n) => n)
+  let asked = 0
+  globalThis.fetch = async (_, {headers}) => {
+    asked++; await new Promise(ok => setTimeout(ok, 5))
+    let at = +headers.Range.match(/=(\d+)/)[1]
+    return new Response(new ReadableStream({async pull(c) { await new Promise(ok => setTimeout(ok, 1)); at < 200 ? c.enqueue(file.slice(at, at += 7)) : c.close() }}), {status: 206})
+  }
+  const bytes = new Bytes("x", 0), early = bytes.see(150), got = []
+  while (got.length < 200) got.push(...await bytes.take(5))
+  await early
+  assert.deepEqual(got, [...file]); assert.equal(asked, 1)
 })

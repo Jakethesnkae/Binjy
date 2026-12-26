@@ -15,11 +15,18 @@
   <pre id="stats" aria-hidden="true" hidden></pre>
   <div class="over">
     <div class="bar"><button id="close" class="round"></button><span id="what"></span><div id="seats"></div><button id="share" class="main" hidden>Invite</button></div>
-    <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
     <div class="foot">
       <p id="people" role="status"></p>
-      <input id="seek" type="range" min="0" max="0" step="any" value="0" aria-label="Position">
-      <div class="bar"><span id="time"></span><small id="how"></small><button id="mute" class="round"></button><button id="full" class="round"></button></div>
+      <button id="jump" class="main" hidden></button>
+      <div id="line"><input id="seek" type="range" min="0" max="0" step="any" value="0" aria-label="Position"><div id="marks" aria-hidden="true"></div><output id="peek" aria-hidden="true" hidden></output></div>
+      <div class="under">
+        <div class="info"><b id="name"></b><small id="facts"></small><small id="time"></small><small id="how" hidden></small></div>
+        <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
+        <div class="tools">
+          <button id="mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
+          <button id="audio"></button><button id="subs"></button><button id="chapters"></button><button id="quality"></button><button id="more"></button><button id="full"></button>
+        </div>
+      </div>
     </div>
   </div>
 </section>

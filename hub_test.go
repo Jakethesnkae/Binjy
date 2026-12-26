@@ -68,7 +68,7 @@ func plexRoutes() map[string]string {
 		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
-		"/hubs/promoted":              plexBox("Hub", `{"title":"Holiday List","Metadata":[`+plexFilm("7", "mp4")+`]},{"title":"Songs","Metadata":[{"type":"album","ratingKey":"4"}]},{"title":"New Seasons","Metadata":[{"type":"season","ratingKey":"5","parentRatingKey":"3","title":"Season 1","parentTitle":"Show"}]}`),
+		"/hubs/promoted":              plexBox("Hub", `{"title":"Weiterschauen","hubIdentifier":"home.continue","Metadata":[`+plexFilm("7", "mp4")+`]},{"title":"Holiday List","Metadata":[`+plexFilm("7", "mp4")+`]},{"title":"Songs","Metadata":[{"type":"album","ratingKey":"4"}]},{"title":"New Seasons","Metadata":[{"type":"season","ratingKey":"5","parentRatingKey":"3","title":"Season 1","parentTitle":"Show"}]}`),
 		"/library/parts/5":            "",
 		"/library/parts/5/1/file.mp4": string(video),
 		plexTranscode + "decision":    `{"MediaContainer":{"generalDecisionCode":1001}}`,
