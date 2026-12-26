@@ -188,6 +188,12 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,Arial,16,&Hffffff,&Hffffff,&H0,&H0,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,1
 `
+/** Takes tags out until none is left: taking one out can put the halves of another together. */
+function untagged(text: string) {
+  for (let before = ""; before !== text;) { before = text; text = text.replace(/<\/?[a-z][^<>]*>/gi, "") }
+  return text
+}
+
 /** Writes the lines of one subtitle track as an ASS file, or gives null for a kind that isn't text. */
 function linesOf({codec, about}: Pick<Strand, "codec" | "about">) {
   const styled = /^S_TEXT\/(ASS|SSA)$/.test(codec)
@@ -200,7 +206,7 @@ function linesOf({codec, about}: Pick<Strand, "codec" | "about">) {
     add(data: Uint8Array, at: number, lasts: number) {
       const said = new TextDecoder().decode(data).replace(/\0+$/, ""), when = `${assTime(at)},${assTime(at + (lasts || 5))}`
       const [, layer = "0", rest = ""] = said.match(/^[^,]*,([^,]*),([^]*)$/) ?? []   // which line of the original file, its layer, and everything after the times
-      const text = styled ? rest.replace(/\r?\n/g, "\\N") : "Default,,0,0,0,," + said.trim().replace(/<(\/?)([biu])>/gi, (_, off, tag) => `{\\${tag.toLowerCase()}${off ? 0 : 1}}`).replace(/<\/?[a-z][^>]*>/gi, "").replace(/\r?\n/g, "\\N")
+      const text = styled ? rest.replace(/\r?\n/g, "\\N") : "Default,,0,0,0,," + untagged(said.trim().replace(/<(\/?)([biu])>/gi, (_, off, tag) => `{\\${tag.toLowerCase()}${off ? 0 : 1}}`)).replace(/\r?\n/g, "\\N")
       const line = `Dialogue: ${styled ? parseInt(layer) || 0 : 0},${when},${text}\n`, before = lines.size
       lines.add(line)
       return lines.size > before

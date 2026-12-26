@@ -58,6 +58,7 @@ test("subtitles inside a film", async () => {
   const srt = linesOf({codec: "S_TEXT/UTF8", about: b("")})
   srt.add(b("<i>Two</i>\r\nlines <font color=red>red</font>"), 1, 1)
   assert.match(srt.text(), /Dialogue: 0,0:00:01\.00,0:00:02\.00,Default,,0,0,0,,\{\\i1\}Two\{\\i0\}\\Nlines red\n$/)
+  srt.add(b("<scr<x>ipt>one</scr<x>ipt> 2 < 3"), 9, 1); assert.match(srt.text(), /,,one 2 < 3\n$/)   // no tag may be left when another is taken out of it
   assert.equal(linesOf({codec: "S_HDMV/PGS", about: b("")}), null)
   assert.deepEqual([...await unzip(new Uint8Array((await import("node:zlib")).deflateSync(Buffer.from("hey"))))], [104, 101, 121])
 })
