@@ -76,15 +76,17 @@ The Windows and Android apps look for Emby, Jellyfin and Silo on the same networ
 
 ## Playing from home
 
-Add a server with the address that works away from home. When you're home, the Windows and Android apps find the same server on your network and play straight from it, so the film doesn't leave
-the house. If it doesn't answer there, they use the outside address, and after that they go through Binjy. This works for Plex, Jellyfin, Emby and Silo. Menus and posters still come through Binjy.
-The website never uses the home address, because browsers don't let a secure page open an address at home.
+When you're home, films come straight from the server on your own network and don't leave the house. If it doesn't answer there, Binjy uses its outside address.
 
-A server without an outside address works too: add it in the Windows or Android app while you're home. Binjy then asks it by way of that app, so it's only there while a Binjy app is open in
-the same home. Films still play straight from it. Watching it together with someone elsewhere needs an outside address.
+- The Windows and Android apps find the server by themselves. This works for Plex, Jellyfin, Emby and Silo.
+- In Chrome and Edge, add the server with its home address, like `192.168.1.20:8096`, and choose *Allow* when the browser asks to look on your network. This works for Jellyfin, Emby and Silo.
+- Safari doesn't allow this, and Firefox may not either.
 
-An app only uses a home address after a server with the right id has answered there. In Docker, a server can only be found if its search port is open too: `7359/udp` for Emby and Jellyfin,
-`32414/udp` for Plex, or host networking.
+A server without an outside address works too. Binjy then reaches it by way of one of your own screens in that home: the app, or Binjy in Chrome or Edge. While one is open there, the server also
+works in every other browser and away from home. Films then go through Binjy, so they need its bandwidth and your home's upload.
+
+A home address is only used after a server with the right id has answered there. In Docker, the apps can only find a server by themselves if its search port is open too: `7359/udp` for Emby and
+Jellyfin, `32414/udp` for Plex, or host networking. This needs https, which `install.sh` sets up.
 
 ## The Windows app
 

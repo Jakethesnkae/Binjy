@@ -35,7 +35,9 @@ type Problem struct {
 	Error  string `json:"error"`
 	// Expired is the kind of server when this person's own sign-in there no longer works, so the page can offer a new one.
 	Expired string `json:"expired,omitempty"`
-	id      string
+	// At is where this person's own server was at home, when it only answers there and none of their screens is there.
+	At string `json:"at,omitempty"`
+	id string
 }
 
 type Hub struct {
@@ -118,6 +120,9 @@ func gather[T any](ctx context.Context, jobs []job[T]) ([]T, []Problem) {
 			c := jobs[i].on.Conn()
 			log.Printf("%s: %s", c.Name, explain(err))
 			p := Problem{Server: c.Name, Error: explain(err), id: c.ID}
+			if c.Own && errors.Is(err, errNotHome) {
+				_, p.At = c.home()
+			}
 			if c.Own && errors.Is(err, statusError(401)) {
 				p.Expired = c.Type
 			}

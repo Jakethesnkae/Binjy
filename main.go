@@ -462,6 +462,12 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 	if v := r.Header.Get("Range"); v != "" {
 		h.Set("Range", v)
 	}
+	if inside, _ := server.home(); inside != "" && !play.HLS {
+		if err := a.streamHome(w, r, server, target, h); err != nil {
+			fail(err)
+		}
+		return
+	}
 	res, err := send(r.Context(), server.client(), "GET", server.URL+target, h, nil)
 	if err != nil {
 		fail(err)

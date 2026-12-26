@@ -1,0 +1,85 @@
+// Media servers on this network. The apps can look for them by themselves. A website can only try an address it was given, and the browser asks first:
+// Chrome and Edge do since version 142, and then let a secure page open an address at home. Where a browser refuses, an app at home does it instead.
+type Homeward = Required<Pick<OwnPlayer, "home" | "who" | "carry">>
+const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.protocol !== "https:" ? null : (() => {
+  const PRIVATE = /^http:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?$/, INFO = "/System/Info/Public", MOST = 16 << 20   // Binjy takes no more
+  const get = (url: string, wait: number, more: RequestInit = {}) => fetch(url, {cache: "no-store", credentials: "omit", ...more, signal: AbortSignal.timeout(wait)})
+  const who = async (address: string, wait = 60000) => {   // long, because the browser's question waits for an answer
+    const typed = address.trim().replace(/\/+$/, ""), at = typed.includes("://") ? typed : "http://" + typed
+    if (!PRIVATE.test(at)) return null
+    const {Id, ServerName} = await get(at + INFO, wait).then(r => r.json()).catch(() => ({}))
+    if (typeof Id !== "string" || !Id) return null
+    store.set("home-asked", "1")
+    return {id: Id, name: String(ServerName ?? "")}
+  }
+  const lately = new Map<string, {at: number, found: Promise<string>}>()
+  const home = ({id, tried}: {id: string, tried: string[]}) => {
+    const key = [id, ...tried].join(" "), known = lately.get(key)
+    if (known && performance.now() - known.at < 60000) return known.found
+    const found = Promise.any(tried.filter(a => PRIVATE.test(a)).slice(0, 8).map(async a => { if ((await who(a, 2000))?.id !== id) throw Error("another server"); return a })).catch(() => "")
+    lately.set(key, {at: performance.now(), found})
+    return found
+  }
+  const sizes = new Map<string, Promise<number>>()
+  const carry = async ({id, tried, method, path, headers, body}: Errand): Promise<Fetched> => {
+    const at = await home({id, tried})
+    if (!at || !path.startsWith("/")) return {status: 0}
+    const pass = Object.fromEntries(Object.entries(headers).filter(([k]) => /^(accept|authorization|content-type|range|x-emby-(token|authorization))$/i.test(k)))
+    const r = await get(at + path, 18000, {method, headers: pass, body: body || undefined}), h = (name: string) => r.headers.get(name) ?? ""
+    if (+h("content-length") > MOST) { r.body?.cancel(); return {status: 413} }
+    const data = new Uint8Array(await r.arrayBuffer())
+    let range = h("content-range")
+    if (r.status === 206 && !range) {   // some servers don't let a page see which part this is, but the size of the whole tells enough
+      if (!sizes.has(path)) sizes.set(path, get(at + path, 18000, {headers: Object.fromEntries(Object.entries(pass).filter(([k]) => k !== "Range"))}).then(w => { w.body?.cancel(); return +(w.headers.get("content-length") ?? 0) }))
+      const from = +(pass.Range?.match(/\d+/)?.[0] ?? 0), size = await sizes.get(path)!.catch(() => 0)
+      if (!size) { sizes.delete(path); return {status: 0} }
+      range = `bytes ${from}-${from + data.length - 1}/${size}`
+    }
+    return {status: r.status, type: h("content-type"), range, data}
+  }
+  return {who, home, carry}
+})()
+/** Whether this page may ask on this network without the browser putting a question on the screen. */
+async function mayLook() {
+  if (!HOME || OWN) return !!HOME
+  for (const name of ["local-network", "local-network-access"]) try { const {state} = await navigator.permissions.query({name: name as PermissionName}); if (state === "granted") return true; if (name === "local-network") return false } catch {}   // each browser knows one name or none
+  return !!store.get("home-asked")
+}
+
+// ---------- servers that only answer in this home
+// Binjy may run somewhere else. It then sends what it wants to ask such a server here, this app or page asks it, and the answer goes back.
+// shortcut: only over https. Plain http allows 6 connections at once, and waiting pictures would take them all. Such a Binjy usually runs at home anyway.
+if (HOME && location.protocol === "https:") {
+  let line: Promise<void> | null = null, hurry = () => {}
+  const run = async (a: Errand) => {
+    const got = await HOME.carry(a).catch((): Fetched => ({status: 0})), {data} = got
+    const sent = await fetch("/api/relay/" + a.key, {method: "POST", body: typeof data === "string" ? Uint8Array.from(atob(data), c => c.charCodeAt(0)) : data ?? null,
+      headers: {"X-Status": String(got.status), ...(got.type && {"X-Type": got.type}), ...(got.location && {"X-Location": got.location}), ...(got.range && {"X-Range": got.range})}})
+    if (sent.status === 413) await fetch("/api/relay/" + a.key, {method: "POST", headers: {"X-Status": "413"}})   // too big for the nginx in front
+  }
+  const listen = async (ready: () => void) => {
+    for (let wait = 1000; ; wait = Math.min(wait * 2, 30000)) {
+      const quiet = new AbortController()
+      let timer: number | undefined
+      const awake = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), 50000) }   // Binjy says something every 20 seconds
+      try {
+        awake()
+        const answer = await fetch("/api/relay", {method: "POST", signal: quiet.signal, headers: {"Content-Type": "application/json"}, body: "{}"})
+        if (answer.status === 401 || answer.status === 404) { line = null; ready(); if (answer.status === 404) helpHome = () => Promise.resolve(); return }   // signed out, or an older Binjy
+        if (!answer.ok) throw Error("HTTP " + answer.status)
+        const lines = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
+        for (let text = ""; ;) {
+          const {done, value} = await lines.read()
+          if (done) break
+          text += value; wait = 1000; awake()
+          const whole = text.split("\n"); text = whole.pop()!
+          for (const one of whole) if (one) { ready(); const a = JSON.parse(one) as Partial<Errand>; if (a.key) run(a as Errand).catch(() => {}) }
+        }
+      } catch {}
+      clearTimeout(timer)
+      await new Promise<void>(ok => { hurry = ok; setTimeout(ok, wait) })
+    }
+  }
+  helpHome = async () => { if (line || await mayLook()) await (line ??= new Promise<void>(ready => { setTimeout(ready, 2000); void listen(ready) })) }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) hurry() })
+}

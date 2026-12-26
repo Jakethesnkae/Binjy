@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN || EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
@@ -34,9 +34,9 @@ function reachable(address: string, app = false) {
   return reached.get(origin)!
 }
 
-// In the apps: the same server at home first, if it answers there. Browsers don't let a page do that.
+// The same server at home first, if it answers there.
 async function whereFrom(p: Play) {
-  const home = p.home && byApp(p) && await (p.found ??= OWN!.home!(p.home).catch(() => ""))
+  const home = p.home && (byApp(p) || !OWN) && await (p.found ??= HOME!.home(p.home).catch(() => ""))
   if (home && await reachable(home, true)) return {from: home + p.home!.at, how: "from your home network"}
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
 }

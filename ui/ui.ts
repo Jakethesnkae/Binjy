@@ -82,7 +82,20 @@ function expired(errors: Problem[]) {
   const out = errors.filter((e, n) => e.expired && errors.findIndex(x => x.server === e.server) === n), kinds = new Set(out.map(e => e.expired))
   return out.length ? [el("div", {className: "banner", role: "alert"}, icon("key"), el("span", {}, `Session expired for ${out.length === 1 ? out[0].server : out.length + " servers"}`), el("a", {className: "main", href: kinds.size === 1 ? "#/connect/" + out[0].expired : "#/connect"}, "Sign in again"))] : []
 }
-const problems = (errors: Problem[]) => [...new Set(errors.filter(e => !e.expired).map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))
+const problems = (errors: Problem[]) => [...lookHere(errors), ...[...new Set(errors.filter(e => !e.expired && !(e.at && HOME)).map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))]
+/** A server that only answers at home, where this browser hasn't been allowed to look yet, or isn't at home. */
+function lookHere(errors: Problem[]) {
+  if (!HOME) return []
+  return errors.filter((e, n) => e.at && errors.findIndex(x => x.at === e.at) === n).map(e => {
+    const says = el("span", {}, `${e.server} only answers in its own home`)
+    const look = el("button", {className: "main", type: "button", onclick: async () => {
+      look.disabled = true; says.textContent = "Looking for it. If your browser asks, choose Allow"
+      if (await HOME.who(e.at!).catch(() => null)) { forgetHome(); return route() }
+      look.disabled = false; says.textContent = `${e.server} didn't answer here. Open the Binjy app for Windows or Android at home, or Binjy in Chrome or Edge there, and it works in this browser too`
+    }}, "I'm at home")
+    return el("div", {className: "banner", role: "alert"}, icon("home"), says, look)
+  })
+}
 const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
 
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
@@ -636,10 +649,10 @@ function nearby(kind?: ServerType) {
   return box
 }
 function connectForm(kind: ServerType, at = "") {
-  const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : OWN?.who ? "The address you use at home works too" : "The address that works away from home, unless Binjy runs in your home")
+  const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : HOME ? `The address you use at home works too${OWN ? "" : ". If your browser asks to look on your network, choose Allow"}` : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
-    const there = await OWN?.who?.(address.input.value).catch(() => null)   // Binjy itself may be somewhere else
+    const there = await HOME?.who(address.input.value).catch(() => null)   // Binjy itself may be somewhere else
     await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
   }), ...(at ? [] : [nearby(kind)]))

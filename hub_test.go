@@ -1229,7 +1229,7 @@ func TestRelay(t *testing.T) {
 		t.Errorf("without an app there is no way to it: %+v", got.Near)
 	}
 	add := object{"type": "emby", "address": "127.0.0.1:1", "home": id, "username": "jake", "password": "right"}
-	if text := w.call("owner", 400, "/api/connect", add); !strings.Contains(string(text), "inside its own home") {
+	if text := w.call("owner", 400, "/api/connect", add); !strings.Contains(string(text), "home address") {
 		t.Errorf("says %s", text)
 	}
 	asked := open("owner", func(path string) (int, string) {
@@ -1258,5 +1258,49 @@ func TestRelay(t *testing.T) {
 	c.user = "member" // somebody else, whose own apps aren't in that home
 	if c.serverID(t.Context()) != "" {
 		t.Error("someone else's app was asked")
+	}
+}
+
+// A film from a server that only answers at home arrives whole, whatever part of it the player asks for.
+func TestStreamHome(t *testing.T) {
+	film := make([]byte, piece*2+12345)
+	for i := range film {
+		film[i] = byte(i * 7 / 3)
+	}
+	app := &helper{asks: make(chan object), gone: make(chan struct{})}
+	helpers.mu.Lock()
+	helpers.open["viewer"] = []*helper{app}
+	helpers.mu.Unlock()
+	defer helpers.drop("viewer", app)
+	go func() {
+		for {
+			select {
+			case q := <-app.asks:
+				var from, to int
+				if fmt.Sscanf(q["headers"].(map[string]string)["Range"], "bytes=%d-%d", &from, &to); to-from >= piece {
+					t.Error("a piece is too big: ", from, to)
+				}
+				to = min(to, len(film)-1)
+				res := &http.Response{StatusCode: 206, Header: http.Header{"Content-Type": {"video/x-matroska"}, "Content-Range": {fmt.Sprintf("bytes %d-%d/%d", from, to, len(film))}}, Body: io.NopCloser(bytes.NewReader(film[from : to+1]))}
+				helpers.mu.Lock()
+				waiting := helpers.asked[q["key"].(string)]
+				helpers.mu.Unlock()
+				waiting.answer <- res
+			case <-app.gone:
+				return
+			}
+		}
+	}()
+	c := &Connection{URL: "http://home.e1-server" + atHome, user: "viewer"}
+	a := &App{hub: newHub()}
+	for ask, want := range map[string][2]int{"": {0, len(film)}, "bytes=0-": {0, len(film)}, "bytes=100-199": {100, 200}, "bytes=5000000-": {5000000, len(film)}, "bytes=-500": {len(film) - 500, len(film)}, "bytes=0-99999999": {0, len(film)}} {
+		r, w := httptest.NewRequest("GET", "/", nil), httptest.NewRecorder()
+		r.Header.Set("Range", ask)
+		if err := a.streamHome(w, r, c, "/Videos/7/stream", http.Header{}); err != nil {
+			t.Fatal(ask, err)
+		}
+		if status := map[bool]int{true: 200, false: 206}[ask == ""]; w.Code != status || !bytes.Equal(w.Body.Bytes(), film[want[0]:want[1]]) || w.Header().Get("Content-Length") != fmt.Sprint(want[1]-want[0]) {
+			t.Errorf("%q: %d, %d bytes, %v", ask, w.Code, w.Body.Len(), w.Header())
+		}
 	}
 }

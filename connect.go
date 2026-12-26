@@ -211,7 +211,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	if err != nil {
 		if p, _ := url.Parse(tries[0]); p != nil {
 			if ip, no := netip.ParseAddr(p.Hostname()); no == nil && !publicAddress(ip) {
-				return nil, userError("That address only works inside its own home, and this Binjy runs somewhere else. Add it in the Binjy app for Windows or Android while you're home, or enter an address that also works away from home")
+				return nil, userError("Binjy couldn't reach that home address. If your browser asks to look on your network, choose Allow. If it doesn't ask, add the server in Chrome, Edge or the Binjy app while you're home")
 			}
 		}
 		return nil, userError("No media server answered at that address. Check it, and that Binjy can reach it")

@@ -9,7 +9,7 @@ type Item = Card & {overview: string, resume: number, length: number, rated: str
   chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[]}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
-type Problem = {server: string, error: string, expired?: ServerType}
+type Problem = {server: string, error: string, expired?: ServerType, at?: string}
 type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
 type Watching = Card & {user: string, device: string, paused: boolean}
 

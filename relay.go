@@ -3,7 +3,7 @@ package main
 // A media server at home that Binjy can't reach from where it runs. The person's own apps, open in that home, fetch from it instead.
 // Such a server's address looks like http://192-168-1-20-8096.its-id.home.binjy. The apps look there first, and then for the id,
 // so it stays right when the server gets another number on the network.
-// Menus and pictures come this way. Films don't: the app plays those straight from the server.
+// Menus and pictures come this way. Films go straight from the server to whoever is in that home, and only come this way for the rest, in pieces.
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -27,11 +28,12 @@ const (
 	atHome      = ".home.binjy"
 	relayedMost = 16 << 20 // no picture or list is bigger, and films must not come this way
 	relayWait   = 20 * time.Second
+	piece       = 4 << 20
 )
 
 var (
 	homeID     = regexp.MustCompile(`^[\w-]{6,80}$`) // the apps check for the same
-	errNotHome = userError("This server only answers inside its own home. Open the Binjy app for Windows or Android there")
+	errNotHome = userError("This server only answers inside its own home. Open Binjy there, in the app for Windows or Android or in Chrome or Edge")
 	helpers    = relays{open: map[string][]*helper{}, asked: map[string]question{}}
 )
 
@@ -119,16 +121,23 @@ func (t throughApp) RoundTrip(req *http.Request) (*http.Response, error) {
 	for name := range req.Header {
 		h[name] = req.Header.Get(name)
 	}
+	var tooBig *http.Response // this one won't, but another may
 	for _, app := range helpers.of(t.user) {
 		res, err := app.ask(req.Context(), t.user, object{"id": t.id, "tried": []string{t.at}, "method": req.Method, "path": req.URL.RequestURI(), "headers": h, "body": string(body)})
 		if err != nil {
 			return nil, err
 		}
-		if res != nil {
+		if res == nil {
+			continue
+		}
+		if res.Request = req; res.StatusCode != 413 {
 			helpers.prefer(t.user, app)
-			res.Request = req
 			return res, nil
 		}
+		tooBig = res
+	}
+	if tooBig != nil {
+		return tooBig, nil
 	}
 	return nil, errNotHome
 }
@@ -232,4 +241,96 @@ func (a *App) relayed(w http.ResponseWriter, r *http.Request, u *User) (any, err
 	default: // it was answered already
 	}
 	return object{}, nil
+}
+
+var ranges = regexp.MustCompile(`^bytes=(\d*)-(\d*)$`)
+
+// streamHome sends a film from a server that only answers at home, piece by piece, and has the next piece fetched while one is on its way.
+func (a *App) streamHome(w http.ResponseWriter, r *http.Request, server *Connection, target string, h http.Header) error {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	type part struct {
+		body        []byte
+		kind        string
+		from, total int64
+		err         error
+	}
+	get := func(from, to int64) chan part {
+		out := make(chan part, 1)
+		go func() {
+			h := h.Clone()
+			h.Set("Range", fmt.Sprintf("bytes=%d-%d", from, to))
+			res, err := send(ctx, server.client(), "GET", server.URL+target, h, nil)
+			if err != nil {
+				out <- part{err: err}
+				return
+			}
+			defer res.Body.Close()
+			p := part{kind: res.Header.Get("Content-Type")}
+			var end int64
+			if n, _ := fmt.Sscanf(res.Header.Get("Content-Range"), "bytes %d-%d/%d", &p.from, &end, &p.total); res.StatusCode != 206 || n != 3 || p.from != from {
+				out <- part{err: statusError(res.StatusCode)}
+				return
+			}
+			p.body, p.err = io.ReadAll(res.Body)
+			if p.err == nil && len(p.body) == 0 {
+				p.err = io.ErrUnexpectedEOF
+			}
+			out <- p
+		}()
+		return out
+	}
+	want := ranges.FindStringSubmatch(r.Header.Get("Range"))
+	var from, to int64 = 0, -1 // up to the end
+	if want != nil {
+		from, _ = strconv.ParseInt(want[1], 10, 64)
+		if want[2] != "" {
+			to, _ = strconv.ParseInt(want[2], 10, 64)
+		}
+		if want[1] == "" { // the last so many bytes, which takes knowing how many there are
+			size := <-get(0, 0)
+			if size.err != nil {
+				return size.err
+			}
+			from, to = max(0, size.total-to), -1
+		}
+	}
+	last := func(from int64) int64 {
+		if to >= 0 {
+			return min(from+piece-1, to)
+		}
+		return from + piece - 1
+	}
+	now := <-get(from, last(from))
+	if now.err != nil {
+		return now.err
+	}
+	if to < 0 || to >= now.total {
+		to = now.total - 1
+	}
+	if !strings.HasPrefix(now.kind, "video/") {
+		now.kind = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", now.kind)
+	w.Header().Set("Accept-Ranges", "bytes")
+	w.Header().Set("Content-Length", strconv.FormatInt(to-from+1, 10))
+	if want != nil {
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, to, now.total))
+		w.WriteHeader(206)
+	}
+	for {
+		from += int64(len(now.body))
+		var next chan part
+		if from <= to {
+			next = get(from, last(from))
+		}
+		n, err := w.Write(now.body)
+		a.hub.carried.Add(int64(n))
+		if err != nil || next == nil {
+			return nil
+		}
+		if now = <-next; now.err != nil { // the player asks again from where it was cut off
+			panic(http.ErrAbortHandler)
+		}
+	}
 }
