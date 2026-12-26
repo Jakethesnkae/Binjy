@@ -215,10 +215,14 @@ function line({lead, title, sub, href, onclick, trail}: {lead?: Node, title: str
   return href ? el("a", {href, ...(href.startsWith("http") && {target: "_blank", rel: "noopener"})}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
 }
 const badge = (kind: ServerType) => el("i", {className: "badge"}, KINDS[kind][0][0])
-function sheet(title: string, ...kids: Kid[]) {
+function paper(title: string, ...kids: Kid[]) {
   const box: HTMLDialogElement = el("dialog", {ariaLabel: title}, el("div", {className: "head"}, el("h2", {}, title), round("close", "Close", () => box.close())), ...kids)
   box.onclick = e => { if (e.target === box) box.close() }
   box.onclose = () => box.remove()
+  return box
+}
+function sheet(title: string, ...kids: Kid[]) {
+  const box = paper(title, ...kids)
   document.body.append(box); box.showModal()
   return box
 }
@@ -273,7 +277,8 @@ function toast(text: string) {
   note("shown", text)
   document.querySelector(".toast")?.remove()
   const t = el("p", {className: "toast", role: "alert"}, text)
-  document.body.append(t); setTimeout(() => t.remove(), 5000)
+  const shown = document.fullscreenElement ?? document.body   // in full screen, nothing outside of it shows
+  shown.append(t); setTimeout(() => t.remove(), 5000)
 }
 const libraryKey = (l: Library) => l.server + "/" + l.id
 // A person's libraries in their own order. Ones they haven't placed yet come last.

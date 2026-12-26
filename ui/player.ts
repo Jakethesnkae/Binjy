@@ -253,9 +253,10 @@ volume.onchange = () => volume.blur()
 
 type Choice = {title: string, sub?: string, on?: boolean, act: () => unknown}
 function pop(title: string, choices: Choice[]) {
-  const menu = sheet(title, group(...choices.map(c => el("button", {type: "button", ariaPressed: c.on === undefined ? null : String(c.on), onclick: () => { menu.close(); c.act() }},
+  // Part of the player, not on top of the page: Android's in-app browser doesn't show that in full screen.
+  const menu = paper(title, group(...choices.map(c => el("button", {type: "button", ariaPressed: c.on === undefined ? null : String(c.on), onclick: () => { menu.close(); c.act() }},
     el("span", {}, el("b", {}, c.title), ...(c.sub ? [el("small", {}, c.sub)] : [])), ...(c.on ? [icon("check")] : [])))))
-  menu.classList.add("pop"); menu.addEventListener("close", wake); wake()
+  menu.classList.add("pop"); box.append(menu); menu.show(); menu.addEventListener("close", wake); wake()
   const on = menu.querySelector<HTMLElement>("[aria-pressed=true]")
   on?.focus(); on?.scrollIntoView({block: "center"})
 }
@@ -310,12 +311,15 @@ $("line").addEventListener("pointermove", e => {
 for (const e of ["pointerleave", "pointerup", "pointercancel"]) $("line").addEventListener(e, () => { $("peek").hidden = true })
 document.addEventListener("fullscreenchange", () => label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen"))
 
+// Whatever a browser forgets to say: a video that moves on isn't waiting.
+let moved = 0
+video.addEventListener("timeupdate", () => { if (!video.seeking && video.currentTime > moved && video.currentTime - moved < 1) box.classList.remove("busy"); moved = video.currentTime })
 seek.oninput = () => { dragging = true; draw(); wake() }
 seek.onchange = () => { dragging = false; seekTo(+seek.value); seek.blur() }
 label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 30 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
 $("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(30); $("mute").onclick = quietly; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.
-box.addEventListener("click", e => { if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
+box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 // A finger on the picture shows or hides the controls, and twice near a side skips. A mouse click plays or pauses.
 let tapped = -1e9, skipped = -1e9
@@ -350,6 +354,7 @@ setInterval(measure, 1000)
 // Headset and lock screen buttons do the same as the ones on screen.
 for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(30)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
+  if (e.key === "Escape" && !box.hidden && topSheet()?.closest("#player")) { e.preventDefault(); return topSheet()!.close() }
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
   const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => shortcut(k) === e.key), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
