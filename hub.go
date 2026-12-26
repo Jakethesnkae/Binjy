@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -40,10 +41,13 @@ type Hub struct {
 	plays map[string]*Play
 	rooms map[string]*Room
 	subs  map[string]*subJob
+
+	started time.Time
+	carried atomic.Int64 // bytes of video that went through here instead of straight to the viewer
 }
 
 func newHub() *Hub {
-	return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}, subs: map[string]*subJob{}}
+	return &Hub{plays: map[string]*Play{}, rooms: map[string]*Room{}, subs: map[string]*subJob{}, started: time.Now()}
 }
 
 // sources are the servers one person may use.
@@ -284,6 +288,24 @@ func (p *Play) direct(ctx context.Context) string {
 	}
 	at.RawQuery = q.Encode()
 	return at.String()
+}
+
+// overview is how busy this Binjy is. It says how many, never who or what.
+func (h *Hub) overview() any {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	watching, rooms := 0, 0
+	for _, p := range h.plays {
+		if time.Since(p.used) < 25*time.Second { // a player reports every 10 seconds
+			watching++
+		}
+	}
+	for _, r := range h.rooms {
+		if slices.ContainsFunc(r.members, func(m *member) bool { return m.streams > 0 }) {
+			rooms++
+		}
+	}
+	return object{"watching": watching, "rooms": rooms, "carried": h.carried.Load(), "since": h.started.UnixMilli(), "version": version}
 }
 
 func (h *Hub) play(key string) (*Play, error) {

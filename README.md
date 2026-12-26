@@ -26,9 +26,9 @@ Everything else is on the page:
 
 - **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
-- **Settings, This Binjy, Anyone can create an account:** on at first. When it's off, people need an invite.
-- **Settings, People:** invites that work once for 7 days, password reset links, and removing people.
-- **Settings, This Binjy:** the main address, Google sign-in and email.
+- **Admin:** how busy Binjy is, and *Anyone can create an account*, which is on at first. When it's off, people need an invite.
+- **Admin, People:** invites that work once for 7 days, password reset links, removing people, and who else is an admin.
+- **Admin, This Binjy:** the main address, Google sign-in and email, only for the owner.
 
 `/home/Binjy` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
 
@@ -126,7 +126,8 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
 - For video that comes straight from a media server, a person's own login to that server is sent to their own browser, as those servers' own websites do.
   Nobody else's ever is.
 - While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
-- Only the owner can invite or remove people, change settings, share servers, and see who is watching.
+- The owner is the first account. They can make others admins, who can invite, remove and reset members, and open or close sign-ups. Admins can't
+  change the owner or each other, share the owner's servers, or see the mail and Google settings.
 
 ## Test
 

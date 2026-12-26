@@ -24,7 +24,7 @@ async function call(path, body, cookies = "") {
 }
 const account = (name, extra) => ({name, username: name, email: `${name}@example.com`, password: "a long password", ...extra})
 const accept = async link => (await call("/api/auth/invite", {token: link.split("/").pop()})).cookies
-let owner
+let owner, bossId
 
 test("nobody can join without an invite", async () => {
   assert.equal((await call("/api/auth/sign-up/email", account("eve"))).status, 403)
@@ -39,14 +39,15 @@ test("the first visitor becomes the owner, once", async () => {
   assert.equal(joined.status, 200, JSON.stringify(joined.data))
   assert.ok(joined.set.every(c => /HttpOnly/i.test(c) && /Secure/i.test(c) && /SameSite=Lax/i.test(c)))
   owner = joined.cookies
-  assert.equal((await call("/internal/session", null, owner)).data.role, "owner")
-  await call("/internal/settings", {open: false})   // the tests for invites come first
+  const boss = (await call("/internal/session", null, owner)).data
+  assert.equal(boss.role, "owner"); bossId = boss.id
+  await call(`/internal/settings?user=${bossId}`, {open: false})   // the tests for invites come first
   for (const c of [first, second]) assert.equal((await call("/api/auth/sign-up/email", account("eve"), c)).status, 403)
   assert.equal((await call("/api/auth/setup", {address: "https://watch.example"})).status, 403)
   assert.equal((await call("/api/auth/options")).data.setup, false)
 })
 test("only Go can use the internal routes", async () => {
-  for (const headers of [{}, {"X-Internal-Key": "guess"}]) assert.equal((await fetch(base + "/internal/people", {headers})).status, 404)
+  for (const headers of [{}, {"X-Internal-Key": "guess"}]) assert.equal((await fetch(base + `/internal/people?user=${bossId}`, {headers})).status, 404)
 })
 test("another site can't sign someone in", async () => {
   const r = await fetch(base + "/api/auth/sign-in/username", {method: "POST", body: JSON.stringify({username: "jake", password: "a long password"}),
@@ -59,7 +60,7 @@ test("username and email both sign in; a wrong password doesn't", async () => {
   assert.equal((await call("/api/auth/sign-in/username", {username: "jake", password: "wrong password"})).status, 401)
 })
 test("members can't make themselves owner, and removal signs them out", async () => {
-  const {link} = (await call("/internal/people", {invite: "Ann"})).data
+  const {link} = (await call(`/internal/people?user=${bossId}`, {invite: "Ann"})).data
   const cookies = await accept(link)
   assert.notEqual((await call("/api/auth/sign-up/email", account("ann", {role: "owner"}), cookies)).data?.user?.role, "owner")
   let ann = await call("/api/auth/sign-up/email", account("ann"), cookies)
@@ -67,20 +68,20 @@ test("members can't make themselves owner, and removal signs them out", async ()
   await call("/api/auth/update-user", {role: "owner"}, ann.cookies)
   const me = (await call("/internal/session", null, ann.cookies)).data
   assert.equal(me.role, "member")
-  const left = (await call("/internal/people", {remove: me.id})).data
+  const left = (await call(`/internal/people?user=${bossId}`, {remove: me.id})).data
   assert.deepEqual(left.people.map(p => p.name), ["jake"])
   assert.equal((await call("/internal/session", null, ann.cookies)).data, null)
   const boss = (await call("/internal/session", null, owner)).data
-  assert.equal((await call("/internal/people", {remove: boss.id})).data.people.length, 1, "the owner can't be removed")
+  assert.equal((await call(`/internal/people?user=${bossId}`, {remove: boss.id})).data.error, "You can't change that account", "the owner can't be removed")
 })
 test("a cancelled invite stops working", async () => {
-  const {link, invites} = (await call("/internal/people", {invite: "Bob"})).data
-  await call("/internal/people", {cancel: invites.at(-1).id})
+  const {link, invites} = (await call(`/internal/people?user=${bossId}`, {invite: "Bob"})).data
+  await call(`/internal/people?user=${bossId}`, {cancel: invites.at(-1).id})
   assert.equal((await call("/api/auth/invite", {token: link.split("/").pop()})).status, 404)
 })
 test("servers are private until the owner shares them, and tokens are stored locked", async () => {
   const boss = (await call("/internal/session", null, owner)).data
-  const ann = await call("/api/auth/sign-up/email", account("ann2"), await accept((await call("/internal/people", {invite: "Ann"})).data.link))
+  const ann = await call("/api/auth/sign-up/email", account("ann2"), await accept((await call(`/internal/people?user=${bossId}`, {invite: "Ann"})).data.link))
   const her = (await call("/internal/session", null, ann.cookies)).data
   const add = (who, url) => call(`/internal/connections?user=${who.id}`, {add: {type: "jellyfin", name: "Home", url, token: "tok-secret", userId: "u1", account: "me"}})
   const servers = async cookies => (await call("/internal/session", null, cookies)).data.connections
@@ -101,7 +102,7 @@ test("servers are private until the owner shares them, and tokens are stored loc
   const hers = (await call(`/internal/connections?user=${her.id}`)).data.connections[0]
   assert.match((await call(`/internal/connections?user=${her.id}`, {share: hers.id, with: ["*"]})).data.error, /owner/)
   for (const f of ["binjy.db", "binjy.db-wal"]) assert.ok(!readFileSync(join(process.env.DATA_DIR, f)).includes("tok-secret"))
-  await call("/internal/people", {remove: her.id})
+  await call(`/internal/people?user=${bossId}`, {remove: her.id})
   assert.equal((await servers(owner)).length, 1)
 })
 test("everyone keeps their own preferences", async () => {
@@ -110,17 +111,17 @@ test("everyone keeps their own preferences", async () => {
   assert.deepEqual((await call("/internal/prefs?user=b")).data, {})
 })
 test("Google keys and email are set from the page", async () => {
-  assert.match((await call("/internal/settings", {google: {id: "g"}})).data.error, /secret/)
-  const saved = (await call("/internal/settings", {google: {id: "g", secret: "hidden"}})).data
+  assert.match((await call(`/internal/settings?user=${bossId}`, {google: {id: "g"}})).data.error, /secret/)
+  const saved = (await call(`/internal/settings?user=${bossId}`, {google: {id: "g", secret: "hidden"}})).data
   assert.deepEqual(saved.google, {id: "g"})
   assert.equal((await call("/api/auth/options")).data.google, true)
-  assert.match((await call("/internal/settings", {mail: {host: "127.0.0.1", port: 9, from: "a@b.c"}})).data.error, /mail server/)
-  assert.equal((await call("/internal/settings")).data.mail, null)
+  assert.match((await call(`/internal/settings?user=${bossId}`, {mail: {host: "127.0.0.1", port: 9, from: "a@b.c"}})).data.error, /mail server/)
+  assert.equal((await call(`/internal/settings?user=${bossId}`)).data.mail, null)
   assert.equal((await call("/internal/session", null, owner)).data.role, "owner", "changing settings keeps people signed in")
 })
 test("the owner can make a reset link for someone", async () => {
   const boss = (await call("/internal/session", null, owner)).data
-  assert.match((await call("/internal/people", {reset: boss.id})).data.reset, /^https:\/\/watch\.example\/#\/reset\/\S+$/)
+  assert.match((await call(`/internal/people?user=${bossId}`, {reset: boss.id})).data.reset, /^https:\/\/watch\.example\/#\/reset\/\S+$/)
 })
 test("password reset works once and signs out other devices", async () => {
   await call("/api/auth/request-password-reset", {email: "jake@example.com"})
@@ -159,17 +160,17 @@ test("a first Google sign-in needs an invite too", async () => {
     const refused = await google()
     assert.match(refused.to, /error=/)
     assert.equal((await call("/internal/session", null, refused.cookies)).data, null)
-    const welcome = await google(await accept((await call("/internal/people", {invite: "Gina"})).data.link))
+    const welcome = await google(await accept((await call(`/internal/people?user=${bossId}`, {invite: "Gina"})).data.link))
     assert.equal((await call("/internal/session", null, welcome.cookies)).data?.role, "member", welcome.to)
     assert.equal((await call("/internal/session", null, (await google()).cookies)).data?.role, "member", "no invite needed the second time")
   } finally { globalThis.fetch = real }
 })
 test("anyone can join while sign-ups are open, without reaching the owner's servers", async () => {
-  const mine = (await call(`/internal/connections?user=${(await call("/internal/people")).data.people.find(p => p.role === "owner").id}`)).data.connections[0]
-  const boss = (await call("/internal/people")).data.people.find(p => p.role === "owner")
+  const mine = (await call(`/internal/connections?user=${(await call(`/internal/people?user=${bossId}`)).data.people.find(p => p.role === "owner").id}`)).data.connections[0]
+  const boss = (await call(`/internal/people?user=${bossId}`)).data.people.find(p => p.role === "owner")
   await call(`/internal/connections?user=${boss.id}`, {share: mine.id, with: ["*"]})
   assert.equal((await call("/api/auth/sign-up/email", account("eve"))).status, 403)
-  assert.equal((await call("/internal/settings", {open: true})).data.open, true)
+  assert.equal((await call(`/internal/settings?user=${bossId}`, {open: true})).data.open, true)
   assert.equal((await call("/api/auth/options")).data.open, true)
   const eve = await call("/api/auth/sign-up/email", account("eve", {role: "owner"}))
   const she = (await call("/internal/session", null, (eve.status === 200 ? eve : await call("/api/auth/sign-up/email", account("eve"))).cookies)).data
@@ -178,5 +179,25 @@ test("anyone can join while sign-ups are open, without reaching the owner's serv
   assert.deepEqual((await call(`/internal/connections?user=${boss.id}`)).data.connections[0].shared, [])
   await call(`/internal/connections?user=${boss.id}`, {share: mine.id, with: [she.id]})
   assert.deepEqual((await call(`/internal/connections?user=${boss.id}`)).data.connections[0].shared, [she.id])
+})
+test("admins look after members, and can't reach the owner or each other", async () => {
+  const as = async (cookies, path, body) => { const {id} = (await call("/internal/session", null, cookies)).data; return (await call(`/internal/${path}?user=${id}`, body)).data }
+  const [ada, bo, cy] = await Promise.all(["ada", "bo1", "cy1"].map(n => call("/api/auth/sign-up/email", account(n)))), id = async who => (await call("/internal/session", null, who.cookies)).data.id
+  const [adaId, boId, cyId] = await Promise.all([id(ada), id(bo), id(cy)]), boss = cookies => call(`/internal/people?user=${bossId}`, cookies)
+  assert.match((await as(ada.cookies, "people", {id: boId, admin: true})).error, /can't/)
+  await boss({id: adaId, admin: true}); await boss({id: boId, admin: true})
+  assert.equal((await call("/internal/session", null, ada.cookies)).data.role, "admin")
+  for (const d of [{remove: bossId}, {reset: bossId}, {remove: boId}, {reset: boId}, {id: bossId, admin: false}]) assert.match((await as(ada.cookies, "people", d)).error, /can't/, JSON.stringify(d))
+  assert.match((await as(ada.cookies, "people", {id: cyId, admin: true})).error, /owner/)
+  assert.match((await as(ada.cookies, "people", {reset: cyId})).reset, /reset/)
+  assert.deepEqual(await as(ada.cookies, "settings"), {open: true}, "mail and Google keys stay with the owner")
+  assert.match((await as(ada.cookies, "settings", {mail: null, open: true})).error, /owner/)
+  assert.equal((await as(ada.cookies, "settings", {open: false})).open, false)
+  const left = (await as(ada.cookies, "people", {remove: cyId})).people
+  assert.ok(!left.some(p => p.id === cyId)); assert.deepEqual(left.slice(0, 3).map(p => p.role), ["owner", "admin", "admin"])
+  assert.equal((await call("/internal/session", null, cy.cookies)).data, null)
+  assert.ok((await boss({id: bossId, admin: false})).data.error)
+  assert.equal((await boss({id: adaId, admin: false})).data.people.find(p => p.id === adaId).role, "member")
+  assert.equal((await boss({remove: boId})).data.people.some(p => p.id === boId), false)
 })
 test("secrets are kept private", () => assert.match(readFileSync(join(process.env.DATA_DIR, "secret"), "utf8"), /^[0-9a-f]{64}$/))

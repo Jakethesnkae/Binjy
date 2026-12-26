@@ -122,11 +122,16 @@ const connections = person => ({
   connections: usable(person).map(c => ({id: c.id, type: c.type, name: c.name, account: c.account, url: c.person === person ? c.url : "", mine: c.person === person, open: open(),
     shared: c.person === person ? all("SELECT person FROM share WHERE connection = ?", c.id).map(s => s.person).filter(p => p !== "*" || !open()) : []})),
 })
+const role = person => one("SELECT role FROM user WHERE id = ?", person)?.role
+// An admin looks after members. Only the owner can touch admins, and nobody can touch the owner.
+const mayChange = (person, other) => ({owner: ["admin", "member"], admin: ["member"]})[role(person)]?.includes(role(other)) ?? false
 const people = () => ({
-  people: all("SELECT id, name, email, role FROM user ORDER BY createdAt"),
+  people: all(`SELECT id, name, email, role, createdAt AS joined, (SELECT MAX(updatedAt) FROM session WHERE userId = user.id) AS seen,
+    (SELECT COUNT(*) FROM connection WHERE person = user.id) AS servers FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
   invites: all("SELECT id, note FROM invite WHERE expires > ? AND role = 'member' ORDER BY expires", Date.now()),
 })
-const settings = () => {
+const settings = person => {
+  if (role(person) !== "owner") return {open: open()}   // the rest can reach everyone's accounts, so it stays with the owner
   const google = setting("google"), m = setting("mail")
   return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
@@ -165,7 +170,13 @@ const internal = {
 
   // Go has already checked that the owner is asking for these.
   "GET people": people,
-  "POST people": async (_, __, d) => {
+  "POST people": async (_, person, d) => {
+    const other = text(d.remove ?? d.reset ?? d.id)
+    if (other && !mayChange(person, other) && !(d.reset && role(person) === "owner")) throw new Refused("You can't change that account")
+    if (typeof d.admin === "boolean") {
+      if (role(person) !== "owner") throw new Refused("Only the owner can choose admins")
+      run("UPDATE user SET role = ? WHERE id = ? AND role <> 'owner'", d.admin ? "admin" : "member", other)
+    }
     let extra = {}
     if (typeof d.invite === "string") extra = {link: `${address()}/#/invite/${invite(text(d.invite, 60) || "Guest", "member", 168)}`}
     if (d.cancel) run("DELETE FROM invite WHERE id = ? AND role = 'member'", text(d.cancel))
@@ -176,7 +187,7 @@ const internal = {
         try { await auth.api.requestPasswordReset({body: {email: user.email}}); extra = {reset: await link, name: user.name} } finally { wanted.delete(user.email) }
       }
     }
-    if (d.remove && one("SELECT 1 FROM user WHERE id = ? AND role = 'member'", text(d.remove))) {
+    if (d.remove && one("SELECT 1 FROM user WHERE id = ? AND role <> 'owner'", text(d.remove))) {
       const {internalAdapter} = await auth.$context
       await internalAdapter.deleteUserSessions(d.remove)
       await internalAdapter.deleteUser(d.remove)
@@ -187,8 +198,9 @@ const internal = {
     return {...extra, ...people()}
   },
 
-  "GET settings": settings,
-  "POST settings": async (_, __, d) => {
+  "GET settings": (_, person) => settings(person),
+  "POST settings": async (_, person, d) => {
+    if (role(person) !== "owner" && Object.keys(d).some(k => k !== "open")) throw new Refused("Only the owner can change that")
     if ("open" in d) set("private", d.open ? null : true)
     if ("google" in d) {
       const id = text(d.google?.id), saved = setting("google")
@@ -212,7 +224,7 @@ const internal = {
       set("address", new URL(text(d.address)).origin)
     }
     await build()
-    return settings()
+    return settings(person)
   },
 }
 

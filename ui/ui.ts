@@ -11,6 +11,7 @@ const store = {get(k: string) { try { return localStorage.getItem(k) } catch { r
 // The Android app adds its name to the browser's, and on a TV also that. It handles binjy: links itself.
 const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent)
 if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "binjy:share?" + encodeURIComponent(url ?? "") }
+if (APP) document.documentElement.dataset.app = ""
 if (TV) document.documentElement.dataset.tv = ""
 
 // What went wrong lately, for View logs. Kept in this tab only, and without anyone's sign-in keys.
@@ -252,6 +253,7 @@ function field(label: string, props: Props<HTMLInputElement>, hint?: string): Fi
 
 // ---------- pages
 let home: Home | null = null, me: User | undefined
+const isAdmin = () => me?.role === "owner" || me?.role === "admin"
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
 const THEMES: Record<string, string> = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
@@ -287,8 +289,9 @@ async function loadHome() {
   home = page; applyPrefs()
   const hidden = prefs.hidden ?? []
   home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
-  const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(me.role === "owner" ? [["activity", "Activity", "activity"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
+  const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
   $("side").replaceChildren(...links.map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
+  mark()
 }
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
@@ -367,7 +370,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   async activity() {
     const d = await api<{items: Watching[], errors: Problem[]}>("/api/activity")
-    return () => show(el("h1", {}, "Activity"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
+    return () => show(bar("Playing on your servers", "#/admin"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
   async item(server, id) {
@@ -499,10 +502,18 @@ const refresh = (box?: HTMLDialogElement) => { box?.close(); return route() }
 const inviteLine = (i: Invited) => line({lead: avatar(i.note), title: i.note, sub: "Invited, not joined yet", onclick: () => {
   const box = sheet(i.note, el("p", {}, "The link was only shown once. If it got lost, cancel this and make a new one."), sureButton("Cancel invite", "Tap again to cancel it", () => api("/api/people", {cancel: i.id}).then(() => refresh(box))))
 }})
-const personLine = (p: User) => line({lead: avatar(p.name), title: p.name, sub: p.role === "owner" ? "Owner" : p.email, onclick: p.role === "owner" ? null : () => {
-  const reset: HTMLButtonElement = el("button", {type: "button", onclick: async () => { const d = await api<{reset: string}>("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
-  const box = sheet(p.name, el("p", {}, p.email), reset, sureButton(`Remove ${p.name}`, "Tap again to remove them", () => api("/api/people", {remove: p.id}).then(() => refresh(box))))
-}})
+const ROLES: Record<string, string> = {owner: "Owner", admin: "Admin"}
+const ago = (when?: string | null) => { if (!when) return ""; const d = Math.floor((Date.now() - +new Date(when)) / 864e5); return d < 1 ? "today" : d < 2 ? "yesterday" : d < 60 ? `${d} days ago` : new Date(when).toLocaleDateString() }
+const personLine = (p: User) => {
+  const change = p.role !== "owner" && (me!.role === "owner" || p.role === "member")
+  return line({lead: avatar(p.name), title: p.name, sub: [ROLES[p.role] ?? "", p.email].filter(Boolean).join(", "), onclick: change ? () => {
+    const reset: HTMLButtonElement = el("button", {type: "button", onclick: async () => { const d = await api<{reset: string}>("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
+    const box = sheet(p.name, el("p", {}, p.email), el("p", {}, [`Joined ${ago(p.joined)}`, p.seen && `last here ${ago(p.seen)}`, plural(p.servers ?? 0, "server", "servers") + " connected"].filter(Boolean).join(", ")),
+      ...(me!.role === "owner" ? [group(option("Admin", "Can see how busy Binjy is, invite, and look after members", el("input", {type: "checkbox", role: "switch", checked: p.role === "admin", onchange: e => { const on = e.target.checked; api("/api/people", {id: p.id, admin: on}).then(() => { p.role = on ? "admin" : "member" }).catch(fail) }})))] : []),
+      reset, sureButton(`Remove ${p.name}`, "Tap again to remove them", () => api("/api/people", {remove: p.id}).then(() => refresh(box))))
+    box.addEventListener("close", () => route())
+  } : null})
+}
 function inviteSheet() {
   const name = field("Who is it for?", {maxLength: 60})
   const f: HTMLFormElement = form([name], "Create link", async () => { const d = await api<{link: string}>("/api/people", {invite: name.input.value}); f.replaceWith(...linkBox("Send them this link. It works once, for 7 days.", d.link)); box.addEventListener("close", () => route()) })
@@ -603,8 +614,8 @@ const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Me
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
-    const {name, email, role} = me!, owner = role === "owner"
-    const [servers, team, set] = await Promise.all([api<{connections: Server[]}>("/api/connections"), owner ? api<Team>("/api/people") : null, owner ? api<Settings>("/api/settings") : null])
+    const {name, email} = me!
+    const servers = await api<{connections: Server[]}>("/api/connections")
     const hidden = home!.libraries.length - myLibraries().length
     return () => show(el("h1", {}, "Settings"),
       ...expired(home!.errors),
@@ -612,11 +623,10 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
-      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
-        ...(team ? [line({lead: pic("people"), title: "People", sub: plural(team.people.length, "person", "people") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/settings/people"})] : [])),
+      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
       el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
-      ...moreSettings(), ...(set ? [el("h2", {}, "This Binjy"), group(...settingLines(set))] : []), aboutLine())
+      ...moreSettings(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     option("Theme", "", choose("theme", Object.entries(THEMES))),
@@ -647,11 +657,6 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
     return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()))
   },
-  async people() {
-    if (me!.role !== "owner") return SETTINGS.menu()
-    const team = await api<Team>("/api/people")
-    return () => show(bar("People", "#/settings"), group(...team.people.map(personLine), ...team.invites.map(inviteLine), line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Invite someone", sub: "Makes a link that works once", onclick: inviteSheet})))
-  },
   async account() {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
@@ -660,12 +665,14 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
 }
-function settingLines(s: Settings) {
+function settingLines(all: Settings) {
+  const s = all as Required<Settings>   // an admin gets only the first one
   const state = (on: unknown) => el("small", {}, on ? "On" : "Off")
   const save = (box: HTMLDialogElement, body: object) => api("/api/settings", body).then(() => refresh(box))
   const off = (what: "google" | "mail", label: string) => sureButton(label, "Tap again to turn it off", () => save(document.querySelector("dialog")!, {[what]: null}))
-  return [
-    option("Anyone can create an account", "Off: only people you invite", el("input", {type: "checkbox", role: "switch", checked: s.open, onchange: e => api("/api/settings", {open: e.target.checked}).then(() => route()).catch(fail)})),
+  const signUps = option("Anyone can create an account", "Off: only people you invite", el("input", {type: "checkbox", role: "switch", checked: s.open, onchange: e => api("/api/settings", {open: e.target.checked}).then(() => route()).catch(fail)}))
+  if (!s.address) return [signUps]
+  return [signUps,
     line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
       const here = location.origin
       const box: HTMLDialogElement = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),
@@ -691,6 +698,11 @@ function settingLines(s: Settings) {
 const fail = (e: unknown) => e instanceof Failure && e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {onclick: route}, "Try again")))
 const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
+// Shows in the menu which page this is.
+function mark() {
+  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name)
+  for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+}
 let visit = 0
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
@@ -710,7 +722,7 @@ async function route() {
       frame(true); render()
       if (!main.querySelector(".hero")) tint()
       document.body.dataset.page = name
-      for (const a of $("side").querySelectorAll("a")) a.hash === "#/" + (name === "connect" ? "settings" : name) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+      mark()
       scrollTo(0, 0)
     }
     "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint) : paint()

@@ -44,7 +44,7 @@ type User struct {
 
 var (
 	errSignIn = errors.New("sign in")
-	errOwner  = errors.New("owner only")
+	errAdmin  = errors.New("admins only")
 )
 
 // version is the commit this was built from. install.sh fills it in.
@@ -136,8 +136,8 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case errors.Is(err, errSignIn):
 		reply(w, 401, object{"error": "Sign in first"})
-	case errors.Is(err, errOwner):
-		reply(w, 403, object{"error": "Only the owner can do this"})
+	case errors.Is(err, errAdmin):
+		reply(w, 403, object{"error": "Only admins can do this"})
 	case errors.Is(err, errGone):
 		reply(w, 404, object{"error": "This link has expired"})
 	case errors.As(err, &user):
@@ -161,10 +161,10 @@ func (a *App) member(next userHandler) handler {
 	}
 }
 
-func (a *App) owner(next userHandler) handler {
+func (a *App) admin(next userHandler) handler {
 	return a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
-		if u.Role != "owner" {
-			return nil, errOwner
+		if u.Role != "owner" && u.Role != "admin" {
+			return nil, errAdmin
 		}
 		return next(w, r, u)
 	})
@@ -327,12 +327,15 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 
-	mux.Handle("GET /api/activity", a.owner(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	mux.Handle("GET /api/activity", a.admin(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		return u.all.Activity(r.Context()), nil
 	}))
+	mux.Handle("GET /api/admin", a.admin(func(http.ResponseWriter, *http.Request, *User) (any, error) {
+		return a.hub.overview(), nil
+	}))
 	for _, path := range []string{"people", "settings"} {
-		mux.Handle("GET /api/"+path, a.owner(a.passOn(path)))
-		mux.Handle("POST /api/"+path, a.owner(a.passOn(path)))
+		mux.Handle("GET /api/"+path, a.admin(a.passOn(path)))
+		mux.Handle("POST /api/"+path, a.admin(a.passOn(path)))
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -479,7 +482,8 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	io.Copy(w, res.Body)
+	n, _ := io.Copy(w, res.Body)
+	a.hub.carried.Add(n)
 }
 
 // ---------- starting up

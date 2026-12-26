@@ -208,7 +208,7 @@ func TestWhoMayDoWhat(t *testing.T) {
 		w.call("", 401, p, object{"server": "P", "id": "7"})
 	}
 	w.call("", 401, "/api/people", object{"invite": "x"})
-	for _, p := range []string{"/api/activity", "/api/people", "/api/settings"} {
+	for _, p := range []string{"/api/activity", "/api/people", "/api/settings", "/api/admin"} {
 		w.call("member", 403, p, nil)
 		w.call("owner", 200, p, nil)
 	}
