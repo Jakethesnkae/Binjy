@@ -163,7 +163,7 @@ function controls(i: Item, chooseTracks?: boolean) {
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = titleOf(i)
   if (chooseTracks) {
-    const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice()) }, 250)
+    const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice(), at) }, 250)
     // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
     const usual = () => !audio.value || audio.value === (i.audio.find(t => t.default) ?? i.audio[0])?.id
     audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()

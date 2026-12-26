@@ -3,6 +3,7 @@ WORKDIR /src/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 COPY ui/*.ts ui/tsconfig.json ./
+COPY ui/lib lib
 RUN npm run build
 
 FROM golang:1.27-alpine AS build

@@ -230,7 +230,11 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	h.prune()
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
-	return object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}, play, nil
+	answer := object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}
+	if play.Sound != nil {
+		answer["sound"] = play.Sound
+	}
+	return answer, play, nil
 }
 
 // StartOwn is StartPlay for the person whose sign-in this is, unless it is shared with them.

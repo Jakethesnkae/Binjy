@@ -10,7 +10,7 @@ const CAN = (() => {
   const sound: Record<string, string> = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
   const mkv: Record<string, string> = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
   return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
-    ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k)]
+    ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k), ...(ENGINE ? ["engine"] : [])]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.
 const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
@@ -33,14 +33,17 @@ const place = () => ({at: video.currentTime, length: Number.isFinite(video.durat
 const tell = () => play && api("/api/ping/" + play.play, place()).catch(() => {})
 const forget = (p?: Play | null, at: object = {}) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify(at)}).catch(() => {})
 
+// Opens a file for our own engine, already at the place where it will start.
+const openIt = async (p: Play, at: number) => { const f = await openFile(new URL(p.direct && await reachable(p.direct) ? p.direct : p.url, location.href).href, p.sound!.track, at, p.sound!.codec); f.ready(at).catch(() => {}); return f }
+
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
 let ready: {key: string, made: number, answer: Promise<Play | null>} | null = null
-function prepare(source: Source) {
+function prepare(source: Source, at = 0) {
   unprepare()
-  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.direct) reachable(p.direct); return p }).catch(() => null)}
+  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.sound) (p.file = openIt(p, at)).catch(() => {}); else if (p.direct) reachable(p.direct); return p }).catch(() => null)}
 }
-function unprepare() { ready?.answer.then(forget); ready = null }
+function unprepare() { ready?.answer.then(p => { p?.file?.then(f => f.close(), () => {}); forget(p) }); ready = null }
 function take(source: Source) {
   if (!ready || ready.key !== JSON.stringify(source) || performance.now() - ready.made > 180000) return null
   const {answer} = ready
@@ -49,7 +52,7 @@ function take(source: Source) {
 }
 
 // ---------- player
-let hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+let hls: Hls | null = null, engine: {stop(): void} | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   pressed = performance.now()
@@ -64,7 +67,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   const mine = session
   const p = await answer ?? await ask(source, plain)
   const direct = !!p.direct && await reachable(p.direct), from = direct ? p.direct! : p.url
-  if (mine !== session) return forget(p)
+  if (mine !== session) { p.file?.then(f => f.close(), () => {}); return forget(p) }
   play = p
   let retries = 3
   // If the quick way doesn't work on this device, ask once more for a plain conversion that plays everywhere.
@@ -78,7 +81,15 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   }
   p.broken = broken
   video.onerror = () => { if (video.getAttribute("src") && !hls) broken("This browser can't play the video.") }
-  if (p.hls && window.Hls?.isSupported()) {
+  if (p.sound) {
+    try {
+      const file = await (p.file ?? openIt(p, start))
+      if (mine !== session || play !== p) return file.close()
+      const run = await runFile(video, file, start, broken)
+      if (mine !== session || play !== p) return run.stop()
+      engine = run
+    } catch (e) { console.warn("engine", e); return broken("This browser can't play the video.") }
+  } else if (p.hls && window.Hls?.isSupported()) {
     // The media server's sign-in is in the address, but its playlists don't always repeat it.
     const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
     const xhrSetup = name && ((x: XMLHttpRequest, url: string) => {
@@ -108,7 +119,7 @@ function unload() {
   const at = place()
   clearInterval(pinger); stay()
   drawing?.stop(); drawing = null
-  hls?.destroy(); hls = null
+  hls?.destroy(); hls = null; engine?.stop(); engine = null
   video.onerror = null; video.removeAttribute("src"); video.load(); video.playbackRate = 1
   forget(play, at); play = null; $("how").textContent = ""
 }

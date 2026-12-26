@@ -127,6 +127,22 @@ type Watching struct {
 	Paused bool   `json:"paused"`
 }
 
+// Sound is a soundtrack inside a file: which one, counting from 0, and its format.
+type Sound struct {
+	Track int    `json:"track"`
+	Codec string `json:"codec"`
+}
+
+// opens says whether the page's own engine can play this file as it is, so nothing has to be converted.
+func (w Want) opens(container, audio string) bool {
+	return w.can("engine") && slices.ContainsFunc(strings.Split(container, ","), func(c string) bool { return slices.Contains(engineFiles, c) }) && slices.Contains(engineSounds, audio)
+}
+
+var (
+	engineFiles  = []string{"mkv", "matroska", "webm", "mp4", "m4v", "mov"}
+	engineSounds = []string{"aac", "mp3", "ac3", "eac3", "dts", "dca", "truehd", "flac", "opus"}
+)
+
 // Play is one viewer's stream. Entry is the only address whose query is allowed;
 // Prefix is the only folder below which further pieces may be fetched.
 type Play struct {
@@ -134,6 +150,7 @@ type Play struct {
 	HLS                            bool
 	How                            string // "original", "copy" (video untouched, repackaged) or "convert"
 	Subs                           *Subtitles
+	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
 	used                           time.Time
 
@@ -626,7 +643,8 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		return nil, userError("The server found nothing playable")
 	}
 	media, part := m.Media[0], m.Media[0].Part[0]
-	playable, firstAudio, audioNow, subNow := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", ""
+	playable, firstAudio, audioNow, subNow, sounds := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", "", []Sound{}
+	sound := &Sound{Codec: media.AudioCodec}
 	audioCodec, burn := media.AudioCodec, w.Sub != ""
 	var subs *Subtitles
 	for _, t := range part.Stream {
@@ -646,11 +664,15 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			if firstAudio == "" {
 				firstAudio = id
 			}
+			sounds = append(sounds, Sound{len(sounds), t.Codec})
 			if t.Selected {
 				audioNow = id
 			}
 			if id == w.Audio {
 				audioCodec = t.Codec
+			}
+			if id == w.Audio || w.Audio == "" && t.Selected {
+				sound = &sounds[len(sounds)-1]
 			}
 		case 3:
 			if t.Selected {
@@ -669,6 +691,13 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
+	untouched := playable && !burn && (w.Kbps == 0 || media.Bitrate <= w.Kbps)
+	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
+	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
+	original := untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
+	if untouched && !original && w.opens(media.Container, sound.Codec) {
+		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound}, nil
+	}
 	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.
 	choice := url.Values{}
 	if w.Audio != "" && w.Audio != audioNow {
@@ -682,10 +711,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			return nil, err
 		}
 	}
-	untouched := playable && !burn && (w.Kbps == 0 || media.Bitrate <= w.Kbps)
-	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
-	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
-	if untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec)) {
+	if original {
 		return &Play{Entry: part.Key, How: "original", Subs: subs}, nil
 	}
 	kbps, size, container, codecs := w.Kbps, "1920x1080", "mpegts", "h264"
@@ -798,6 +824,7 @@ type embySource struct {
 		DeliveryURL string `json:"DeliveryUrl"`
 	}
 	ID                                                  string `json:"Id"`
+	Container                                           string
 	SupportsDirectPlay                                  bool
 	TranscodingURL                                      string `json:"TranscodingUrl"`
 	DefaultAudioStreamIndex, DefaultSubtitleStreamIndex *int
@@ -811,6 +838,31 @@ type embySource struct {
 
 type object = map[string]any
 
+// sound is the soundtrack for the page's own engine, or nil when a browser plays the file by itself.
+func (s embySource) sound(w Want) *Sound {
+	sounds, chosen, video := 0, &Sound{}, "h264"
+	for _, t := range s.MediaStreams {
+		codec := strings.ToLower(t.Codec)
+		if t.Type == "Video" && codec != "" {
+			video = codec
+		}
+		if t.Type != "Audio" {
+			continue
+		}
+		if index := strconv.Itoa(t.Index); index == w.Audio || w.Audio == "" && (sounds == 0 || s.DefaultAudioStreamIndex != nil && *s.DefaultAudioStreamIndex == t.Index) {
+			chosen = &Sound{sounds, codec}
+		}
+		sounds++
+	}
+	container := strings.Split(strings.ToLower(s.Container), ",")
+	plays := chosen.Track == 0 && (chosen.Codec == "" || chosen.Codec == "aac" || chosen.Codec == "mp3" || w.can(chosen.Codec))
+	opens := s.Container == "" || slices.Contains(container, "mp4") || slices.Contains(container, "m4v") || slices.Contains(container, "mkv") && w.can("mkv:"+video)
+	if plays && opens || !w.opens(strings.ToLower(s.Container), chosen.Codec) {
+		return nil
+	}
+	return chosen
+}
+
 // browserProfile tells the server what this browser plays, so it converts as little as it can.
 func (e *EmbyFamily) browserProfile(w Want) object {
 	video, audio := w.among("h264", "hevc", "av1", "vp9"), w.among("aac,mp3", "ac3", "eac3", "opus", "flac")
@@ -823,6 +875,11 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 	}
 	if len(mkv) > 0 {
 		direct = append(direct, object{"Type": "Video", "Container": "mkv", "VideoCodec": strings.Join(mkv, ","), "AudioCodec": audio})
+	}
+	oneSound := []object{{"Condition": "Equals", "Property": "IsSecondaryAudio", "Value": "false", "IsRequired": false}}
+	if w.can("engine") {
+		direct = append(direct, object{"Type": "Video", "Container": strings.Join(engineFiles, ","), "VideoCodec": video, "AudioCodec": strings.Join(engineSounds, ",")})
+		oneSound = []object{}
 	}
 	hls := object{"Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": w.among("aac,mp3", "ac3", "eac3"),
 		"MaxAudioChannels": "6", "MinSegments": 1, "SegmentLength": 3, "BreakOnNonKeyFrames": false}
@@ -856,7 +913,7 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 			// Plain Dolby Vision has no ordinary picture underneath: browsers show it green and purple.
 			{"Type": "Video", "Codec": "hevc", "Conditions": []object{limit("VideoBitDepth", depth("hevc-10")),
 				{"Condition": "NotEquals", "Property": "VideoRangeType", "Value": "DOVI", "IsRequired": false}}},
-			{"Type": "VideoAudio", "Conditions": []object{{"Condition": "Equals", "Property": "IsSecondaryAudio", "Value": "false", "IsRequired": false}}}},
+			{"Type": "VideoAudio", "Conditions": oneSound}},
 		"SubtitleProfiles": subs, "ContainerProfiles": []object{},
 	}
 }
@@ -1073,6 +1130,7 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 	if source.SupportsDirectPlay {
 		q := url.Values{"static": {"true"}, "mediaSourceId": {source.ID}, "playSessionId": {info.PlaySessionID}}
 		play.Entry, play.How = "/Videos/"+w.ID+"/stream?"+q.Encode(), "original"
+		play.Sound = source.sound(w)
 		return play, nil
 	}
 	// Jellyfin writes the id with dashes here, so the allowed folder comes from its own address: /videos/<id>/

@@ -834,3 +834,46 @@ func TestRemember(t *testing.T) {
 		}
 	}
 }
+
+func TestSound(t *testing.T) {
+	all := []string{"mkv:h264", "engine"}
+	h := newHub()
+	w := newWorld(t)
+	plex := adapterFor(Connection{Type: "plex", URL: w.fake(plexRoutes(), "X-Plex-Token"), Token: token, Trusted: true})
+	for _, c := range []struct {
+		id, audio string
+		can       []string
+		want      *Sound
+	}{
+		{"8", "", all, nil}, {"8", "11", all, nil}, {"8", "14", all, &Sound{1, "ac3"}}, // the second soundtrack needs the engine
+		{"8", "", []string{"engine"}, &Sound{0, "aac"}},                // so does a container the browser can't open
+		{"8", "14", []string{"mkv:h264"}, nil}, {"20", "14", all, nil}, // an old page, and a picture the browser can't show
+	} {
+		_, play, err := h.StartPlay(t.Context(), plex, Want{ID: c.id, Audio: c.audio, Can: c.can})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := play.Sound; (got == nil) != (c.want == nil) || got != nil && *got != *c.want || got != nil && play.HLS {
+			t.Errorf("plex %+v: %+v", c, got)
+		}
+	}
+	for _, c := range []struct {
+		source string
+		can    []string
+		audio  string
+		want   *Sound
+	}{
+		{`{"Container":"mkv","MediaStreams":[{"Type":"Video","Codec":"h264"},{"Type":"Audio","Index":1,"Codec":"AC3"}]}`, all, "", &Sound{0, "ac3"}},
+		{`{"Container":"mkv","DefaultAudioStreamIndex":2,"MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"},{"Type":"Audio","Index":2,"Codec":"aac"}]}`, all, "", &Sound{1, "aac"}},
+		{`{"Container":"mkv","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"},{"Type":"Audio","Index":2,"Codec":"dts"}]}`, all, "2", &Sound{1, "dts"}},
+		{`{"Container":"mov,mp4,m4a","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"}]}`, all, "", nil},
+		{`{"Container":"mkv","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"ac3"}]}`, []string{"mkv:h264", "ac3"}, "", nil},
+		{`{"Container":"avi","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"ac3"}]}`, all, "", nil},
+	} {
+		var s embySource
+		json.Unmarshal([]byte(c.source), &s)
+		if got := s.sound(Want{Can: c.can, Audio: c.audio}); (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
+			t.Errorf("%s: %+v", c.source, got)
+		}
+	}
+}

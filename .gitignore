@@ -5,3 +5,4 @@ node_modules/
 
 # built from ui/
 /web/*.js
+/web/lib/mediabunny-*/

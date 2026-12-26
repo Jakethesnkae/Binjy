@@ -1,6 +1,17 @@
 {
   "name": "binjy-ui",
   "private": true,
-  "scripts": {"build": "tsc"},
-  "devDependencies": {"typescript": "7.1.2"}
+  "scripts": {
+    "build": "tsc && esbuild lib/*.js --bundle --splitting --format=esm --minify --target=es2022 --outdir=../web/lib/mediabunny-1.66.8 --log-level=error",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@mediabunny/aac-encoder": "1.66.8",
+    "@mediabunny/ac3": "1.66.8",
+    "@mediabunny/dts": "1.66.8",
+    "@mediabunny/truehd": "1.66.8",
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.8",
+    "typescript": "7.1.2"
+  }
 }
