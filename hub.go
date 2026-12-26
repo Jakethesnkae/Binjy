@@ -132,9 +132,22 @@ func tag(a Adapter, cards []Card) []Card {
 }
 
 func (all sources) Home(ctx context.Context) any {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second) // for both rounds together
+	defer cancel()
 	var ask []job[[]Library]
 	for _, a := range all {
 		ask = append(ask, job[[]Library]{a, a.Libraries})
+	}
+	// Plex makes its rows without knowing the libraries, so it can work on both at once.
+	early := map[Adapter][]RowJob{}
+	for _, a := range all {
+		if p, ok := a.(*Plex); ok {
+			for _, run := range p.Rows(nil) {
+				started := sync.OnceValues(func() ([]Row, error) { return run(ctx) })
+				go started()
+				early[a] = append(early[a], func(context.Context) ([]Row, error) { return started() })
+			}
+		}
 	}
 	found, problems := gather(ctx, ask)
 	libraries := []Library{}
@@ -148,7 +161,11 @@ func (all sources) Home(ctx context.Context) any {
 			found[n][i].Server, found[n][i].ServerName = c.ID, c.Name
 		}
 		libraries = append(libraries, found[n]...)
-		for _, run := range a.Rows(found[n]) {
+		jobs := early[a]
+		if jobs == nil {
+			jobs = a.Rows(found[n])
+		}
+		for _, run := range jobs {
 			rowJobs = append(rowJobs, job[[]Row]{a, run})
 		}
 	}

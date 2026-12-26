@@ -3,7 +3,7 @@
 // of it from exactly where it's needed, so playback starts before a whole piece as a server would cut it has arrived.
 type Bunny = typeof import("mediabunny")
 type Packet = import("mediabunny").EncodedPacket
-type Sound = {codec: string, config: AudioDecoderConfig | null, same: boolean, channels: number, rate: number}
+type Sound = {codec: string, config: AudioDecoderConfig | null, same: boolean, channels: number, rate: number, lower: boolean}
 type Opened = {lib: Bunny, length: number, video: {codec: string, config: VideoDecoderConfig}, sound: Sound | null, close(): void, spare?: ReturnType<typeof asAAC>,   // a sound converter that's already running
   /** Everything from the last whole picture before a moment on, in the order of the file. */
   packets(from: number): AsyncGenerator<[kind: "video" | "audio", packet: Packet]>, ready(at: number): Promise<unknown>}
@@ -35,7 +35,7 @@ async function openFile(url: string, nth: number, at: number, soundCodec = ""): 
     let sound: Sound | null = null
     if (track) {
       const codec = await track.getCodec() as string, config = await track.getDecoderConfig(), same = fits("audio", config?.codec)
-      sound = {codec, config, same, channels: Math.min(6, await track.getNumberOfChannels()), rate: Math.min(48000, await track.getSampleRate())}
+      sound = {codec, config, same, channels: Math.min(6, await track.getNumberOfChannels()), rate: Math.min(48000, await track.getSampleRate()), lower: await track.getSampleRate() > 48000}
       if (!same) {
         if (!DECODERS[codec]) throw Error("no decoder for " + codec);
         const [decoder, encoder] = await (parts ?? Promise.all([part(DECODERS[codec]), part("aac")]))
@@ -113,8 +113,33 @@ function piece(packets: Packet[], scale: number, turn: number): Piece {
 }
 
 // ---------- sound the browser can't play becomes AAC
-async function toAAC(lib: Bunny, {channels, rate}: Sound, onEncodedPacket: (p: Packet, meta?: EncodedAudioChunkMetadata) => void) {
-  const source = new lib.AudioSampleSource({codec: "aac", quality: new lib.Quality({bitrate: channels * 64000}), transform: {numberOfChannels: channels, sampleRate: rate}, onEncodedPacket})
+/** Films keep times in whole milliseconds, but the sound comes in finer slices. Placing each at its own time would leave clicks,
+ * so slices follow each other exactly, unless the file really has a gap. */
+function inLine() {
+  let next: number | null = null
+  return (s: import("mediabunny").AudioSample) => {
+    if (next !== null && Math.abs(s.timestamp - next) < .1) s.setTimestamp(next)
+    next = s.timestamp + s.numberOfFrames / s.sampleRate
+  }
+}
+/** 6.1 and 7.1 become 5.1, with the extra speakers mixed into the ones behind you. */
+function toSix(lib: Bunny, s: import("mediabunny").AudioSample) {
+  const from = s.numberOfChannels, n = s.numberOfFrames
+  if (from <= 6) return s
+  const all = new Float32Array(n * from), out = new Float32Array(n * 6), half = Math.SQRT1_2
+  s.copyTo(all, {planeIndex: 0, format: "f32"})
+  for (let i = 0, a = 0, b = 0; i < n; i++, a += from, b += 6) {
+    for (let c = 0; c < 4; c++) out[b + c] = all[a + c]
+    // 7.1 ends with back left, back right, side left, side right; 6.1 with back, side left, side right
+    out[b + 4] = from === 7 ? all[a + 5] + half * all[a + 4] : half * (all[a + 4] + all[a + 6])
+    out[b + 5] = from === 7 ? all[a + 6] + half * all[a + 4] : half * (all[a + 5] + all[a + 7])
+  }
+  const six = new lib.AudioSample({format: "f32", sampleRate: s.sampleRate, numberOfChannels: 6, timestamp: s.timestamp, data: out})
+  s.close()
+  return six
+}
+async function toAAC(lib: Bunny, {channels, rate, lower}: Sound, onEncodedPacket: (p: Packet, meta?: EncodedAudioChunkMetadata) => void) {
+  const source = new lib.AudioSampleSource({codec: "aac", quality: new lib.Quality({bitrate: channels * 64000}), ...(lower && {transform: {sampleRate: rate}}), onEncodedPacket})
   const output = new lib.Output({target: new lib.NullTarget(), format: new lib.Mp4OutputFormat({fastStart: "fragmented"})})
   output.addAudioTrack(source); await output.start()
   return {source, output}
@@ -125,7 +150,8 @@ async function asAAC({lib, sound}: Pick<Opened, "lib" | "sound">) {
   if (!Decoder) throw Error("no decoder for " + codec)
   let known: unknown, made: [Packet, unknown][] = [], last: Promise<unknown> = Promise.resolve(), wrong: unknown
   const {source, output} = await toAAC(lib, sound!, (p, meta) => { known ??= meta?.decoderConfig; made.push([p, known]) })
-  const decoder = Object.assign(new Decoder(), {codec, config, onError: (e: unknown) => { wrong = e }, onSample: (s: import("mediabunny").AudioSample) => { last = last.then(() => source.add(s)).finally(() => s.close()); last.catch(e => { wrong = e }) }})
+  const place = inLine()
+  const decoder = Object.assign(new Decoder(), {codec, config, onError: (e: unknown) => { wrong = e }, onSample: (sample: import("mediabunny").AudioSample) => { place(sample); const s = toSix(lib, sample); last = last.then(() => source.add(s)).finally(() => s.close()); last.catch(e => { wrong = e }) }})
   await decoder.init()
   return {
     async add(p: Packet) { await decoder.decode(p); await last; if (wrong) throw wrong; return made.splice(0) },

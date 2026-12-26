@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const convertKbps = 12000 // for video the server has to convert when no limit was chosen
+const convertKbps = 20000 // for video the server has to convert when no limit was chosen; as much as Plex itself gives 1080p
 
 // Want is what one viewer asks for, and what their browser can do.
 type Want struct {
@@ -502,13 +502,17 @@ func (p *Plex) Libraries(ctx context.Context) ([]Library, error) {
 	return out, err
 }
 
-func (p *Plex) Rows(libraries []Library) []RowJob {
+func (p *Plex) Rows([]Library) []RowJob {
 	return []RowJob{
 		func(ctx context.Context) ([]Row, error) { return p.hubs(ctx, "/hubs/continueWatching") },
 		func(ctx context.Context) ([]Row, error) {
 			rows, err := p.hubs(ctx, "/hubs/promoted")
 			if err != nil || len(rows) > 0 {
 				return rows, err
+			}
+			libraries, err := p.Libraries(ctx)
+			if err != nil {
+				return nil, err
 			}
 			for _, job := range recentRows(libraries, p.recent) {
 				more, err := job(ctx)

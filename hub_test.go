@@ -735,9 +735,9 @@ func TestPlexSignIn(t *testing.T) {
 
 // A slow relay still counts, and a server that can't be reached says why.
 func TestPlexReach(t *testing.T) {
-	old := plexPatience
-	plexPatience = 900 * time.Millisecond
-	t.Cleanup(func() { plexPatience = old })
+	old := answerTime
+	answerTime = 900 * time.Millisecond
+	t.Cleanup(func() { answerTime = old })
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { io.WriteString(rw, `{"data":{}}`) }))
 	t.Cleanup(auth.Close)
 	auther, _ := url.Parse(auth.URL)
@@ -759,6 +759,7 @@ func TestPlexReach(t *testing.T) {
 		connections, presence, want string
 	}{
 		{at(closed, "") + "," + at(server("m1", 500*time.Millisecond, 200), "relay"), "true", ""},
+		{at(server("m1", 5*time.Second, 200), "") + "," + at(server("m1", 0, 200), ""), "true", ""}, // doesn't wait for the silent one
 		{at(closed, ""), "false", "offline"},
 		{at(closed, "local"), "true", "own home network"},
 		{at(closed, ""), "true", "refused"},
@@ -767,12 +768,16 @@ func TestPlexReach(t *testing.T) {
 		{at(server("m1", 1200*time.Millisecond, 200), ""), "true", "in time"},
 	} {
 		var servers []plexServer
+		began := time.Now()
 		if err := json.Unmarshal([]byte(`[{"name":"Den","owned":true,"clientIdentifier":"m1","accessToken":"x","presence":`+c.presence+`,"connections":[`+c.connections+`]}]`), &servers); err != nil {
 			t.Fatal(err)
 		}
 		err := app.addPlexServer(t.Context(), &User{ID: "u", Role: "owner"}, &plexPin{client: "c"}, servers, "m1")
 		if got := fmt.Sprint(err); (c.want == "") != (err == nil) || !strings.Contains(got, c.want) && err != nil || strings.Contains(got, "127.0.0.1") {
 			t.Errorf("wanted %q, got %v", c.want, err)
+		}
+		if took := time.Since(began); err == nil && took > 850*time.Millisecond {
+			t.Errorf("took %v for %s", took, c.connections)
 		}
 	}
 }

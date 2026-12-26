@@ -28,7 +28,7 @@ class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
 const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
 async function api<T = unknown>(path: string, body?: object): Promise<T> {
-  const asked = performance.now(), r = await fetch(path, body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})
+  const asked = performance.now(), r = await fetch(path, {cache: "no-store", ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
@@ -281,23 +281,36 @@ function myLibraries(all?: boolean) {
   const order = prefs.order ?? [], place = (l: Library) => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
   return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => place(a) - place(b))
 }
-async function loadHome() {
+/** Who is here and what they like. Quick, because no media server is asked. */
+async function loadMe() {
   me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
   if (!me) throw failure("Sign in first", 401)
-  const [mine, page] = await Promise.all([api<Prefs | null>("/api/prefs"), api<Home>("/api/home")])
+  const mine = await api<Prefs | null>("/api/prefs")
   if (!saving) prefs = mine ?? {}   // unless a change is still on its way
-  home = page; applyPrefs()
-  const hidden = prefs.hidden ?? []
-  home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
+  applyPrefs()
   const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
   $("side").replaceChildren(...links.map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
   mark()
+}
+let loading: Promise<unknown> | null = null
+/** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
+const wantHome = async () => { home || await loadHome() }
+/** Pages that ask at the same time share one answer. */
+function loadHome() {
+  const mine: Promise<unknown> = loading ??= askHome().finally(() => { if (loading === mine) loading = null })
+  return mine
+}
+async function askHome() {
+  const [page] = await Promise.all([api<Home>("/api/home"), loadMe()])
+  home = page
+  const hidden = prefs.hidden ?? []
+  home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
 }
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
-const forgetHome = () => { home = null; store.set("home", "") }
+const forgetHome = () => { home = loading = null; store.set("home", "") }
 async function freshHome(): Promise<Kept> {
   await loadHome()
   const page = home!, first = page.rows[0]?.items[0], now = {user: me!.id, page, top: first && await getItem(first.server, first.id).catch(() => undefined)}
@@ -332,6 +345,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return homePage(old)
   },
   async lib(server, id) {
+    await wantHome()
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const all = grid([]), more = el("button", {}, "Show more")
@@ -616,9 +630,9 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
     const {name, email} = me!
     const servers = await api<{connections: Server[]}>("/api/connections")
-    const hidden = home!.libraries.length - myLibraries().length
+    const hidden = home ? home.libraries.length - myLibraries().length : 0
     return () => show(el("h1", {}, "Settings"),
-      ...expired(home!.errors),
+      ...expired(home?.errors ?? []),
       group(line({lead: pic("settings"), title: "General", sub: "What opens first", href: "#/settings/general"}),
         line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
@@ -637,7 +651,8 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
-  libraries() {
+  async libraries() {
+    await wantHome()
     const list = el("div", {className: "group"})
     const draw = (focus?: [number, number]) => {
       const mine = myLibraries(true), hidden = prefs.hidden ?? []
@@ -714,7 +729,7 @@ async function route() {
   // The old page stays until the new one is ready; only a slow one gets a placeholder.
   const slow = setTimeout(() => mine === visit && show(el("div", {className: "ghost", role: "status", ariaLabel: "Loading"})), main.children.length ? 400 : 0)
   try {
-    if (!home && name) await loadHome()
+    if (!home && name) { await loadMe(); wantHome().catch(() => {}) }
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex

@@ -21,8 +21,36 @@ import (
 // Variables only so that tests can stand in for Plex's website.
 var plexTV, plexClients = "https://plex.tv", "https://clients.plex.tv"
 
-// How long to wait for any of a Plex server's addresses. Plex's own app gives a relay as long.
-var plexPatience = 25 * time.Second
+// How long to wait for a server that doesn't answer.
+var answerTime = 10 * time.Second
+
+// first makes every try at once, the best one first in the list, and gives the best that worked. After one works it only
+// waits a little longer for a better one, so nobody waits for an address that will never answer.
+func first(n int, longer func(i int) time.Duration, try func(i int) error) (best int, errs []error) {
+	type result struct {
+		at  int
+		err error
+	}
+	done := make(chan result, n)
+	for i := range n {
+		go func() { done <- result{i, try(i)} }()
+	}
+	best, errs = -1, make([]error, n)
+	var enough <-chan time.Time
+	for left := n; left > 0 && best != 0; {
+		select {
+		case <-enough:
+			return best, errs
+		case r := <-done:
+			left--
+			errs[r.at] = r.err
+			if r.err == nil && (best < 0 || r.at < best) {
+				best, enough = r.at, time.After(longer(r.at))
+			}
+		}
+	}
+	return best, errs
+}
 
 var errOther = errors.New("another server answered")
 
@@ -30,6 +58,7 @@ type plexPin struct {
 	user, client, code, token string
 	id                        int
 	made                      time.Time
+	found                     map[string]func() (string, error) // the address of each server, looked for since the list was shown
 }
 
 func (u *User) trusts(address string) bool {
@@ -89,19 +118,23 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 		return nil, err
 	}
 	c := Connection{Type: kind}
-	for _, address := range tries {
-		c.URL, c.Trusted = address, u.trusts(address)
+	names := make([]string, len(tries))
+	probe, cancel := context.WithTimeout(ctx, answerTime)
+	defer cancel()
+	best, errs := first(len(tries), func(int) time.Duration { return time.Second }, func(i int) error {
 		var info struct{ ServerName, Version string }
-		short, cancel := context.WithTimeout(ctx, 12*time.Second)
-		err = fetch(short, c.client(), "GET", address+"/System/Info/Public", nil, nil, &info)
-		cancel()
-		if err == nil && info.Version != "" {
-			c.Name = info.ServerName
-			break
+		try := Connection{URL: tries[i], Trusted: u.trusts(tries[i])}
+		err := fetch(probe, try.client(), "GET", try.URL+"/System/Info/Public", nil, nil, &info)
+		if err == nil && info.Version == "" {
+			err = errOther
 		}
-		if err == nil {
-			err = errors.New("something else answered")
-		}
+		names[i] = info.ServerName
+		return err
+	})
+	if best >= 0 {
+		c.URL, c.Trusted, c.Name = tries[best], u.trusts(tries[best]), names[best]
+	} else {
+		err = errs[len(errs)-1]
 	}
 	var private userError
 	if errors.As(err, &private) {
@@ -238,6 +271,7 @@ func (a *App) checkPlex(_ http.ResponseWriter, r *http.Request, u *User) (any, e
 	}
 	out := []object{}
 	for _, s := range servers {
+		go a.lookFor(u, pin, s)()
 		out = append(out, object{"id": s.ClientIdentifier, "name": s.Name, "owned": s.Owned})
 	}
 	return object{"approved": pin.token != "", "servers": out}, nil
@@ -278,10 +312,35 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		return userError("Pick a server from the list")
 	}
 	s := servers[at]
-	s.Connections = slices.Concat(s.Connections, ownDomains(s.Connections))
-	// Plex lists every address of a server. Try them all, then take the best that answered: home network, direct (secure first), relay.
-	rank := func(i int) int {
-		switch c := s.Connections[i]; {
+	address, err := a.lookFor(u, pin, s)()
+	if err != nil {
+		a.mu.Lock()
+		delete(pin.found, id) // look again next time
+		a.mu.Unlock()
+		return err
+	}
+	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken}, "")
+	return err
+}
+
+// lookFor gives the search for a server's address, which runs only once however often it's asked for.
+func (a *App) lookFor(u *User, pin *plexPin, s plexServer) func() (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if pin.found == nil {
+		pin.found = map[string]func() (string, error){}
+	}
+	if pin.found[s.ClientIdentifier] == nil {
+		pin.found[s.ClientIdentifier] = sync.OnceValues(func() (string, error) { return findPlex(u, pin.client, s) })
+	}
+	return pin.found[s.ClientIdentifier]
+}
+
+// findPlex tries every address Plex lists for a server and takes the best that answers: home network, direct (secure first), relay.
+func findPlex(u *User, client string, s plexServer) (string, error) {
+	all := slices.Concat(s.Connections, ownDomains(s.Connections))
+	rank := func(c plexAddress) int {
+		switch {
 		case c.Relay:
 			return 3
 		case c.Local:
@@ -291,53 +350,39 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		}
 		return 2
 	}
-	probe, cancel := context.WithTimeout(ctx, plexPatience)
+	slices.SortStableFunc(all, func(x, y plexAddress) int { return rank(x) - rank(y) })
+	probe, cancel := context.WithTimeout(context.Background(), answerTime)
 	defer cancel()
-	type result struct {
-		at  int
-		err error
+	best, errs := first(len(all), func(i int) time.Duration {
+		if all[i].Relay { // slow to watch through, so give a direct address a real chance
+			return answerTime / 3
+		}
+		return answerTime / 20
+	}, func(i int) error {
+		address := strings.TrimRight(all[i].URI, "/")
+		try := Connection{URL: address, Trusted: u.trusts(address)}
+		var answer struct {
+			MediaContainer struct{ MachineIdentifier string }
+		}
+		err := fetch(probe, try.client(), "GET", address+"/identity", plexHeaders(client, ""), nil, &answer)
+		if err == nil && answer.MediaContainer.MachineIdentifier != s.ClientIdentifier {
+			err = errOther
+		}
+		return err
+	})
+	if best >= 0 {
+		return strings.TrimRight(all[best].URI, "/"), nil
 	}
-	works := make(chan result, len(s.Connections))
-	for i, c := range s.Connections {
-		go func() {
-			address := strings.TrimRight(c.URI, "/")
-			try := Connection{URL: address, Trusted: u.trusts(address)}
-			var answer struct {
-				MediaContainer struct{ MachineIdentifier string }
-			}
-			err := fetch(probe, try.client(), "GET", address+"/identity", plexHeaders(pin.client, ""), nil, &answer)
-			if err == nil && answer.MediaContainer.MachineIdentifier != id {
-				err = errOther
-			}
-			works <- result{i, err}
-		}()
-	}
-	// Relays and faraway servers can be slow, so wait long for a first answer but only briefly for a better one.
-	best, enough := -1, time.After(plexPatience/3)
 	var direct, relay error
-	for left := len(s.Connections); left > 0 && (best < 0 || enough != nil); {
-		select {
-		case <-enough:
-			enough = nil
-		case r := <-works:
-			left--
-			switch c := s.Connections[r.at]; {
-			case r.err == nil:
-				if best < 0 || rank(r.at) < rank(best) {
-					best = r.at
-				}
-			case c.Relay:
-				relay = r.err
-			case !c.Local && (direct == nil || errors.As(r.err, new(statusError))): // an answer says more than silence
-				direct = r.err
-			}
+	for i, c := range all {
+		switch {
+		case c.Relay:
+			relay = errs[i]
+		case !c.Local && (direct == nil || errors.As(errs[i], new(statusError))): // an answer says more than silence
+			direct = errs[i]
 		}
 	}
-	if best < 0 {
-		return userError(unreached(s, direct, relay))
-	}
-	_, err := a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: strings.TrimRight(s.Connections[best].URI, "/"), Token: s.AccessToken}, "")
-	return err
+	return "", userError(unreached(s, direct, relay))
 }
 
 // unreached says why none of a server's addresses worked, as far as Binjy can tell. It never names an address.
