@@ -289,6 +289,7 @@ func send(ctx context.Context, client *http.Client, method, address string, h ht
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", "Binjy") // Go's own name is often turned away as a bot
 	for k, v := range h {
 		req.Header[k] = v
 	}

@@ -179,10 +179,28 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 type plexServer struct {
 	Name, Provides, ClientIdentifier, AccessToken string
 	Owned, Presence                               bool
-	Connections                                   []struct {
-		URI          string
-		Local, Relay bool
+	Connections                                   []plexAddress
+}
+
+type plexAddress struct {
+	URI          string
+	Local, Relay bool
+}
+
+// ownDomains gives the plain https address of every domain in the list. Plex adds its own port to a custom domain
+// that was entered without one, though such a domain usually answers on the normal https port.
+func ownDomains(listed []plexAddress) (out []plexAddress) {
+	for _, c := range listed {
+		p, err := url.Parse(c.URI)
+		if err != nil || c.Relay || net.ParseIP(p.Hostname()) != nil || !strings.Contains(p.Hostname(), ".") || strings.HasSuffix(p.Hostname(), ".plex.direct") {
+			continue
+		}
+		plain := plexAddress{URI: "https://" + p.Hostname() + strings.TrimRight(p.Path, "/")}
+		if strings.TrimRight(c.URI, "/") != plain.URI && !slices.Contains(out, plain) {
+			out = append(out, plain)
+		}
 	}
+	return out
 }
 
 // plexServers lists the servers this approval gives, or nil while the person hasn't approved yet.
@@ -260,15 +278,18 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		return userError("Pick a server from the list")
 	}
 	s := servers[at]
-	// Plex lists every address of a server. Try them all, then take the best that answered: home network, direct, relay.
+	s.Connections = slices.Concat(s.Connections, ownDomains(s.Connections))
+	// Plex lists every address of a server. Try them all, then take the best that answered: home network, direct (secure first), relay.
 	rank := func(i int) int {
 		switch c := s.Connections[i]; {
 		case c.Relay:
-			return 2
+			return 3
 		case c.Local:
 			return 0
+		case strings.HasPrefix(c.URI, "https:"):
+			return 1
 		}
-		return 1
+		return 2
 	}
 	probe, cancel := context.WithTimeout(ctx, plexPatience)
 	defer cancel()
@@ -307,7 +328,7 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 				}
 			case c.Relay:
 				relay = r.err
-			case !c.Local:
+			case !c.Local && (direct == nil || errors.As(r.err, new(statusError))): // an answer says more than silence
 				direct = r.err
 			}
 		}
@@ -329,7 +350,7 @@ func unreached(s plexServer, direct, relay error) string {
 		return "Plex says " + s.Name + " is offline. " + who + " turn it on, or check its internet connection"
 	}
 	if direct == nil && relay == nil {
-		return s.Name + " can only be reached from its own home network. " + who + " turn on Remote Access in Plex's settings"
+		return s.Name + " can only be reached from its own home network. " + who + " turn on Remote Access in Plex, or enter the server's domain there under Network, Custom server access URLs"
 	}
 	why := direct
 	if why == nil {
@@ -353,5 +374,5 @@ func unreached(s plexServer, direct, relay error) string {
 	case errors.Is(why, syscall.ENETUNREACH), errors.Is(why, syscall.EHOSTUNREACH):
 		reason = "there's no route to its address"
 	}
-	return s.Name + " is online, but Binjy's server couldn't connect: " + reason + ". " + who + " check Remote Access in Plex's settings"
+	return s.Name + " is online, but Binjy's server couldn't connect: " + reason + ". " + who + " check Remote Access in Plex, or the domain there under Network, Custom server access URLs"
 }

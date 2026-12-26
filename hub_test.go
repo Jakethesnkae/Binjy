@@ -777,6 +777,16 @@ func TestPlexReach(t *testing.T) {
 	}
 }
 
+func TestOwnDomains(t *testing.T) {
+	got := ownDomains([]plexAddress{
+		{URI: "https://plex.example.com:32400"}, {URI: "http://plex.example.com:80"}, {URI: "https://media.example.com:8443/plex/"}, {URI: "https://done.example.com"},
+		{URI: "https://203-0-113-5.abc.plex.direct:32400"}, {URI: "http://203.0.113.5:32400"}, {URI: "http://[2001:db8::1]:32400"}, {URI: "http://tower:32400", Local: true}, {URI: "https://relay.example.com:8443", Relay: true}})
+	want := []plexAddress{{URI: "https://plex.example.com"}, {URI: "https://media.example.com/plex"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v", got)
+	}
+}
+
 // Video goes straight from the media server only to the person whose sign-in it is.
 func TestDirect(t *testing.T) {
 	w := newWorld(t)
