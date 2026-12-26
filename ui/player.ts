@@ -75,13 +75,13 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   play = p
   let retries = 3
   // If the quick way doesn't work on this device, ask once more for a plain conversion that plays everywhere.
-  const broken = (text: string) => {
+  const broken = (text: string, hopeless = false) => {
     if (mine !== session || play !== p) return
-    if (direct) reached.set(new URL(from).origin, Promise.resolve(false))   // from now on through Binjy, starting with this one
+    if (direct && !hopeless) reached.set(new URL(from).origin, Promise.resolve(false))   // from now on through Binjy, starting with this one
     else if (plain) return playerFail(Error(text))
     const at = video.currentTime || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
     unload(); box.classList.add("busy"); pressed = performance.now()
-    begin(source, at, direct ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
+    begin(source, at, direct && !hopeless ? plain : true).then(() => { if (!room && on) video.play().catch(() => {}) }).catch(playerFail)
   }
   p.broken = broken
   video.onerror = () => { if (video.getAttribute("src") && !hls) broken("This browser can't play the video.") }

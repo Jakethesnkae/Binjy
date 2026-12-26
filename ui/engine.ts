@@ -12,7 +12,7 @@ type Piece = {bytes: Uint8Array<ArrayBuffer>, from: number, to: number}
 const PARTS = "/lib/mediabunny-1.66.8/", Pieces = window.ManagedMediaSource ?? window.MediaSource
 const ENGINE = !!Pieces?.isTypeSupported('video/mp4; codecs="avc1.640028"') && !!window.WebAssembly
 const part = (name: string): Promise<{register(): void}> => import(`${PARTS}${name}.js`)
-const AHEAD = 40, BEHIND = 30   // seconds kept loaded around where you are
+const TOO_LARGE = "too large for this browser", AHEAD = 40, BEHIND = 30   // seconds kept loaded around where you are
 
 const fits = (kind: string, name?: string) => !!name && Pieces!.isTypeSupported(`${kind}/mp4; codecs="${name}"`)
 const DECODERS: Record<string, string> = {ac3: "ac3", eac3: "ac3", dts: "dts", dca: "dts", truehd: "truehd"}
@@ -161,13 +161,13 @@ async function asAAC({lib, sound}: Pick<Opened, "lib" | "sound">) {
 }
 
 /** Plays an opened file in a video element. Skipping works as with any other video. */
-async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (why: string) => void) {
+async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (why: string, hopeless: boolean) => void) {
   const {lib, sound} = file, media = new Pieces!(), address = URL.createObjectURL(media)
   let turn = 0, over = false, begun = start, wakeUp = () => {}
   type Lane = {buffer: SourceBuffer, to: number, busy: Promise<unknown>, kind: "video" | "audio", codec: string, scale: number}
   const lanes: Lane[] = []
   const stop = () => { if (over) return; over = true; turn++; wakeUp(); video.removeEventListener("seeking", seeking); video.removeEventListener("timeupdate", moved); URL.revokeObjectURL(address); file.close(); video.disableRemotePlayback = false }
-  const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed("The video stopped loading. Go back and try again.") } }
+  const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed("The video stopped loading. Go back and try again.", (e as Error).message === TOO_LARGE) } }
 
   const change = (lane: Lane, what: (b: SourceBuffer) => void) => lane.busy = lane.busy.catch(() => {}).then(() => new Promise<void>((ok, no) => {
     if (over || media.readyState === "closed") return ok()
@@ -176,12 +176,22 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
     lane.buffer.addEventListener("updateend", good); lane.buffer.addEventListener("error", bad)
     try { what(lane.buffer) } catch (e) { done(() => no(e))() }
   }))
+  // Letting go of video always goes on to the next whole picture. Up to one that has been shown already, or the part that's playing would go too.
+  let whole: number[] = [], ahead = AHEAD
+  const free = async (lane: Lane, before: number) => {
+    const edge = Math.max(-1, ...whole.filter(at => at <= before)), has = lane.buffer.buffered
+    if (!has.length || edge <= has.start(0) + .1) return
+    whole = whole.filter(at => at >= edge)
+    await change(lane, b => b.remove(0, edge - .001))
+  }
   const put = async (lane: Lane, bytes: Uint8Array<ArrayBuffer>, mine: number) => {
-    for (;;) try { return await change(lane, b => b.appendBuffer(bytes)) } catch (e) {
+    for (let stuck = 0; ;) try { return await change(lane, b => b.appendBuffer(bytes)) } catch (e) {
       if ((e as Error).name !== "QuotaExceededError") throw e
-      if (video.currentTime > 5) await change(lane, b => b.remove(0, video.currentTime - 3))   // full: let go of what has been watched, then try again
+      ahead = Math.max(6, Math.min(ahead, lane.to - video.currentTime - 1))   // very large films: keep less from now on
+      await free(lane, video.currentTime - .5)   // full: let go of what has been watched, then try again
       await new Promise(ok => setTimeout(ok, 500))
       if (mine !== turn) return
+      if (!video.paused && video.readyState < 3 && ++stuck > 10) throw Error(TOO_LARGE)   // not even one stretch fits, so let the server make it smaller
     }
   }
   const feed = async (from: number, mine: number) => {
@@ -191,11 +201,12 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
       const list = g.list.splice(0), {lane} = g
       if (!list.length || mine !== turn) return
       if (!lane.scale) { const head = await heading(lib, lane.kind, lane.codec, list[0], g.config); lane.scale = head.scale; await put(lane, head.bytes, mine) }
+      if (lane.kind === "video") for (const p of list) if (p.type === "key") whole.push(p.timestamp)
       const next = piece(list, lane.scale, ++count)
       if (mine !== turn) return
       await put(lane, next.bytes, mine)
       if (mine === turn) lane.to = next.to
-      if (lane.buffer.buffered.length && lane.buffer.buffered.start(0) < video.currentTime - BEHIND * 2) await change(lane, b => b.remove(0, video.currentTime - BEHIND))
+      if (lane.buffer.buffered.length && lane.buffer.buffered.start(0) < video.currentTime - BEHIND * 2) await free(lane, video.currentTime - BEHIND)
     }
     const collect = async (kind: "video" | "audio", packet: Packet, config: unknown) => {
       const g = groups.get(kind)
@@ -211,7 +222,7 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
     try {
       for await (const [kind, packet] of file.packets(from)) {
         if (mine !== turn) return
-        while (packet.timestamp > video.currentTime + AHEAD && mine === turn) await new Promise<void>(ok => { wakeUp = ok; setTimeout(ok, 1000) })
+        while (packet.timestamp > video.currentTime + ahead && mine === turn) await new Promise<void>(ok => { wakeUp = ok; setTimeout(ok, 1000) })
         if (kind === "video") await collect(kind, packet, file.video.config)
         else if (!aac) await collect(kind, packet, sound!.config)
         else for (const [p, c] of await aac.add(packet)) await collect(kind, p, c)
