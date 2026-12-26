@@ -107,7 +107,10 @@ alone() {
   if [ -n "$(ss -Hltn 'sport = :80')" ] && ! systemctl -q is-active nginx; then die "something else already uses port 80, so nginx can't. Binjy itself is running on port 8842"; fi
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q && apt-get install -y -q nginx certbot python3-certbot-nginx curl
-  [ -e /etc/nginx/conf.d/binjy.conf ] || curl -fsSL "https://raw.githubusercontent.com/${BINJY_REPO:-Jakethesnkae/Binjy}/$REF/nginx.conf" | sed "s/app\.metadb\.net/$SITE/" >/etc/nginx/conf.d/binjy.conf
+  if [ ! -s /etc/nginx/conf.d/binjy.conf ]; then
+    # From the image that was just built, so there is nothing more to download.
+    docker run --rm --entrypoint cat binjy nginx.conf | sed "s/app\.metadb\.net/$SITE/" >/tmp/binjy.conf && install -m 644 /tmp/binjy.conf /etc/nginx/conf.d/binjy.conf
+  fi
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
   [ "${BINJY_CERT:-1}" = 0 ] || certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$SITE"
 }

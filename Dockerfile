@@ -21,6 +21,7 @@ COPY auth/package.json auth/package-lock.json auth/
 RUN npm ci --prefix auth --omit=dev
 COPY auth/server.mjs auth/
 COPY --from=build /binjy .
+COPY nginx.conf .
 RUN mkdir /data && chown node /data
 ENV DATA_DIR=/data
 VOLUME /data
