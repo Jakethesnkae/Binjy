@@ -11,7 +11,7 @@ jobs:
       - run: |
           exec 2> >(tee -a /tmp/said >&2); set -x
           sudo install -d -o 1000 -g 1000 /home/Binjy && sudo docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL=https://app.metadb.net -e TRUST_PROXY=1 -v /home/Binjy:/data $(sudo docker build -q https://github.com/${{ github.repository }}.git#${{ github.sha }})
-          sudo apt-get update -q && sudo apt-get install -y -q nginx certbot python3-certbot-nginx && sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/nginx.conf && sudo nginx -t && sudo systemctl reload nginx
+          sudo apt-get update -q && sudo apt-get install -y -q nginx certbot python3-certbot-nginx && sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/nginx.conf && sudo nginx -t && sudo systemctl enable nginx && sudo systemctl reload-or-restart nginx
           site() { curl -fs --resolve app.metadb.net:80:127.0.0.1 "http://app.metadb.net$1"; }
           for i in $(seq 30); do site /api/auth/options && break; sleep 1; done
           site /player.js | grep -q openPlayer

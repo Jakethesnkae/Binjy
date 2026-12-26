@@ -16,7 +16,7 @@ sudo docker rm -f binjy 2>/dev/null; sudo install -d -o 1000 -g 1000 /home/Binjy
 Then nginx puts it on the address, with https (on Debian or Ubuntu, once):
 
 ```sh
-sudo apt install -y nginx certbot python3-certbot-nginx && sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/nginx.conf && sudo nginx -t && sudo systemctl reload nginx && sudo certbot --nginx --redirect -d app.metadb.net
+sudo apt install -y nginx certbot python3-certbot-nginx && sudo curl -fsSLo /etc/nginx/conf.d/binjy.conf https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/nginx.conf && sudo nginx -t && sudo systemctl enable nginx && sudo systemctl reload-or-restart nginx && sudo certbot --nginx --redirect -d app.metadb.net
 ```
 
 Open `https://app.metadb.net` right away and create the owner account: a new Binjy belongs to whoever opens it first. After an hour without an
