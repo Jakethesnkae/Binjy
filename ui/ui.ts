@@ -710,7 +710,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   playback: () => () => show(bar("Video playback", "#/settings"), group(
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
-    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])))),
+    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))), ...ownSettings()),
   async libraries() {
     await wantHome()
     const list = el("div", {className: "group"})

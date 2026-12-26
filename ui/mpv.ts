@@ -1,11 +1,27 @@
 // The Windows app brings a player of its own, mpv, which shows the untouched file: 4K HEVC, HDR, and Dolby or DTS sound as it is.
 // It draws behind this page. Here it takes the place of the browser's video, so everything else works without knowing.
-type Loading = {url: string, start: number, animated?: boolean, pick?: {audio: number, sub: number}, subs?: string}
+type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
 type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
-  | {name: "eof-reached" | "paused-for-cache", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name" | "filters", data: string | null}
+  | {name: "eof-reached" | "paused-for-cache", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
-type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void}
+type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
+  settings?: {list?: OwnSetting[]}, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}
 const OWN = (window as {binjyPlayer?: OwnPlayer}).binjyPlayer
+
+/** The player's own settings, as the app lists them. They belong to this computer, not to the account. */
+const ownList = (OWN?.settings?.list ?? []).map(s => ({...s}))
+function ownSettings() {
+  const set = (s: OwnSetting, value: OwnSetting["value"]) => OWN!.change?.(s.name, s.value = value)
+  const control = (s: OwnSetting) => {
+    if (typeof s.value === "boolean") return el("input", {type: "checkbox", role: "switch", checked: s.value, onchange: e => set(s, e.target.checked)})
+    if (s.choices) return el("select", {className: "set", onchange: e => set(s, e.target.value)}, ...s.choices.map(([v, text]) => el("option", {value: String(v), selected: v === s.value}, text)))
+    if (typeof s.value === "string") return el("input", {type: "color", className: "set", value: s.value, onchange: e => set(s, e.target.value)})
+    const [min, max] = s.range ?? [0, 100], says = () => `${s.value}${s.unit ? (s.unit === "%" ? "" : " ") + s.unit : ""}`, shown = el("output", {}, says())
+    return el("div", {className: "slide"}, el("input", {type: "range", min, max, value: s.value, oninput: e => { set(s, +e.target.value); shown.textContent = says() }}), shown)
+  }
+  return [...new Set(ownList.map(s => s.group))].flatMap(g => [el("h2", {}, g), group(...ownList.filter(s => s.group === g).map(s => option(s.title, s.sub, control(s))))])
+}
 
 /** What the performance overlay says about it. */
 let aboutOwn = () => ""
@@ -59,7 +75,6 @@ if (OWN) {
     const kind = info["video-params"]?.colormatrix === "dolbyvision" ? "Dolby Vision" : film ? "HDR" : ""
     return [`${Math.round(info["estimated-vf-fps"] ?? info["container-fps"] ?? 0)} frames a second, ${info["frame-drop-count"] ?? 0} dropped`, info["screen-hz"] ? `Screen at ${info["screen-hz"]} Hz` : "", `${Math.max(0, s.loaded - now()).toFixed(0)} s loaded ahead`,
       kind && (out ? kind + ", sent to the screen as HDR" : kind + ", fitted to a normal screen"), codec ? `${codec.toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
-      info["filters"],
       `mpv, ${info["hwdec-current"] && info["hwdec-current"] !== "no" ? "on the graphics card" : "on the processor"}`].filter(Boolean).join("\n")
   }
 }

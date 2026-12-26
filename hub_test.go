@@ -1098,7 +1098,4 @@ func TestScreens(t *testing.T) {
 			t.Errorf("%s: %v", agent, got)
 		}
 	}
-	if !animated("Action", "Animation") || !animated("Anime Shows") || animated("Drama", "Movies") {
-		t.Error("animated")
-	}
 }

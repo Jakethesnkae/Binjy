@@ -151,14 +151,6 @@ type Item struct {
 	Year     int       `json:"year"`
 	Chapters []Chapter `json:"chapters"`
 	Marks    []Mark    `json:"marks"`
-	Animated bool      `json:"animated"` // drawn, so a player may sharpen its lines
-}
-
-func animated(words ...string) bool {
-	return slices.ContainsFunc(words, func(w string) bool {
-		w = strings.ToLower(w)
-		return strings.Contains(w, "anim") || strings.Contains(w, "cartoon")
-	})
 }
 
 type Chapter struct {
@@ -463,8 +455,6 @@ func recentRows(libraries []Library, recent func(context.Context, Library) ([]Ca
 type Plex struct{ Connection }
 
 type plexItem struct {
-	Genre                                                                                                 []struct{ Tag string }
-	LibrarySectionTitle                                                                                   string
 	LibrarySectionID                                                                                      json.Number
 	ContentRating                                                                                         string
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
@@ -673,10 +663,6 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 		return nil, err
 	}
 	out := &Item{Card: plexCard(m), Overview: m.Summary, Resume: m.ViewOffset / 1000, Length: m.Duration / 1000, Rated: m.ContentRating, Year: m.Year, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
-	out.Animated = animated(m.LibrarySectionTitle) // an episode doesn't say its genre
-	for _, g := range m.Genre {
-		out.Animated = out.Animated || animated(g.Tag)
-	}
 	for _, c := range m.Chapter {
 		out.Chapters = append(out.Chapters, Chapter{c.Tag, c.StartTimeOffset / 1000})
 	}
@@ -963,7 +949,6 @@ func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 type EmbyFamily struct{ Connection }
 
 type embyItem struct {
-	Genres                         []string
 	OfficialRating                 string
 	ID                             string `json:"Id"`
 	Type, Name, SeriesName         string
@@ -1215,14 +1200,14 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,Genres"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
 		return nil, statusError(404)
 	}
 	i := page.Items[0]
-	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}, Animated: animated(i.Genres...)}
+	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
 	e.chapters(ctx, out, i)
 	if out.Kind == "show" {
 		page.Items = nil

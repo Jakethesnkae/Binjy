@@ -101,7 +101,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   let words: Words | undefined
   if (OWN) {
     const whole = (path: string) => new URL(path, location.href).href
-    playOwn({url: whole(from), start, animated: watching?.item.animated, pick: p.pick, subs: p.subs ? whole(`/play/${p.play}/-/subs`) : undefined})
+    playOwn({url: whole(from), start, pick: p.pick, subs: p.subs ? whole(`/play/${p.play}/-/subs`) : undefined})
   } else if (p.sound) {
     try {
       const file = await (p.file ?? openIt(p, start))
