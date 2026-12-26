@@ -71,7 +71,7 @@ func (w Want) plain(codec string) bool {
 
 // page is the same wish for the page's own player.
 func (w Want) page() Want {
-	w.Can = slices.DeleteFunc(slices.Clone(w.Can), func(f string) bool { return f == "everything" })
+	w.Can = slices.DeleteFunc(slices.Clone(w.Can), func(f string) bool { return f == "everything" || f == "near" })
 	return w
 }
 
@@ -221,7 +221,8 @@ type Play struct {
 	through                        bool // it has been let through Binjy
 
 	item       string
-	mine       bool // the viewer's own sign-in, so the server may remember where they stopped
+	asked      string // what Plex was asked to allow the original, so the viewer's own device can ask it again
+	mine       bool   // the viewer's own sign-in, so the server may remember where they stopped
 	telling    sync.Mutex
 	told, done bool // whether the server knows it started, and that it stopped
 }
@@ -230,6 +231,7 @@ type Play struct {
 type Place struct {
 	At, Length float64
 	Paused     bool
+	Told       bool // the viewer's own device told the media server already
 }
 
 // remember tells the media server where its own person is, for Continue Watching and for what they have seen.
@@ -350,7 +352,24 @@ func (c *Connection) about(ctx context.Context) (string, []string) {
 	if fetch(ctx, c.client(), "GET", c.URL+path, nil, nil, &info) != nil {
 		return "", nil
 	}
-	return info.ID + info.MediaContainer.MachineIdentifier, append(info.LocalAddresses, info.LocalAddress)
+	id, at := info.ID+info.MediaContainer.MachineIdentifier, append(info.LocalAddresses, info.LocalAddress)
+	if c.Type == "plex" {
+		var servers struct {
+			MediaContainer struct {
+				Server []struct {
+					Host, MachineIdentifier string
+					Port                    json.Number
+				}
+			}
+		}
+		_ = fetch(ctx, c.client(), "GET", c.URL+"/servers", (&Plex{*c}).Headers("binjy"), nil, &servers) // without it, the apps still look for the server themselves
+		for _, s := range servers.MediaContainer.Server {
+			if s.MachineIdentifier == id {
+				at = append(at, "http://"+s.Host+":"+cmp.Or(s.Port.String(), "32400"))
+			}
+		}
+	}
+	return id, at
 }
 
 func send(ctx context.Context, client *http.Client, method, address string, h http.Header, body any) (*http.Response, error) {
@@ -757,13 +776,16 @@ const plexTranscode = "/video/:/transcode/universal/"
 
 // allows asks Plex whether this viewer may have the file as it is. Newer servers answer 503 for a file nobody asked about first.
 // If not, it says why: such as a limit its owner set for people away from home.
-func (p *Plex) allows(ctx context.Context, w Want) (bool, string) {
+func (p *Plex) allows(ctx context.Context, w Want) (ok bool, why, asked string) {
 	const any = "container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)"
 	q := url.Values{
 		"path": {"/library/metadata/" + w.ID}, "mediaIndex": {"0"}, "partIndex": {"0"}, "protocol": {"http"}, "directPlay": {"1"}, "directStream": {"0"},
 		"X-Plex-Client-Profile-Name": {"Generic"}, // what can be played is already settled, so this takes anything
 		"X-Plex-Client-Profile-Extra": {"add-direct-play-profile(type=videoProfile&protocol=http&" + any + "+add-direct-play-profile(type=videoProfile&protocol=mp4&" + any +
 			"+add-direct-play-profile(type=subtitleProfile&container=*&subtitleCodec=*)+add-settings(DirectPlayStreamSelection=true)"},
+	}
+	if w.can("near") { // their own device is in the same home, and asks for itself: limits for people away from home don't count there
+		return true, "", plexTranscode + "decision?" + q.Encode()
 	}
 	answer, err := p.get(ctx, plexTranscode+"decision", w.Device, q)
 	if err == nil && answer.GeneralDecisionCode > 1000 { // some versions only take it the other way, for players that decide themselves
@@ -772,7 +794,7 @@ func (p *Plex) allows(ctx context.Context, w Want) (bool, string) {
 			answer = again
 		}
 	}
-	return err != nil || answer.GeneralDecisionCode <= 1000, answer.GeneralDecisionText // older servers may not know the question, and give the file anyway
+	return err != nil || answer.GeneralDecisionCode <= 1000, answer.GeneralDecisionText, plexTranscode + "decision?" + q.Encode() // older servers may not know the question, and give the file anyway
 }
 
 func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
@@ -784,12 +806,12 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		return nil, userError("The server found nothing playable")
 	}
 	media, part := m.Media[0], m.Media[0].Part[0]
-	small, why := w.Kbps == 0 || media.Bitrate <= w.Kbps, ""
+	small, why, asked := w.Kbps == 0 || media.Bitrate <= w.Kbps, "", ""
 	if w.can("everything") && small {
-		small, why = p.allows(ctx, w)
+		small, why, asked = p.allows(ctx, w)
 	}
 	if w.can("everything") && small {
-		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}}, 0, 0
+		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}, asked: asked}, 0, 0
 		for _, t := range part.Stream {
 			id := t.ID.String()
 			switch {
@@ -869,12 +891,12 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	inside := subs != nil && subs.Stream >= 0 && media.Container == "mkv"
 	engine := untouched && (!original || inside) && w.opens(media.Container, sound.Codec)
 	if engine || original {
-		if untouched, why = p.allows(ctx, w); !untouched {
+		if untouched, why, asked = p.allows(ctx, w); !untouched {
 			engine, original = false, false
 		}
 	}
 	if engine {
-		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound}, nil
+		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound, asked: asked}, nil
 	}
 	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.
 	choice := url.Values{}
@@ -890,7 +912,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		}
 	}
 	if original {
-		return &Play{Entry: part.Key, How: "original", Subs: subs}, nil
+		return &Play{Entry: part.Key, How: "original", Subs: subs, asked: asked}, nil
 	}
 	kbps, size, container, codecs := w.Kbps, "1920x1080", "mpegts", "h264"
 	if kbps == 0 {
@@ -944,6 +966,22 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		}
 	}
 	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why}, nil
+}
+
+// ownWords is what the viewer's own device tells Plex while it plays: Plex goes by who tells it to know whether someone is at home.
+func (p *Play) ownWords() object {
+	if p.on.Conn().Type != "plex" {
+		return nil
+	}
+	sign := func(path string) string { return (&Play{on: p.on, Device: p.Device, Entry: path}).signed() }
+	out := object{"timeline": sign("/:/timeline?" + url.Values{"ratingKey": {p.item}, "key": {"/library/metadata/" + p.item}}.Encode())}
+	if p.asked != "" {
+		out["ask"] = sign(p.asked)
+	}
+	if p.Session != "" {
+		out["ping"], out["stop"] = sign(plexTranscode+"ping?session="+p.Session), sign(plexTranscode+"stop?session="+p.Session)
+	}
+	return out
 }
 
 func (p *Plex) tell(ctx context.Context, what string, play *Play) error {

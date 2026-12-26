@@ -17,7 +17,7 @@ const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!wind
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
@@ -41,10 +41,45 @@ async function whereFrom(p: Play) {
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
 }
 
+/** Whether this app is in the same home as someone's own Plex, which then allows more. */
+async function atHomeWith(server?: string) {
+  const h = server && homes[server], at = h && HOME && await HOME.home(h).catch(() => "")
+  return !!at && await reachable(at, true)
+}
+
+// Plex goes by who asks and tells to know whether someone is at home, so this device does both itself, the same way the film comes in.
+// It gives what Plex said, "" if a page isn't allowed to see that, and null if it didn't get there.
+async function toPlex(p: Play, path?: string): Promise<string | null> {
+  if (!path || !p.plex) return null
+  const home = p.home && byApp(p) && await p.found
+  if (home && HOME && await reachable(home, true)) {
+    const got = await HOME.carry({key: "", ...p.home!, method: "GET", path, headers: {Accept: "application/json"}, body: ""}).catch((): Fetched => ({status: 0})), {data} = got
+    return got.status < 200 || got.status > 299 ? null : typeof data === "string" ? atob(data) : new TextDecoder().decode(data)
+  }
+  if (!p.base || !p.direct || !await reachable(p.direct, byApp(p))) return null
+  return fetch(p.base + path, {mode: "no-cors", credentials: "omit", cache: "no-store", keepalive: true, signal: AbortSignal.timeout(8000)}).then(() => "", () => null)
+}
+/** Says where someone is in the film. What Plex doesn't hear from here, it hears from Binjy. */
+async function tellPlex(p: Play, state: string, at: Where) {
+  if (!p.plex || !(at.length > 0)) return false
+  const ms = (s: number) => String(Math.round(s * 1000)), [said] = await Promise.all([toPlex(p, p.plex.timeline + "&" + new URLSearchParams({state, time: ms(at.at), duration: ms(at.length)})), toPlex(p, state === "stopped" ? p.plex.stop : p.plex.ping)])
+  return p.told = said !== null
+}
+
 // The media server remembers where its own people are, so any other app of theirs goes on from there.
-const place = () => ({at: video.currentTime, length: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused})
-const tell = () => play && api("/api/ping/" + play.play, place()).catch(() => {})
-const forget = (p?: Play | null, at: object = {}) => p && fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify(at)}).catch(() => {})
+type Where = {at: number, length: number, paused: boolean}
+const place = (): Where => ({at: video.currentTime, length: Number.isFinite(video.duration) ? video.duration : 0, paused: video.paused})
+async function tell() {
+  const p = play, at = place()
+  if (!p) return
+  const told = await tellPlex(p, at.paused ? "paused" : "playing", at)
+  if (play === p) api("/api/ping/" + p.play, {...at, told}).catch(() => {})
+}
+function forget(p?: Play | null, at?: Where) {
+  if (!p) return
+  if (p.told && at) tellPlex(p, "stopped", at)
+  fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told})}).catch(() => {})
+}
 
 // Opens a file for our own engine, already at the place where it will start.
 const openIt = async (p: Play, at: number) => { const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
@@ -91,6 +126,12 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   // Only for video that has to come through Binjy: when that's busy it gets smaller, and when it's full nobody new can start.
   if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work") }
   if (!direct && p.left === "low" && !source.small && !(prefs.quality && prefs.quality <= 4000)) { drop(); toast("Binjy is busy, so this plays in 720p"); source.small = true; return begin(source, start, plain) }
+  if (direct && p.plex?.ask) {   // before the file, because Plex gives it to whoever asked
+    const refused = (said: string | null) => Number(said?.match(/"?generalDecisionCode"?[:=]\s*"?(\d+)/)?.[1]) > 1000
+    const no = refused(await toPlex(p, p.plex.ask)) && refused(await toPlex(p, p.plex.ask + "&hasMDE=1&subtitles=none&subtitleStreamID=0"))   // some versions only take it the other way
+    if (mine !== session) return drop()
+    if (no) { drop(); roundabout(from); return begin(source, start, plain) }
+  }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
   let retries = 3

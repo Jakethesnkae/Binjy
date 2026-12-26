@@ -301,7 +301,10 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 	}
 	play.mine = a.Conn().Own
 	if at := play.direct(ctx); at != "" {
-		answer["direct"] = at
+		answer["direct"], answer["base"] = at, a.Conn().URL
+	}
+	if words := play.ownWords(); words != nil && play.mine {
+		answer["plex"] = words
 	}
 	if w.can("home") {
 		if at := play.near(ctx); at != nil {
@@ -317,7 +320,15 @@ var abouts sync.Map
 // near is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
 // Like direct it holds the person's own sign-in. The app only uses it once a server with this id has answered there.
 func (p *Play) near(ctx context.Context) object {
-	c := p.on.Conn()
+	at := p.on.Conn().near(ctx)
+	if at != nil {
+		at["at"] = p.signed()
+	}
+	return at
+}
+
+// near says which server to look for in the home, and where it may be.
+func (c *Connection) near(ctx context.Context) object {
 	if !c.Own {
 		return nil
 	}
@@ -339,7 +350,7 @@ func (p *Play) near(ctx context.Context) object {
 		known = about{id, append(at, c.URL)}
 		abouts.Store(c.URL, known)
 	}
-	return object{"type": c.Type, "id": known.(about).id, "tried": known.(about).at, "at": p.signed()}
+	return object{"type": c.Type, "id": known.(about).id, "tried": known.(about).at}
 }
 
 // signed is this play's path on the media server, with the sign-in.

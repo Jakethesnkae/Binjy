@@ -182,10 +182,17 @@ func (a *App) pictures(_ http.ResponseWriter, r *http.Request, u *User) (any, er
 	defer cancel()
 	var mu sync.Mutex
 	var wait sync.WaitGroup
-	out := map[string]map[string]string{}
+	out, homes := map[string]map[string]string{}, object{}
 	for _, on := range u.all {
 		wait.Go(func() {
 			c := on.Conn()
+			if c.Type == "plex" && r.URL.Query().Has("home") { // the apps find out ahead whether they're in the same home, because Plex allows more there
+				if at := c.near(ctx); at != nil {
+					mu.Lock()
+					homes[c.ID] = at
+					mu.Unlock()
+				}
+			}
 			if !c.public(ctx) {
 				return
 			}
@@ -205,7 +212,7 @@ func (a *App) pictures(_ http.ResponseWriter, r *http.Request, u *User) (any, er
 		})
 	}
 	wait.Wait()
-	return out, nil
+	return object{"pictures": out, "homes": homes}, nil
 }
 
 // public says whether the person's own browser can and may go to this server by itself: their own sign-in, on an address on the internet.

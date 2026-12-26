@@ -921,10 +921,10 @@ func TestRemember(t *testing.T) {
 		on := adapterFor(Connection{Type: kind, URL: s.URL, Token: token, Trusted: true})
 		watch := func(p *Play) []string {
 			said = nil
-			p.remember(t.Context(), Place{1.5, 60, false}, false)
-			p.remember(t.Context(), Place{2, 60, true}, false)
-			p.remember(t.Context(), Place{3, 60, false}, true)
-			p.remember(t.Context(), Place{4, 60, false}, false) // late
+			p.remember(t.Context(), Place{1.5, 60, false, false}, false)
+			p.remember(t.Context(), Place{2, 60, true, false}, false)
+			p.remember(t.Context(), Place{3, 60, false, false}, true)
+			p.remember(t.Context(), Place{4, 60, false, false}, false) // late
 			return said
 		}
 		if got := watch(&Play{on: on, item: "7", mine: true}); !slices.Equal(got, want) {
@@ -934,7 +934,7 @@ func TestRemember(t *testing.T) {
 			t.Error("someone else's sign-in must not remember what a guest watched: ", got)
 		}
 		said = nil
-		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false}, true)
+		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false, false}, true)
 		if len(said) > 0 {
 			t.Error("a title nobody started must not lose its place: ", said)
 		}
@@ -1382,7 +1382,7 @@ func TestPictures(t *testing.T) {
 	defer func() { alsoPublic = "" }()
 	u := &User{all: sources{own("emby", "https://media.test/emby", true), own("plex", "https://plex.test", true), own("emby", "https://media.test", false), own("jellyfin", "http://192.168.1.2:8096", true), own("silo", "http://home.abcdef"+atHome, true)}}
 	got, err := (&App{}).pictures(nil, httptest.NewRequest("GET", "/", nil), u)
-	all := got.(map[string]map[string]string)
+	all := got.(object)["pictures"].(map[string]map[string]string)
 	if err != nil || len(all) != 2 || len(all["embytrue"]) != len(pictureSizes) {
 		t.Fatal(err, all)
 	}
@@ -1391,5 +1391,56 @@ func TestPictures(t *testing.T) {
 	}
 	if at, _ := url.Parse(all["plextrue"]["wide"]); at.Query().Get("url") != "/library/metadata/"+pictureID+"/art" || at.Query().Get("X-Plex-Token") != token {
 		t.Error(at)
+	}
+}
+
+// Someone's own device asks and tells Plex itself. In the same home, Plex's limits for people away don't count.
+func TestPlexHearsTheViewer(t *testing.T) {
+	w := newWorld(t)
+	c := Connection{ID: "P", Type: "plex", URL: w.fake(w.plex, "X-Plex-Token"), Token: token, Trusted: true, Own: true}
+	alsoPublic = strings.TrimPrefix(c.URL, "http://")
+	defer func() { alsoPublic = "" }()
+	h := newHub()
+	play := func(can ...string) object {
+		answer, err := h.StartOwn(t.Context(), adapterFor(c), Want{ID: "7", Can: append(can, "everything", "home"), Device: "tv"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	answer := play()
+	words, _ := answer["plex"].(object)
+	line, _ := url.Parse(fmt.Sprint(words["timeline"]))
+	if answer["base"] != c.URL || line.Path != "/:/timeline" || line.Query().Get("ratingKey") != "7" || line.Query().Get("X-Plex-Token") != token || line.Query().Get("X-Plex-Session-Identifier") == "" {
+		t.Error("what the device should tell: ", answer["base"], line)
+	}
+	if file, _ := url.Parse(fmt.Sprint(answer["direct"])); file.Query().Get("X-Plex-Session-Identifier") != line.Query().Get("X-Plex-Session-Identifier") {
+		t.Error("Plex would take these for two different films")
+	}
+	w.refuse = true // as for someone away from home
+	if away := play(); away["how"] == "original" || away["why"] == "" {
+		t.Error("away: ", away)
+	}
+	if near := play("near"); near["how"] != "original" || !strings.Contains(fmt.Sprint(near["plex"].(object)["ask"]), "/decision?") {
+		t.Error("at home: ", near)
+	}
+	c.Own = false
+	if shared := play("near"); shared["plex"] != nil {
+		t.Error("a shared server's sign-in must stay here")
+	}
+}
+
+func TestPlexAtHome(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/identity" {
+			io.WriteString(rw, `{"MediaContainer":{"machineIdentifier":"plex-1234"}}`)
+		} else if r.URL.Path == "/servers" && r.Header.Get("X-Plex-Token") == token {
+			io.WriteString(rw, `{"MediaContainer":{"Server":[{"host":"192.168.1.9","port":32400,"machineIdentifier":"other"},{"host":"192.168.1.20","port":32400,"machineIdentifier":"plex-1234"}]}}`)
+		}
+	}))
+	defer s.Close()
+	got := (&Connection{Type: "plex", URL: s.URL, Token: token, Trusted: true, Own: true}).near(t.Context())
+	if got["id"] != "plex-1234" || !slices.Contains(got["tried"].([]string), "http://192.168.1.20:32400") || slices.Contains(got["tried"].([]string), "http://192.168.1.9:32400") {
+		t.Error(got)
 	}
 }

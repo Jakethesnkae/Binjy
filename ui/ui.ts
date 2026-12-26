@@ -57,12 +57,15 @@ const itemLink = (i: {server: string, id: string}) => `#/item/${i.server}/${enco
 const facts = (...list: (string | false | undefined)[]) => el("p", {className: "facts"}, ...list.filter((t): t is string => !!t).map(t => el("span", {}, t)))
 /** How to get each server's pictures without Binjy in between, by size. Binjy only says it for someone's own servers. */
 let pictures: Record<string, Record<string, string>> = {}
+/** Someone's own Plex servers, and where in the same home each may be. Only for the apps. */
+let homes: Record<string, Homely> = {}
 const fine = new Set<string>()   // servers that gave a picture before, so one that's missing there is really missing
 const misses: Record<string, number> = {}   // posters that didn't come from a server. Some titles have none, so one says little
 /** Finds out which servers this browser gets pictures from by itself. Nothing waits long for it: until it's known, they come through Binjy. */
 async function findPictures() {
-  const all = await api<typeof pictures>("/api/pictures").catch(() => ({} as typeof pictures))
-  pictures = {}
+  const {pictures: all, homes: found} = await api<{pictures: typeof pictures, homes: typeof homes}>("/api/pictures" + (OWN?.carry ? "?home" : "")).catch(() => ({pictures: {}, homes: {}}))
+  pictures = {}; homes = found
+  for (const h of Object.values(homes)) HOME?.home(h)   // looks ahead, so nobody waits for it when a film starts
   await Promise.all(Object.entries(all).map(async ([server, sizes]) => { if (await reachable(sizes[""])) pictures[server] = sizes }))
 }
 let picturesOf = "", finding: Promise<void> | null = null
@@ -690,7 +693,7 @@ function connectForm(kind: ServerType, at = "") {
 }
 async function startPlex() {
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Binjy does.
-  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true", "X-Plex-Product": "Binjy", "X-Plex-Client-Identifier": "binjy-" + me!.id}), {method: "POST", headers: {Accept: "application/json"}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Binjy", "X-Plex-Client-Identifier": "binjy-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`

@@ -387,6 +387,9 @@ func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if at.Told {
+		return object{}, nil
+	}
 	return object{}, errors.Join(play.on.Ping(r.Context(), play), play.remember(r.Context(), at, false))
 }
 
@@ -402,6 +405,9 @@ func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	a.hub.mu.Lock()
 	delete(a.hub.plays, r.PathValue("key"))
 	a.hub.mu.Unlock()
+	if at.Told {
+		return object{}, nil
+	}
 	// The page may already be closing, so its going away must not cancel this.
 	ctx := context.WithoutCancel(r.Context())
 	return object{}, errors.Join(play.remember(ctx, at, true), play.on.Stop(ctx, play))
