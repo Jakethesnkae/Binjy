@@ -1,11 +1,12 @@
 # Binjy
 
-Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends.
+Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends. Make an account at
+[app.metadb.net](https://app.metadb.net) and connect your own servers.
 
 Go serves the site, talks to your media servers and carries the video. The pages are TypeScript. Accounts are handled by
 [Better Auth](https://better-auth.com), a small Node service that the Go program starts and stops itself.
 
-## Set up
+## Run the site
 
 Point `app.metadb.net` at a Debian or Ubuntu server with Docker, then run this there:
 
@@ -25,6 +26,7 @@ Everything else is on the page:
 
 - **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
+- **Settings, This Binjy, Anyone can create an account:** on at first. When it's off, people need an invite.
 - **Settings, People:** invites that work once for 7 days, password reset links, and removing people.
 - **Settings, This Binjy:** the main address, Google sign-in and email.
 
@@ -34,11 +36,11 @@ Each person also has their own theme, playback quality, languages and library or
 
 ### Who sees what
 
-Everyone can connect their own servers, which stay private to them. The owner can share a server with everyone or with chosen
-people, and those people then watch as the owner on it: same libraries, same progress. For separate progress, each person adds the
+Everyone can connect their own servers, which stay private to them. The owner can share a server with chosen people, or with
+everyone when sign-ups are off, and those people then watch as the owner on it: same libraries, same progress. For separate progress, each person adds the
 server with their own login.
 
-Invited people can only add servers on the public internet, or ones at an address the owner has already added.
+Everyone else can only add servers on the public internet. When sign-ups are off, they can also add ones at an address the owner has already added.
 
 ### If you can't sign in
 
@@ -121,6 +123,7 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
   whoever controls this machine can still read them.
 - For video that comes straight from a media server, a person's own login to that server is sent to their own browser, as those servers' own websites do.
   Nobody else's ever is.
+- While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
 - Only the owner can invite or remove people, change settings, share servers, and see who is watching.
 
 ## Test

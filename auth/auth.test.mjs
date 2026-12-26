@@ -40,6 +40,7 @@ test("the first visitor becomes the owner, once", async () => {
   assert.ok(joined.set.every(c => /HttpOnly/i.test(c) && /Secure/i.test(c) && /SameSite=Lax/i.test(c)))
   owner = joined.cookies
   assert.equal((await call("/internal/session", null, owner)).data.role, "owner")
+  await call("/internal/settings", {open: false})   // the tests for invites come first
   for (const c of [first, second]) assert.equal((await call("/api/auth/sign-up/email", account("eve"), c)).status, 403)
   assert.equal((await call("/api/auth/setup", {address: "https://watch.example"})).status, 403)
   assert.equal((await call("/api/auth/options")).data.setup, false)
@@ -162,5 +163,20 @@ test("a first Google sign-in needs an invite too", async () => {
     assert.equal((await call("/internal/session", null, welcome.cookies)).data?.role, "member", welcome.to)
     assert.equal((await call("/internal/session", null, (await google()).cookies)).data?.role, "member", "no invite needed the second time")
   } finally { globalThis.fetch = real }
+})
+test("anyone can join while sign-ups are open, without reaching the owner's servers", async () => {
+  const mine = (await call(`/internal/connections?user=${(await call("/internal/people")).data.people.find(p => p.role === "owner").id}`)).data.connections[0]
+  const boss = (await call("/internal/people")).data.people.find(p => p.role === "owner")
+  await call(`/internal/connections?user=${boss.id}`, {share: mine.id, with: ["*"]})
+  assert.equal((await call("/api/auth/sign-up/email", account("eve"))).status, 403)
+  assert.equal((await call("/internal/settings", {open: true})).data.open, true)
+  assert.equal((await call("/api/auth/options")).data.open, true)
+  const eve = await call("/api/auth/sign-up/email", account("eve", {role: "owner"}))
+  const she = (await call("/internal/session", null, (eve.status === 200 ? eve : await call("/api/auth/sign-up/email", account("eve"))).cookies)).data
+  assert.deepEqual([she.role, she.connections, she.ownerUrls], ["member", [], []], "not even one that was shared with everyone who was invited")
+  await call(`/internal/connections?user=${boss.id}`, {share: mine.id, with: ["*"]})
+  assert.deepEqual((await call(`/internal/connections?user=${boss.id}`)).data.connections[0].shared, [])
+  await call(`/internal/connections?user=${boss.id}`, {share: mine.id, with: [she.id]})
+  assert.deepEqual((await call(`/internal/connections?user=${boss.id}`)).data.connections[0].shared, [she.id])
 })
 test("secrets are kept private", () => assert.match(readFileSync(join(process.env.DATA_DIR, "secret"), "utf8"), /^[0-9a-f]{64}$/))

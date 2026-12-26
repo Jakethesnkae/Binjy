@@ -375,6 +375,12 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     if (kind in KINDS) return () => connectForm(kind as ServerType)
     return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))))
   },
+  join() {
+    welcome("Welcome to Binjy", "Make an account, then connect your own Plex, Jellyfin, Emby or Silo.", (error, back) => {
+      const [name, email, password] = accountFields()
+      gate("Create your account", [el("p", {}, "Then connect your own Plex, Jellyfin, Emby or Silo."), name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
+    })
+  },
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
     catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, reason(e)), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
@@ -407,7 +413,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
 }
 
 // ---------- signing in
-const PUBLIC = ["room", "invite", "forgot", "reset"]
+const PUBLIC = ["room", "join", "invite", "forgot", "reset"]
 const logo = () => el("img", {src: "/icon.svg", alt: "", className: "logo"})
 // A page with one form on it, for people who aren't signed in.
 function gate(title: string, kids: Kid[], submit: () => unknown, note = el("p", {className: "bad", role: "alert"})) {
@@ -429,12 +435,13 @@ async function welcome(title: string, lead: string, form: (error: string, back: 
   frame(false)
   const can = await api<SignIns>("/api/auth/options").catch((): SignIns => ({}))
   if (can.setup) return setup(can.setup)
+  const other = location.hash === "#/join" ? [el("a", {href: "#/", className: "quiet"}, "Already have an account? Sign in")] : can.open && !location.hash.startsWith("#/invite/") ? [el("a", {href: "#/join", className: "quiet"}, "New here? Create an account")] : []
   // Google refuses to show its sign-in inside other apps.
-  if (!can.google || APP) return void form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”.")] : [])
+  if (!can.google || APP) return void form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”."), ...other] : other)
   const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
   show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
     el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = reason(e) })}, "Continue with Google"),
-    el("button", {onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in")])}, icon("mail"), "Continue with email"), note))
+    el("button", {onclick: () => form("", [el("button", {type: "button", onclick: again}, "Other ways to sign in"), ...other])}, icon("mail"), "Continue with email"), ...other, note))
 }
 // Google sends people back with ?error=… when signing in didn't work.
 function socialError() {
@@ -442,7 +449,7 @@ function socialError() {
   if (!code) return ""
   history.replaceState(null, "", "/" + location.hash)
   if (code === "account_not_linked") return "That email already has an account. Sign in with your password, then connect it under Settings."
-  return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here, open your invite link first, then try again."
+  return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here and have an invite link, open it first, then try again."
 }
 async function setup(state: string) {
   if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Binjy can only be claimed in its first hour. Restart it, then open this page again.")))
@@ -499,7 +506,7 @@ function serverSheet(c: Server, everyone?: User[]) {
     const all = c.shared.includes("*")
     const toggle = (id: string, title: string, sub: string, off = false) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])),
       el("input", {type: "checkbox", role: "switch", value: id, checked: off || c.shared.includes(id), disabled: off}))
-    toggles.replaceChildren(toggle("*", "Everyone I invite", "Now and later"), ...others.map(p => toggle(p.id, p.name, "", all)))
+    toggles.replaceChildren(...(c.open ? [] : [toggle("*", "Everyone I invite", "Now and later")]), ...others.map(p => toggle(p.id, p.name, "", all)))
   }
   toggles.onchange = async e => {
     const on = e.target as HTMLInputElement, people = on.value === "*" ? (on.checked ? ["*"] : []) : [...toggles.querySelectorAll<HTMLInputElement>("input:checked")].map(b => b.value)
@@ -616,6 +623,7 @@ function settingLines(s: Settings) {
   const save = (box: HTMLDialogElement, body: object) => api("/api/settings", body).then(() => refresh(box))
   const off = (what: "google" | "mail", label: string) => sureButton(label, "Tap again to turn it off", () => save(document.querySelector("dialog")!, {[what]: null}))
   return [
+    option("Anyone can create an account", "Off: only people you invite", el("input", {type: "checkbox", role: "switch", checked: s.open, onchange: e => api("/api/settings", {open: e.target.checked}).then(() => route()).catch(fail)})),
     line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
       const here = location.origin
       const box: HTMLDialogElement = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),

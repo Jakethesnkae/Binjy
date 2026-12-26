@@ -49,6 +49,9 @@ const set = (name, value) => value == null ? run("DELETE FROM setting WHERE name
 const address = () => env.PUBLIC_URL ? new URL(env.PUBLIC_URL).origin : setting("address") ?? "http://localhost:8000"
 class Refused extends Error {}
 
+// Anyone can make an account, unless the owner turned that off.
+const open = () => !setting("private")
+
 // ---------- invites
 // Only a fingerprint of an invite is stored, so a copy of the database can't be used to join.
 const fingerprint = token => createHash("sha256").update(token).digest("hex")
@@ -99,8 +102,8 @@ async function build() {
     databaseHooks: {user: {create: {before: async (user, ctx) => {
       // Every way of joining ends here: password and Google. Using an invite deletes it, so it works once.
       const found = one("DELETE FROM invite WHERE id = ? AND expires > ? RETURNING role", fingerprint(cookie(ctx?.headers ?? ctx?.request?.headers, "invite")), Date.now())
-      if (!found || (found.role === "owner" && !isNew())) throw new APIError("FORBIDDEN", {code: "INVITE_NEEDED", message: "You need an invite link to join"})
-      return {data: {...user, role: found.role}}
+      if (found ? found.role === "owner" && !isNew() : isNew() || !open()) throw new APIError("FORBIDDEN", {code: "INVITE_NEEDED", message: "You need an invite link to join"})
+      return {data: {...user, role: found?.role ?? "member"}}
     }}}},
   })
   better = toNodeHandler(auth)
@@ -110,14 +113,14 @@ await (await getMigrations(auth.options)).runMigrations()
 run("DELETE FROM invite WHERE expires <= ? OR role = 'owner'", Date.now())
 
 // ---------- what Go asks for
-// A person's servers: their own, and those the owner shared with them or with everyone.
+// A person's servers: their own, and those the owner shared with them or, while only invited people can join, with everyone.
 const usable = person => all(`SELECT c.*, u.role AS by_role FROM connection c JOIN user u ON u.id = c.person
-  WHERE c.person = ?1 OR EXISTS (SELECT 1 FROM share s WHERE s.connection = c.id AND s.person IN (?1, '*')) ORDER BY c.person <> ?1, c.rowid`, person)
+  WHERE c.person = ?1 OR EXISTS (SELECT 1 FROM share s WHERE s.connection = c.id AND s.person IN (?1, ?2)) ORDER BY c.person <> ?1, c.rowid`, person, open() ? person : "*")
 const ownerURLs = () => all("SELECT DISTINCT c.url FROM connection c JOIN user u ON u.id = c.person WHERE u.role = 'owner'").map(r => r.url)
 
 const connections = person => ({
-  connections: usable(person).map(c => ({id: c.id, type: c.type, name: c.name, account: c.account, url: c.person === person ? c.url : "", mine: c.person === person,
-    shared: c.person === person ? all("SELECT person FROM share WHERE connection = ?", c.id).map(s => s.person) : []})),
+  connections: usable(person).map(c => ({id: c.id, type: c.type, name: c.name, account: c.account, url: c.person === person ? c.url : "", mine: c.person === person, open: open(),
+    shared: c.person === person ? all("SELECT person FROM share WHERE connection = ?", c.id).map(s => s.person).filter(p => p !== "*" || !open()) : []})),
 })
 const people = () => ({
   people: all("SELECT id, name, email, role FROM user ORDER BY createdAt"),
@@ -125,7 +128,7 @@ const people = () => ({
 })
 const settings = () => {
   const google = setting("google"), m = setting("mail")
-  return {address: address(), fixed: !!env.PUBLIC_URL, google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
+  return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
 const text = (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : ""
 
@@ -133,7 +136,7 @@ const internal = {
   "GET session": async req => {
     const found = await auth.api.getSession({headers: fromNodeHeaders(req.headers)})
     if (!found) return null
-    const trusted = ownerURLs()
+    const trusted = open() && found.user.role !== "owner" ? [] : ownerURLs()   // strangers stay out of the owner's home network
     return {id: found.user.id, role: found.user.role, ownerUrls: trusted, connections: usable(found.user.id).map(c => ({
       id: c.id, type: c.type, name: c.name, url: c.url, token: unseal(c.token), userId: c.user_id, trusted: c.by_role === "owner" || trusted.includes(c.url),
       own: c.person === found.user.id}))}
@@ -151,7 +154,7 @@ const internal = {
       const mine = one("SELECT c.id FROM connection c JOIN user u ON u.id = c.person WHERE c.id = ? AND c.person = ? AND u.role = 'owner'", text(d.share), person)
       if (!mine) throw new Refused("Only the owner can share a server")
       run("DELETE FROM share WHERE connection = ?", mine.id)
-      for (const p of d.with) if (p === "*" || one("SELECT 1 FROM user WHERE id = ?", text(p))) run("INSERT OR IGNORE INTO share VALUES (?, ?)", mine.id, p)
+      for (const p of d.with) if (p === "*" && !open() || one("SELECT 1 FROM user WHERE id = ?", text(p))) run("INSERT OR IGNORE INTO share VALUES (?, ?)", mine.id, p)
     }
     return connections(person)
   },
@@ -186,6 +189,7 @@ const internal = {
 
   "GET settings": settings,
   "POST settings": async (_, __, d) => {
+    if ("open" in d) set("private", d.open ? null : true)
     if ("google" in d) {
       const id = text(d.google?.id), saved = setting("google")
       const key = text(d.google?.secret) || (saved?.id === id ? saved.secret : "")
@@ -231,7 +235,7 @@ export const server = createServer(async (req, res) => {
       const out = await answer(req, url.searchParams.get("user"), req.method === "POST" ? await read(req) : null)
       return send(res, 200, name === "session" ? out : {data: out})
     }
-    if (path === "/api/auth/options") return send(res, 200, {google: !!setting("google"), setup: isNew() && (Date.now() < setupEnds ? "open" : "closed")})
+    if (path === "/api/auth/options") return send(res, 200, {google: !!setting("google"), open: open(), setup: isNew() && (Date.now() < setupEnds ? "open" : "closed")})
     const json = req.method === "POST" && req.headers["content-type"]?.startsWith("application/json")
     if (path === "/api/auth/setup" && json) {
       if (!isNew() || Date.now() > setupEnds) return send(res, 403, {message: "Binjy is already set up"})
