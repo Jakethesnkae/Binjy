@@ -9,7 +9,7 @@ const show = (...kids: Kid[]) => main.replaceChildren(...kids)
 const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
 
 // The Android app adds its name to the browser's, and on a TV also that. It handles binjy: links itself.
-const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent)
+const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent), DESKTOP = / BinjyDesktop\//.test(navigator.userAgent)
 if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "binjy:share?" + encodeURIComponent(url ?? "") }
 if (APP) document.documentElement.dataset.app = ""
 if (TV) document.documentElement.dataset.tv = ""
@@ -471,7 +471,7 @@ async function welcome(title: string, lead: string, form: (error: string, back: 
   if (can.setup) return setup(can.setup)
   const other = location.hash === "#/join" ? [el("a", {href: "#/", className: "quiet"}, "Already have an account? Sign in")] : can.open && !location.hash.startsWith("#/invite/") ? [el("a", {href: "#/join", className: "quiet"}, "New here? Create an account")] : []
   // Google refuses to show its sign-in inside other apps.
-  if (!can.google || APP) return void form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”."), ...other] : other)
+  if (!can.google || APP || DESKTOP) return void form(error, can.google ? [el("p", {}, "Google sign-in only works in a browser. To use a password here, set one with “Forgot your password?”."), ...other] : other)
   const note = el("p", {className: "bad", role: "alert"}, error), again = () => welcome(title, lead, form)
   show(el("div", {className: "gate"}, logo(), el("h1", {}, title), el("p", {}, lead),
     el("button", {className: "main", onclick: () => toGoogle("/api/auth/sign-in/social", "/").catch(e => { note.textContent = reason(e) })}, "Continue with Google"),
@@ -639,7 +639,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
       el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
+        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
       ...moreSettings(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
@@ -675,7 +675,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async account() {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
-      : can.google && !APP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
+      : can.google && !APP && !DESKTOP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
     const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); prefs = {}; applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },

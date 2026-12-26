@@ -75,7 +75,7 @@ Object.assign(SETTINGS, {
       ...(text ? [el("button", {onclick: async e => { try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied" } catch { getSelection()?.selectAllChildren(document.querySelector(".logs")!) } }}, "Copy")] : []))
   },
   async about() {
-    const {version} = await api<{version: string}>("/api/version"), owner = me!.role === "owner", app = navigator.userAgent.match(/BinjyApp\/(\S+)/)?.[1]
+    const {version} = await api<{version: string}>("/api/version"), owner = me!.role === "owner", app = navigator.userAgent.match(/Binjy(?:App|Desktop)\/(\S+)/)?.[1]
     const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run the install line again on your server.` : "You have the newest version" }
     return () => show(bar("About", "#/settings"), group(
         el("div", {}, pic("about"), el("span", {}, el("b", {}, "Binjy"), el("small", {}, [version ? "Version " + version.slice(0, 7) : "Built by hand", app && `app ${app}`].filter(Boolean).join(", ")))),
