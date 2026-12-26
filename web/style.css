@@ -155,8 +155,9 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
  .over{background:linear-gradient(rgb(0 0 0/.45),transparent 11% 80%,rgb(0 0 0/.85))}#what{visibility:hidden}
  .tools{min-width:0}.under{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:1.4rem;padding:0 9px}.info b{display:block;font-size:1.05rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#facts{display:flex}
  .mid{position:static;translate:none;gap:.8rem}.mid .round{width:48px;height:48px}.mid #toggle{width:60px;height:60px;background:#fff;color:#000}.mid svg{width:26px;height:26px}#toggle svg{width:28px;height:28px}#player.busy .mid #toggle{opacity:1}
- .tools #volume{display:block}.tools #mute{display:inline-flex}.pop{margin:auto 28px 118px auto;width:22rem;max-height:min(70vh,34rem)}
+ .tools #mute{display:inline-flex}.pop{margin:auto 28px 118px auto;width:22rem;max-height:min(70vh,34rem)}
 }
+@media(min-width:1200px){.tools #volume{display:block}}
 @media(min-width:1280px){.tools span{display:block}}
 @media(max-height:480px){.mid{gap:1.2rem}#people{min-height:0}.words{min-height:88vh}}
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;transition-duration:.01ms!important}.busy-ring{animation-duration:2s!important}}
