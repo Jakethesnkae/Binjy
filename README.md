@@ -68,7 +68,8 @@ traffic, in rooms too. Shared servers and guests without a login do. The player 
 ## The Windows app
 
 The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with
-4K HEVC, HDR and every soundtrack and subtitle in it. *Settings, Video playback* has a switch that sends Dolby and DTS sound as it is to a receiver.
+4K HEVC, HDR, Dolby Vision (sent as HDR10) and every soundtrack and subtitle in it. In full screen the screen follows the film's own speed. *Settings, Video playback* has
+switches for that, for sharper upscaling, and for sending Dolby and DTS sound as it is to a receiver.
 
 ## Your other screens
 

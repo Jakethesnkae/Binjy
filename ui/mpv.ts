@@ -1,12 +1,16 @@
 // The Windows app brings a player of its own, mpv, which shows the untouched file: 4K HEVC, HDR, and Dolby or DTS sound as it is.
 // It draws behind this page. Here it takes the place of the browser's video, so everything else works without knowing.
 type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
-type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed"} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps", data: number | null}
+type Heard = {name: "loaded"} | {name: "ready"} | {name: "failed"} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
   | {name: "eof-reached" | "paused-for-cache", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
-  | {name: "video-params", data: {w?: number, h?: number, gamma?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
+  | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
-  settings: {hdr: boolean, spdif: boolean}, change(name: "hdr" | "spdif", on: boolean): void}
+  settings: Partial<Record<OwnSetting, boolean>>, change(name: OwnSetting, on: boolean): void}
+type OwnSetting = "hdr" | "spdif" | "refresh" | "sharp"   // an older app doesn't have them all
 const OWN = (window as {binjyPlayer?: OwnPlayer}).binjyPlayer
+
+const ownSettings = {...OWN?.settings}
+const ownSwitch = (name: OwnSetting, title: string, sub: string) => name in ownSettings ? [option(title, sub, el("input", {type: "checkbox", role: "switch", checked: ownSettings[name], onchange: e => OWN!.change(name, ownSettings[name] = e.target.checked)}))] : []
 
 /** What the performance overlay says about it. */
 let aboutOwn = () => ""
@@ -57,8 +61,9 @@ if (OWN) {
   })
   aboutOwn = () => {
     const hdr = (g?: string) => g === "pq" || g === "hlg", film = hdr(info["video-params"]?.gamma), out = hdr(info["video-target-params"]?.gamma), sound = info["audio-out-params"], codec = info["audio-codec-name"]
-    return [`${Math.round(info["estimated-vf-fps"] ?? info["container-fps"] ?? 0)} frames a second, ${info["frame-drop-count"] ?? 0} dropped`, `${Math.max(0, s.loaded - now()).toFixed(0)} s loaded ahead`,
-      film ? out ? "HDR, sent to the screen as HDR" : "HDR, fitted to a normal screen" : "", codec ? `${codec.toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
+    const kind = info["video-params"]?.colormatrix === "dolbyvision" ? "Dolby Vision" : film ? "HDR" : ""
+    return [`${Math.round(info["estimated-vf-fps"] ?? info["container-fps"] ?? 0)} frames a second, ${info["frame-drop-count"] ?? 0} dropped`, info["screen-hz"] ? `Screen at ${info["screen-hz"]} Hz` : "", `${Math.max(0, s.loaded - now()).toFixed(0)} s loaded ahead`,
+      kind && (out ? kind + ", sent to the screen as HDR" : kind + ", fitted to a normal screen"), codec ? `${codec.toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
       `mpv, ${info["hwdec-current"] && info["hwdec-current"] !== "no" ? "on the graphics card" : "on the processor"}`].filter(Boolean).join("\n")
   }
 }

@@ -712,8 +712,10 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))),
     ...(OWN ? [el("h2", {}, "This computer"), group(
-      option("HDR", "HDR films stay HDR when Windows has HDR switched on. Off: always fitted to a normal screen", el("input", {type: "checkbox", role: "switch", checked: OWN.settings.hdr, onchange: e => OWN!.change("hdr", e.target.checked)})),
-      option("Original sound to a receiver", "Sends Dolby, Atmos and DTS as they are over HDMI. Only for a receiver or soundbar that takes them; otherwise you may hear nothing", el("input", {type: "checkbox", role: "switch", checked: OWN.settings.spdif, onchange: e => OWN!.change("spdif", e.target.checked)})))] : [])),
+      ...ownSwitch("hdr", "HDR", "HDR and Dolby Vision films stay HDR when Windows has HDR switched on. Off: always fitted to a normal screen"),
+      ...ownSwitch("refresh", "Match the screen to the film", "In full screen, sets the screen to the film's own speed for even movement. It can go black for a moment"),
+      ...ownSwitch("sharp", "Sharper upscaling", "Adds detail to films smaller than your screen, best on anime. Needs a good graphics card; switch it off if the video stutters"),
+      ...ownSwitch("spdif", "Original sound to a receiver", "Sends Dolby, Atmos and DTS as they are over HDMI. Only for a receiver or soundbar that takes them; otherwise you may hear nothing"))] : [])),
   async libraries() {
     await wantHome()
     const list = el("div", {className: "group"})
