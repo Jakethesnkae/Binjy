@@ -91,7 +91,7 @@ dialog{width:min(30rem,100%);max-width:none;max-height:min(90dvh,48rem);margin:a
 dialog[open]{display:grid;gap:1.1rem;animation:rise .28s cubic-bezier(.2,.8,.2,1)}dialog::backdrop{background:rgb(0 0 0/.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}@keyframes rise{from{translate:0 40px;opacity:0}}
 dialog .head{margin:0}dialog p{color:#cfcfcf}dialog .bad{color:var(--bad)}dialog p:empty{display:none}dialog .group{margin:0}dialog .group>*{background:color-mix(in srgb,var(--ground),#fff 14%)}dialog input:not([type=checkbox]){background:color-mix(in srgb,var(--ground),#fff 17%)}
 .empty{display:grid;justify-items:start;gap:1rem;min-height:60vh;align-content:center;max-width:32rem}.empty p{color:#cfcfcf}.empty .bad{color:var(--bad)}
-.ghost{height:60vh;margin:calc(var(--top)*-1) calc(var(--pad)*-1) 0 calc(var(--pad)*-1);background:linear-gradient(var(--s2),var(--ground));animation:pulse 1.2s infinite alternate}@keyframes pulse{to{opacity:.45}}
+
 .watching{display:grid;gap:1.5rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}body.watching{display:block}.watching article{display:grid;gap:.8rem;align-content:start}.who{display:flex;align-items:center;gap:.6rem;margin-top:.6rem}.who .avatar{width:32px;height:32px;font-size:.875rem}.who small{margin-left:auto}
 
 /* ---- rooms */

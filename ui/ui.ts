@@ -854,8 +854,8 @@ async function route() {
   leaveRoom(); closePlayer()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
-  // The old page stays until the new one is ready; only a slow one gets a placeholder.
-  const slow = setTimeout(() => mine === visit && show(el("div", {className: "ghost", role: "status", ariaLabel: "Loading"})), main.children.length ? 400 : 0)
+  // The old page stays until the new one is ready; only a very slow one says so.
+  const slow = setTimeout(() => mine === visit && show(el("p", {className: "empty", role: "status"}, "Still loading…")), 3000)
   try {
     if (!home && name) { await loadMe(); wantHome().catch(() => {}) }
     const render = await (pages[name] ?? pages[""])(...args)
