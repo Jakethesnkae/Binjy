@@ -421,13 +421,14 @@ $("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward"
 box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 // A finger on the picture shows or hides the controls, and twice near a side skips. A mouse click plays or pauses.
-let tapped = -1e9, skipped = -1e9
+let tapped = -1e9, skipped = -1e9, hidden = false
+video.addEventListener("pointerdown", () => { hidden = box.classList.contains("quiet") })   // a finger that moves a little shows the controls before it lifts
 video.addEventListener("pointerup", e => {
   if (e.pointerType === "mouse") return toggle()
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth
   tapped = now
   if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -10 : 10); return wake() }
-  if (box.classList.contains("quiet")) wake(); else if (!video.paused) box.classList.add("quiet")
+  if (hidden) wake(); else if (!video.paused) box.classList.add("quiet")
 })
 video.addEventListener("dblclick", () => { if (performance.now() - skipped > 500) screen_() })
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
