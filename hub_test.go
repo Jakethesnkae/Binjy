@@ -70,6 +70,8 @@ func plexRoutes() map[string]string {
 		"/library/metadata/23":        plexBox("Metadata", strings.Replace(plexVideo("23", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"colorTrc":"smpte2084"`, 1)),
 		"/library/metadata/24":        plexBox("Metadata", strings.Replace(plexVideo("24", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"width":3840,"height":2160`, 1)),
 		"/library/metadata/25":        plexBox("Metadata", strings.Replace(plexVideo("25", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"frameRate":59.94`, 1)),
+		"/library/metadata/26":        plexBox("Metadata", strings.Replace(plexVideo("26", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"colorTrc":"arib-std-b67"`, 1)),
+		"/library/metadata/27":        plexBox("Metadata", strings.Replace(plexVideo("27", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"DOVIProfile":5`, 1)),
 		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
@@ -360,6 +362,7 @@ func TestPlexChoices(t *testing.T) {
 		name, id, audio, sub string
 		can                  []string
 		draw                 bool
+		hdr                  bool
 		quality              int
 		how, cant            string
 		subs                 bool
@@ -378,8 +381,11 @@ func TestPlexChoices(t *testing.T) {
 		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
 		{name: "10-bit HEVC through our decoder", id: "20", can: []string{"hevc-slow", "engine"}, how: "original"},
 		{name: "our decoder without the engine", id: "20", can: []string{"hevc-slow"}, how: "convert", profile: "videoCodec=h264&"},
-		{name: "HDR is too much for our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
-		{name: "4K is too much for our decoder", id: "24", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "HDR through our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "original", hdr: true},
+		{name: "4K through our decoder", id: "24", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "original"},
+		{name: "HLG is too much for our decoder", id: "26", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
+		{name: "Dolby Vision without ordinary colors", id: "27", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
+		{name: "4K is too much for our decoder on a small computer", id: "24", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "60 pictures a second are too much for our decoder", id: "25", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
 	} {
@@ -389,6 +395,7 @@ func TestPlexChoices(t *testing.T) {
 		var p struct {
 			started
 			How, Cant string
+			HDR       bool
 			Subs      bool
 		}
 		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
@@ -405,8 +412,8 @@ func TestPlexChoices(t *testing.T) {
 				put = u.RawQuery
 			}
 		}
-		if c.cant != "" && p.Cant != c.cant {
-			t.Errorf("%s: the reason is %q", c.name, p.Cant)
+		if c.cant != "" && p.Cant != c.cant || p.HDR != c.hdr {
+			t.Errorf("%s: the reason is %q, HDR %v", c.name, p.Cant, p.HDR)
 		}
 		if p.How != c.how || p.Subs != c.subs || p.HLS != (c.how != "original") || !strings.Contains(decision, c.profile) || put != c.put {
 			t.Errorf("%s: %+v, profile %q, remembered %q", c.name, p, decision, put)

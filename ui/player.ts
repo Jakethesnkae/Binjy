@@ -6,12 +6,14 @@ let room: Room | null = null   // the watch-together room this page is in, kept 
 const CAN = (() => {
   const Source = window.ManagedMediaSource ?? window.MediaSource
   const both = (type: string) => video.canPlayType(type) === "probably" && !!Source?.isTypeSupported(type)
-  const picture: Record<string, string> = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L153.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
+  const picture: Record<string, string> = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L93.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
   const sound: Record<string, string> = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
   const mkv: Record<string, string> = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
-  return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
+  // H.265 is tried whenever the page's engine might get it shown. What it really takes is only clear with the film's own details, and if it fails the server converts.
+  const shows = (k: string) => ENGINE && k.startsWith("hevc") ? Pieces!.isTypeSupported(`video/mp4; codecs="${picture[k]}"`) : both(`video/mp4; codecs="${picture[k]}"`)
+  return [...Object.keys(picture).filter(shows), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
     // A browser without H.265 gets a decoder of ours, on computers that weren't too slow for it before.
-    ...(ENGINE && !both(`video/mp4; codecs="${picture.hevc}"`) && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && navigator.hardwareConcurrency >= 4 && !store.get("hevc-slow") ? ["hevc-slow"] : []),
+    ...(ENGINE && !shows("hevc-10") && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && navigator.hardwareConcurrency >= 4 && !store.get("hevc-slow") ? ["hevc-slow", ...(navigator.hardwareConcurrency >= 8 && ((navigator as {deviceMemory?: number}).deviceMemory ?? 8) >= 8 && !store.get("hevc-4k") ? ["hevc-4k"] : [])] : []),
     ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k), ...(ENGINE ? ["engine"] : [])]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.
@@ -92,7 +94,7 @@ const allowed = (p: Play) => p.allowed ??= (async () => {
 })()
 
 // Opens a file for our own engine, already at the place where it will start.
-const openIt = async (p: Play, at: number) => { await allowed(p); const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside); f.ready(at).catch(() => {}); return f }
+const openIt = async (p: Play, at: number) => { await allowed(p); const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside, p.hdr); f.ready(at).catch(() => {}); return f }
 
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
@@ -110,7 +112,7 @@ function take(source: Source) {
 }
 
 // ---------- player
-let hls: Hls | null = null, engine: {stop(): void} | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+let hls: Hls | null = null, engine: {stop(): void, ours: boolean} | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   pressed = performance.now()
@@ -452,7 +454,7 @@ function measure() {
   let ahead = 0
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at
   const now = q?.totalVideoFrames ?? 0
-  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself",
+  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? engine.ours ? `Binjy's own engine, with its own H.265 on ${CORES} cores` : "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself",
     play!.how !== "convert" ? "" : play!.cant ? `Converted: this browser can't show ${FORMATS[play!.cant] ?? play!.cant} like this` : play!.why ? `Converted: ${play!.why}` : slip && `Converted: ${slip}`].filter(Boolean).join("\n")
   counted = now
 }

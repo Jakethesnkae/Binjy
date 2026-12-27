@@ -216,6 +216,7 @@ type Play struct {
 	Subs                           *Subtitles
 	Why                            string // the server's own reason for not giving the original
 	Cant                           string // the kind of picture this browser can't show, when that is why it is converted
+	HDR                            bool   // the page decodes it itself, and it is made for an HDR screen
 	Pick                           *Pick  // set for a player that opens everything itself
 	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
@@ -848,6 +849,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	playable, firstAudio, audioNow, subNow, sounds := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", "", []Sound{}
 	sound := &Sound{Codec: media.AudioCodec}
 	audioCodec, burn, slow := media.AudioCodec, w.Sub != "", false // slow: only with the page's own H.265 decoder
+	hdr := false
 	var subs *Subtitles
 	for _, t := range part.Stream {
 		id := t.ID.String()
@@ -859,8 +861,8 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			case "hevc":
 				// Dolby Vision profile 5 has no ordinary picture underneath: browsers show it green and purple.
 				playable = t.DOVIProfile != 5 && (w.can("hevc-10") || !deep && w.can("hevc"))
-				if !playable && w.can("hevc-slow") && t.DOVIProfile == 0 && t.ColorTrc != "smpte2084" && t.ColorTrc != "arib-std-b67" && t.Width <= 1920 && t.Height <= 1088 && t.FrameRate < 31 {
-					playable, slow = true, true
+				if !playable && w.can("hevc-slow") && t.DOVIProfile != 5 && t.ColorTrc != "arib-std-b67" && (t.Width <= 1920 && t.Height <= 1088 || t.Width <= 4096 && t.Height <= 2176 && w.can("hevc-4k")) && t.FrameRate < 31 {
+					playable, slow, hdr = true, true, t.ColorTrc == "smpte2084"
 				}
 			default:
 				playable = w.can(t.Codec)
@@ -912,7 +914,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		}
 	}
 	if engine {
-		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound, asked: asked}, nil
+		return &Play{Entry: part.Key, How: "original", Subs: subs, Sound: sound, HDR: hdr, asked: asked}, nil
 	}
 	// Plex has no per-play track choice for these: it remembers the choice on the token owner's account.
 	choice := url.Values{}

@@ -4,7 +4,7 @@
 type Bunny = typeof import("mediabunny")
 type Packet = import("mediabunny").EncodedPacket
 type Sound = {codec: string, config: AudioDecoderConfig | null, same: boolean, channels: number, rate: number, lower: boolean}
-type Opened = {lib: Bunny, length: number, video: {codec: string, config: VideoDecoderConfig}, sound: Sound | null, close(): void, words?: Words, spare?: ReturnType<typeof asAAC>,   // a sound converter that's already running
+type Opened = {lib: Bunny, length: number, video: {codec: string, config: VideoDecoderConfig, ours: boolean}, sound: Sound | null, close(): void, words?: Words, spare?: ReturnType<typeof asAAC>,   // a sound converter that's already running
   /** Everything from the last whole picture before a moment on, in the order of the file. */
   packets(from: number): AsyncGenerator<[kind: "video" | "audio", packet: Packet]>, ready(at: number): Promise<unknown>}
 /** Subtitles found inside the film while it's being read. They grow as the reading goes on. */
@@ -20,14 +20,36 @@ const fits = (kind: string, name?: string) => !!name && Pieces!.isTypeSupported(
 const DECODERS: Record<string, string> = {ac3: "ac3", eac3: "ac3", dts: "dts", dca: "dts", truehd: "truehd"}
 
 /** Teaches this browser H.265: each piece becomes H.264 in the background, on the processor. */
-let taught: Promise<typeof import("@hevcjs/core")> | null = null
-const learnHEVC = () => taught ??= import(PARTS + "hevc.js").then((lib: typeof import("@hevcjs/core")) => {
-  lib.installMSEIntercept({workerUrl: PARTS + "hevc-1.9.3/transcode-worker.js", wasmUrl: PARTS + "hevc-1.9.3/hevc-decode.js", poolSize: 1, strictAppendProgress: true, bitrate: 8e6})   // its own 5 Mbps look soft, and this stays on the computer
+type Teacher = typeof import("@hevcjs/core")
+let taught: {hdr: boolean, lib: Promise<Teacher>} | null = null
+const CORES = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) >> 1))   // each takes a stretch of the film; 4K needs about 300 MB for one
+const learnHEVC = (hdr: boolean) => {
+  if (taught?.hdr === hdr) return taught.lib
+  const lib = (import(PARTS + "h265.js") as Promise<Teacher>).then(lib => {
+    lib.uninstallMSEIntercept()
+    lib.installMSEIntercept({workerUrl: PARTS + "h265-1.9.3-2/worker.js" + (hdr ? "?pq" : ""), wasmUrl: PARTS + "h265-1.9.3-2/hevc-decode.js", poolSize: CORES, bitrate: 8e6})   // its own 5 Mbps look soft, and this stays on the computer
+    return lib
+  })
+  taught = {hdr, lib}
   return lib
-})
+}
+/** What kind of picture an H.265 packet starts with: 8 and 9 lean on the stretch before, 16 to 20 start a film afresh, 21 starts a stretch only. */
+function kindOf(p: Packet) {
+  const d = p.data
+  for (let at = 0; at + 5 < d.length;) { const kind = d[at + 4] >> 1 & 63; if (kind < 32) return {kind, at: at + 4}; at += 4 + (d[at] << 24 | d[at + 1] << 16 | d[at + 2] << 8 | d[at + 3]) >>> 0 }
+  return {kind: -1, at: 0}
+}
+/** A stretch any of the decoders can start with. In films from discs the first pictures of a stretch lean on the one before, so that comes along once more. */
+function alone(lib: Bunny, list: Packet[], before: Packet[]) {
+  const leans = (l: Packet[]) => l.filter((p, i) => i && p.timestamp < l[0].timestamp && [8, 9].includes(kindOf(p).kind)), loose = leans(list)
+  const all = loose.length && before.length ? [...before, ...list] : list, first = all[0], {kind, at} = kindOf(first), off = new Set(all === list ? loose : leans(before))
+  if (kind !== 21) return all.filter(p => !off.has(p))
+  const data = first.data.slice(); data[at] = data[at] & 0x81 | 16 << 1
+  return [new lib.EncodedPacket(data, "key", first.timestamp, first.duration), ...all.slice(1).filter(p => !off.has(p))]
+}
 
 /** Finds out what a file holds and loads what's needed to start at a moment. Asking early makes starting later quick. */
-async function openFile(url: string, nth: number, at: number, soundCodec = "", inside?: number): Promise<Opened> {
+async function openFile(url: string, nth: number, at: number, soundCodec = "", inside?: number, hdr = false): Promise<Opened> {
   const plain = {ac3: "ac-3", eac3: "ec-3", aac: "mp4a.40.2"}[soundCodec]   // the parts for the sound come along while the file is being opened
   const parts = DECODERS[soundCodec] && !fits("audio", plain) ? Promise.all([part(DECODERS[soundCodec]), part("aac")]) : null
   parts?.catch(() => {})
@@ -42,7 +64,8 @@ async function openFile(url: string, nth: number, at: number, soundCodec = "", i
     const track = (await input.getAudioTracks())[nth], codec = await picture?.getCodec()
     // The same format has two names, and some browsers know only the first. The pieces made here are always of that kind.
     if (config && codec === "hevc") config = {...config, codec: config.codec.replace(/^hev1/, "hvc1")}
-    if (config && codec === "hevc" && !fits("video", config.codec) && CAN.includes("hevc-slow")) await learnHEVC()
+    const ours = !!config && codec === "hevc" && (!!taught || !fits("video", config.codec)) && CAN.includes("hevc-slow")
+    if (ours) await learnHEVC(hdr)
     if (!config || !fits("video", config.codec)) throw Error("this browser can't show the picture")
     let sound: Sound | null = null
     if (track) {
@@ -55,7 +78,7 @@ async function openFile(url: string, nth: number, at: number, soundCodec = "", i
         if (!await lib.canEncodeAudio("aac", {numberOfChannels: sound.channels, sampleRate: sound.rate})) encoder.register()
       }
     }
-    const file = {lib, video: {codec: codec!, config}, sound, close: () => { close(); spare?.then(s => s.close()).catch(() => {}) }, spare: undefined as Opened["spare"]}
+    const file = {lib, video: {codec: codec!, config, ours}, sound, close: () => { close(); spare?.then(s => s.close()).catch(() => {}) }, spare: undefined as Opened["spare"]}
     const spare = file.spare = sound && !sound.same ? asAAC(file) : undefined
     spare?.catch(() => {})
     if (isMKV) {
@@ -179,26 +202,30 @@ async function asAAC({lib, sound}: Pick<Opened, "lib" | "sound">) {
 async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (e: Error) => void) {
   const {lib, sound} = file, media = new Pieces!(), address = URL.createObjectURL(media)
   let turn = 0, over = false, begun = start, wakeUp = () => {}, unwatch = () => {}
-  type Lane = {buffer: SourceBuffer, to: number, busy: Promise<unknown>, kind: "video" | "audio", codec: string, scale: number}
+  type Lane = {buffer: SourceBuffer, to: number, busy: Promise<unknown>, let?: () => void, kind: "video" | "audio", codec: string, scale: number}
   const lanes: Lane[] = []
   const stop = () => { if (over) return; over = true; turn++; wakeUp(); unwatch(); video.removeEventListener("seeking", seeking); video.removeEventListener("timeupdate", moved); URL.revokeObjectURL(address); file.close(); video.disableRemotePlayback = false }
   const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed(e as Error) } }
 
   // Our H.265 decoder has to be faster than the film. On a computer where it isn't, the media server converts instead, from now on.
-  if (taught && file.video.codec === "hevc") {
-    let film = 0, took = 0
-    unwatch = (await taught).subscribeSegmentStat(s => {
-      film += s.segDurMs; took += s.totalMs
-      if (film > 3000 && film < took * 1.15 && lanes[0].to - video.currentTime < 10) {
-        store.set("hevc-slow", "1"); CAN.splice(CAN.indexOf("hevc-slow") >>> 0, 1)   // shortcut: for good, even if the computer was only busy; forget it after a while if people miss it
+  const ours = file.video.ours, large = (file.video.config.codedWidth ?? 0) > 2048
+  if (ours) {
+    let film = 0, took = 0, had = 0
+    unwatch = (await taught!.lib).subscribeSegmentStat(s => {
+      film += s.segDurMs * .8; took += s.totalMs / CORES   // a part of each stretch may only be there for the next
+      const has = lanes[0].buffer.buffered, left = has.length ? has.end(has.length - 1) - video.currentTime : 0
+      if (++had >= CORES + 1 && film > 3000 && film < took * 1.1 && left < 10) {
+        const what = large ? "hevc-4k" : "hevc-slow"
+        store.set(what, "1"); CAN.splice(CAN.indexOf(what) >>> 0, 1)   // shortcut: for good, even if the computer was only busy; forget it after a while if people miss it
         fail(Error("H.265 is too slow on this computer"))
       }
-      if (film > 10000) { film /= 2; took /= 2 }
+      if (film > 20000) { film /= 2; took /= 2 }
     })
   }
 
   const change = (lane: Lane, what: (b: SourceBuffer) => void) => lane.busy = lane.busy.catch(() => {}).then(() => new Promise<void>((ok, no) => {
     if (over || media.readyState === "closed") return ok()
+    lane.let = ok
     const done = (f: () => void) => () => { lane.buffer.removeEventListener("updateend", good); lane.buffer.removeEventListener("error", bad); f() }
     const good = done(ok), bad = done(() => no(Error("the browser refused a piece")))
     lane.buffer.addEventListener("updateend", good); lane.buffer.addEventListener("error", bad)
@@ -225,11 +252,14 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
   const feed = async (from: number, mine: number) => {
     let count = 0
     const groups = new Map(lanes.map(l => [l.kind, {lane: l, list: [] as Packet[], most: -Infinity, config: undefined as unknown}]))
+    let before: Packet[] = []
     const flush = async (g: {lane: Lane, list: Packet[], config: unknown}) => {
-      const list = g.list.splice(0), {lane} = g
+      let list = g.list.splice(0)
+      const {lane} = g
       if (!list.length || mine !== turn) return
       if (!lane.scale) { const head = await heading(lib, lane.kind, lane.codec, list[0], g.config); lane.scale = head.scale; await put(lane, head.bytes, mine) }
-      if (lane.kind === "video") for (const p of list) if (p.type === "key") whole.push(p.timestamp)
+      if (ours && lane.kind === "video") { const all = alone(lib, list, before); before = list.slice(list.findLastIndex(p => p.type === "key")); list = all; whole.push(list[0].timestamp) }
+      else if (lane.kind === "video") for (const p of list) if (p.type === "key") whole.push(p.timestamp)
       const next = piece(list, lane.scale, ++count)
       if (mine !== turn) return
       await put(lane, next.bytes, mine)
@@ -241,7 +271,8 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
       if (!g) return
       g.config ??= config
       // Pieces end where nothing still to come is shown earlier, and grow once there is enough to play.
-      if (g.list.length && packet.timestamp > g.most && packet.timestamp - g.list[0].timestamp > (g.lane.to - video.currentTime > 4 ? 1 : .15)) await flush(g)
+      if (ours && kind === "video") { if (packet.type === "key" && g.list.length && packet.timestamp - g.list[0].timestamp > (g.lane.to - video.currentTime > 2 ? 3 : .5)) await flush(g) }
+      else if (g.list.length && packet.timestamp > g.most && packet.timestamp - g.list[0].timestamp > (g.lane.to - video.currentTime > 4 ? 1 : .15)) await flush(g)
       g.list.push(packet); g.most = Math.max(g.most, packet.timestamp)
     }
     const spare = file.spare
@@ -262,8 +293,11 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
   const go = async (at: number) => {
     const mine = ++turn; wakeUp()
     begun = at; for (const l of lanes) l.to = at
+    if (ours && mine > 1) { lanes[0].buffer.abort(); lanes[0].let?.() }   // what the decoders were busy with isn't needed any more
     try {
       await feed(at, mine)
+      if (mine !== turn || over) return
+      if (ours) while (mine === turn && !over && (b => !b.length || b.end(b.length - 1) < lanes[0].to - .3)(lanes[0].buffer.buffered)) await new Promise(ok => setTimeout(ok, 250))   // the last stretches are still being decoded
       if (mine !== turn || over) return
       for (const l of lanes) l.to = Infinity
       if (media.readyState === "open") media.endOfStream()
@@ -276,7 +310,7 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
   video.disableRemotePlayback = true   // iPhones only allow this way of playing without AirPlay
   video.src = address
   await new Promise(ok => media.addEventListener("sourceopen", ok, {once: true}))
-  if (over) return {stop}
+  if (over) return {stop, ours}
   media.duration = file.length
   const add = (kind: "video" | "audio", codec: string, name: string) => lanes.push({kind, codec, scale: 0, to: 0, busy: Promise.resolve(), buffer: media.addSourceBuffer(`${kind}/mp4; codecs="${name}"`)})
   add("video", file.video.codec, file.video.config.codec)
@@ -284,5 +318,5 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
   if (start) video.currentTime = start
   video.addEventListener("seeking", seeking); video.addEventListener("timeupdate", moved)
   go(start)
-  return {stop}
+  return {stop, ours}
 }

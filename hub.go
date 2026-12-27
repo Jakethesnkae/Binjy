@@ -283,6 +283,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if play.Why != "" {
 		answer["why"] = play.Why
 	}
+	if play.HDR {
+		answer["hdr"] = true // the page's own decoder has to know
+	}
 	if play.Cant != "" {
 		answer["cant"] = play.Cant
 	}
