@@ -361,7 +361,7 @@ func TestPlexChoices(t *testing.T) {
 		can                  []string
 		draw                 bool
 		quality              int
-		how                  string
+		how, cant            string
 		subs                 bool
 		profile, burn, put   string // parts of the request to Plex
 	}{
@@ -378,7 +378,7 @@ func TestPlexChoices(t *testing.T) {
 		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
 		{name: "10-bit HEVC through our decoder", id: "20", can: []string{"hevc-slow", "engine"}, how: "original"},
 		{name: "our decoder without the engine", id: "20", can: []string{"hevc-slow"}, how: "convert", profile: "videoCodec=h264&"},
-		{name: "HDR is too much for our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "HDR is too much for our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
 		{name: "4K is too much for our decoder", id: "24", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "60 pictures a second are too much for our decoder", id: "25", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
@@ -388,8 +388,8 @@ func TestPlexChoices(t *testing.T) {
 		w.mu.Unlock()
 		var p struct {
 			started
-			How  string
-			Subs bool
+			How, Cant string
+			Subs      bool
 		}
 		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
 		var decision, put string
@@ -404,6 +404,9 @@ func TestPlexChoices(t *testing.T) {
 			if u.Path == "/library/parts/5" {
 				put = u.RawQuery
 			}
+		}
+		if c.cant != "" && p.Cant != c.cant {
+			t.Errorf("%s: the reason is %q", c.name, p.Cant)
 		}
 		if p.How != c.how || p.Subs != c.subs || p.HLS != (c.how != "original") || !strings.Contains(decision, c.profile) || put != c.put {
 			t.Errorf("%s: %+v, profile %q, remembered %q", c.name, p, decision, put)

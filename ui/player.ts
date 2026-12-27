@@ -122,6 +122,8 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   await begin(source, start, false, answer)
   if (!room) video.play().catch(() => {})
 }
+const FORMATS: Record<string, string> = {hevc: "H.265", h264: "10-bit H.264", av1: "AV1", vp9: "VP9", vc1: "VC-1", mpeg2video: "MPEG-2"}
+let slip = "", toldCant = false   // why the page's own engine gave up, for the stats
 let failed = {key: "", at: 0}, own = false, playOwn = (_: Loading) => {}, useOwn = (_: boolean) => {}   // set by mpv.ts; own: the app's player has the picture now
 let starting = 0   // where the video that's still loading will start
 const whereNow = () => video.readyState ? video.currentTime : starting
@@ -141,6 +143,8 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   if (!may) { drop(); roundabout(from); return begin(source, start, plain) }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
+  if (!plain) slip = ""
+  if (p.cant && !toldCant) { toldCant = true; toast(`This browser can't show this film's ${FORMATS[p.cant] ?? p.cant} picture, so your media server converts it.`) }
   let retries = 3
   // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
   const broken = (text: string, why: {route?: boolean, hopeless?: boolean} = {}) => {
@@ -173,7 +177,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
       const run = await runFile(video, file, start, e => broken("The video stopped loading. Go back and try again.", trouble(e)))
       if (mine !== session || play !== p) return run.stop()
       engine = run; words = file.words
-    } catch (e) { console.warn("engine", e); return broken("This browser can't play the video.", trouble(e as Error)) }
+    } catch (e) { console.warn("engine", e); slip = (e as Error).message; return broken("This browser can't play the video.", trouble(e as Error)) }
   } else if (p.hls && window.Hls?.isSupported()) {
     // The media server's sign-in is in the address, but its playlists don't always repeat it.
     const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
@@ -448,7 +452,8 @@ function measure() {
   let ahead = 0
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at
   const now = q?.totalVideoFrames ?? 0
-  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself"].filter(Boolean).join("\n")
+  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself",
+    play!.how !== "convert" ? "" : play!.cant ? `Converted: this browser can't show ${FORMATS[play!.cant] ?? play!.cant} like this` : play!.why ? `Converted: ${play!.why}` : slip && `Converted: ${slip}`].filter(Boolean).join("\n")
   counted = now
 }
 setInterval(measure, 1000)

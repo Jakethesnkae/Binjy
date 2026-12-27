@@ -283,6 +283,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if play.Why != "" {
 		answer["why"] = play.Why
 	}
+	if play.Cant != "" {
+		answer["cant"] = play.Cant
+	}
 	if play.Pick != nil {
 		answer["pick"] = play.Pick
 	}

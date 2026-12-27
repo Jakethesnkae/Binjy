@@ -215,6 +215,7 @@ type Play struct {
 	How                            string // "original", "copy" (video untouched, repackaged) or "convert"
 	Subs                           *Subtitles
 	Why                            string // the server's own reason for not giving the original
+	Cant                           string // the kind of picture this browser can't show, when that is why it is converted
 	Pick                           *Pick  // set for a player that opens everything itself
 	Sound                          *Sound // set when the page has to open the file itself, with its own engine
 	on                             Adapter
@@ -980,7 +981,11 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	return &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why}, nil
+	play := &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why}
+	if !playable {
+		play.Cant = media.VideoCodec
+	}
+	return play, nil
 }
 
 // ownWords is what the viewer's own device tells Plex while it plays: Plex goes by who tells it to know whether someone is at home.
@@ -1478,6 +1483,13 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 		for _, why := range strings.Split(at.Query().Get("TranscodeReasons"), ",") {
 			if strings.HasPrefix(why, "Video") || strings.HasPrefix(why, "Subtitle") || why == "ContainerBitrateExceedsLimit" {
 				play.How = "convert"
+			}
+			if strings.HasPrefix(why, "Video") && why != "VideoBitrateNotSupported" {
+				for _, t := range source.MediaStreams {
+					if t.Type == "Video" {
+						play.Cant = strings.ToLower(t.Codec)
+					}
+				}
 			}
 		}
 	}

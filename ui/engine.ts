@@ -40,7 +40,9 @@ async function openFile(url: string, nth: number, at: number, soundCodec = "", i
     let picture = await input.getPrimaryVideoTrack(), config = await picture?.getDecoderConfig()
     if (!config && isMKV) { input.dispose(); input = new lib.Input({formats, source: online()}); picture = await input.getPrimaryVideoTrack(); config = await picture?.getDecoderConfig() }   // VP9 only says in its first picture
     const track = (await input.getAudioTracks())[nth], codec = await picture?.getCodec()
-    if (config && codec === "hevc" && !fits("video", config.codec)) await learnHEVC()
+    // The same format has two names, and some browsers know only the first. The pieces made here are always of that kind.
+    if (config && codec === "hevc") config = {...config, codec: config.codec.replace(/^hev1/, "hvc1")}
+    if (config && codec === "hevc" && !fits("video", config.codec) && CAN.includes("hevc-slow")) await learnHEVC()
     if (!config || !fits("video", config.codec)) throw Error("this browser can't show the picture")
     let sound: Sound | null = null
     if (track) {
