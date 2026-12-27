@@ -535,6 +535,9 @@ type plexMedia struct {
 			StreamType, Index                  int
 			Codec, Key, Decision               string
 			BitDepth, DOVIProfile              int
+			Width, Height                      int
+			FrameRate                          float64
+			ColorTrc                           string
 			DisplayTitle, ExtendedDisplayTitle string
 			Selected                           bool
 		}
@@ -843,7 +846,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	}
 	playable, firstAudio, audioNow, subNow, sounds := media.VideoCodec == "h264" && !strings.Contains(media.VideoProfile, "10"), "", "", "", []Sound{}
 	sound := &Sound{Codec: media.AudioCodec}
-	audioCodec, burn := media.AudioCodec, w.Sub != ""
+	audioCodec, burn, slow := media.AudioCodec, w.Sub != "", false // slow: only with the page's own H.265 decoder
 	var subs *Subtitles
 	for _, t := range part.Stream {
 		id := t.ID.String()
@@ -855,6 +858,9 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			case "hevc":
 				// Dolby Vision profile 5 has no ordinary picture underneath: browsers show it green and purple.
 				playable = t.DOVIProfile != 5 && (w.can("hevc-10") || !deep && w.can("hevc"))
+				if !playable && w.can("hevc-slow") && t.DOVIProfile == 0 && t.ColorTrc != "smpte2084" && t.ColorTrc != "arib-std-b67" && t.Width <= 1920 && t.Height <= 1088 && t.FrameRate < 31 {
+					playable, slow = true, true
+				}
 			default:
 				playable = w.can(t.Codec)
 			}
@@ -892,10 +898,13 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 	untouched := playable && !burn && small
 	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
 	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
-	original := untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
+	original := untouched && !slow && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
 	// The page's engine reads text subtitles along with an MKV. Any other way, Binjy would have to read the whole film for them.
 	inside := subs != nil && subs.Stream >= 0 && media.Container == "mkv"
 	engine := untouched && (!original || inside) && w.opens(media.Container, sound.Codec)
+	if slow && !engine {
+		untouched = false
+	}
 	if engine || original {
 		if untouched, why, asked = p.allows(ctx, w); !untouched {
 			engine, original = false, false
@@ -1060,6 +1069,7 @@ type embySource struct {
 		Type, DisplayTitle, Language string
 		Codec, DeliveryMethod        string
 		DeliveryURL                  string `json:"DeliveryUrl"`
+		VideoRange                   string
 		Index                        int
 		IsExternal                   bool
 	}
@@ -1106,7 +1116,7 @@ func (s embySource) sound(w Want) *Sound {
 	}
 	container := strings.Split(strings.ToLower(s.Container), ",")
 	plays := chosen.Track == 0 && (chosen.Codec == "" || chosen.Codec == "aac" || chosen.Codec == "mp3" || w.can(chosen.Codec))
-	opens := s.Container == "" || slices.Contains(container, "mp4") || slices.Contains(container, "m4v") || slices.Contains(container, "mkv") && w.can("mkv:"+video)
+	opens := (video != "hevc" || !w.can("hevc-slow")) && (s.Container == "" || slices.Contains(container, "mp4") || slices.Contains(container, "m4v") || slices.Contains(container, "mkv") && w.can("mkv:"+video))
 	if plays && opens || !w.opens(strings.ToLower(s.Container), chosen.Codec) {
 		return nil
 	}
@@ -1128,7 +1138,11 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 	}
 	oneSound := []object{{"Condition": "Equals", "Property": "IsSecondaryAudio", "Value": "false", "IsRequired": false}}
 	if w.can("engine") {
-		direct = append(direct, object{"Type": "Video", "Container": strings.Join(engineFiles, ","), "VideoCodec": video, "AudioCodec": strings.Join(engineSounds, ",")})
+		shows := video
+		if w.can("hevc-slow") {
+			shows += ",hevc"
+		}
+		direct = append(direct, object{"Type": "Video", "Container": strings.Join(engineFiles, ","), "VideoCodec": shows, "AudioCodec": strings.Join(engineSounds, ",")})
 		oneSound = []object{}
 	}
 	hls := object{"Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": w.among("aac,mp3", "ac3", "eac3"),
@@ -1144,6 +1158,10 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 			return "10"
 		}
 		return "8"
+	}
+	hevc := []object{limit("VideoBitDepth", depth("hevc-10")), {"Condition": "NotEquals", "Property": "VideoRangeType", "Value": "DOVI", "IsRequired": false}}
+	if w.can("hevc-slow") {
+		hevc = []object{limit("VideoBitDepth", "10"), limit("Width", "1920"), limit("Height", "1088"), limit("VideoFramerate", "31"), {"Condition": "Equals", "Property": "VideoRangeType", "Value": "SDR", "IsRequired": false}}
 	}
 	text := "Encode"
 	if w.Draw {
@@ -1161,8 +1179,7 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 		"CodecProfiles": []object{
 			{"Type": "Video", "Codec": "h264", "Conditions": []object{limit("VideoBitDepth", depth("h264-10")), limit("Width", "1920"), limit("VideoBitrate", "40000000")}},
 			// Plain Dolby Vision has no ordinary picture underneath: browsers show it green and purple.
-			{"Type": "Video", "Codec": "hevc", "Conditions": []object{limit("VideoBitDepth", depth("hevc-10")),
-				{"Condition": "NotEquals", "Property": "VideoRangeType", "Value": "DOVI", "IsRequired": false}}},
+			{"Type": "Video", "Codec": "hevc", "Conditions": hevc},
 			{"Type": "VideoAudio", "Conditions": oneSound}},
 		"SubtitleProfiles": subs, "ContainerProfiles": []object{},
 	}
@@ -1422,6 +1439,10 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 	source := info.MediaSources[0]
 	play := &Play{Session: info.PlaySessionID}
 	for _, t := range source.MediaStreams {
+		if w.can("hevc-slow") && source.SupportsDirectPlay && t.Codec == "hevc" && t.VideoRange != "" && t.VideoRange != "SDR" { // not every server knows that condition
+			w.Can = slices.DeleteFunc(slices.Clone(w.Can), func(f string) bool { return f == "hevc-slow" })
+			return e.Play(ctx, w)
+		}
 		if w.can("everything") && t.Type == "Subtitle" && t.Index == sub && !t.IsExternal && w.plain(t.Codec) {
 			return e.Play(ctx, w.page())
 		}

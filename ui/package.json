@@ -2,10 +2,11 @@
   "name": "binjy-ui",
   "private": true,
   "scripts": {
-    "build": "tsc && esbuild lib/*.js --bundle --splitting --format=esm --minify --target=es2022 --outdir=../web/lib/mediabunny-1.66.8 --log-level=error",
+    "build": "tsc && esbuild lib/*.js --bundle --splitting --format=esm --minify --target=es2022 --outdir=../web/lib/mediabunny-1.66.8 --log-level=error && mkdir -p ../web/lib/mediabunny-1.66.8/hevc-1.9.3 && cp node_modules/@hevcjs/core/dist/transcode-worker.js node_modules/@hevcjs/core/dist/wasm/hevc-decode.* ../web/lib/mediabunny-1.66.8/hevc-1.9.3/",
     "test": "node --test"
   },
   "devDependencies": {
+    "@hevcjs/core": "1.9.3",
     "@mediabunny/aac-encoder": "1.66.8",
     "@mediabunny/ac3": "1.66.8",
     "@mediabunny/dts": "1.66.8",

@@ -10,6 +10,8 @@ const CAN = (() => {
   const sound: Record<string, string> = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
   const mkv: Record<string, string> = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
   return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
+    // A browser without H.265 gets a decoder of ours, on computers that weren't too slow for it before.
+    ...(ENGINE && !both(`video/mp4; codecs="${picture.hevc}"`) && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && navigator.hardwareConcurrency >= 4 && !store.get("hevc-slow") ? ["hevc-slow"] : []),
     ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k), ...(ENGINE ? ["engine"] : [])]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.

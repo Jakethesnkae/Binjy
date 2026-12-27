@@ -19,6 +19,13 @@ const TOO_LARGE = "too large for this browser", AHEAD = 40, BEHIND = 30   // sec
 const fits = (kind: string, name?: string) => !!name && Pieces!.isTypeSupported(`${kind}/mp4; codecs="${name}"`)
 const DECODERS: Record<string, string> = {ac3: "ac3", eac3: "ac3", dts: "dts", dca: "dts", truehd: "truehd"}
 
+/** Teaches this browser H.265: each piece becomes H.264 in the background, on the processor. */
+let taught: Promise<typeof import("@hevcjs/core")> | null = null
+const learnHEVC = () => taught ??= import(PARTS + "hevc.js").then((lib: typeof import("@hevcjs/core")) => {
+  lib.installMSEIntercept({workerUrl: PARTS + "hevc-1.9.3/transcode-worker.js", wasmUrl: PARTS + "hevc-1.9.3/hevc-decode.js", poolSize: 1, strictAppendProgress: true, bitrate: 8e6})   // its own 5 Mbps look soft, and this stays on the computer
+  return lib
+})
+
 /** Finds out what a file holds and loads what's needed to start at a moment. Asking early makes starting later quick. */
 async function openFile(url: string, nth: number, at: number, soundCodec = "", inside?: number): Promise<Opened> {
   const plain = {ac3: "ac-3", eac3: "ec-3", aac: "mp4a.40.2"}[soundCodec]   // the parts for the sound come along while the file is being opened
@@ -33,6 +40,7 @@ async function openFile(url: string, nth: number, at: number, soundCodec = "", i
     let picture = await input.getPrimaryVideoTrack(), config = await picture?.getDecoderConfig()
     if (!config && isMKV) { input.dispose(); input = new lib.Input({formats, source: online()}); picture = await input.getPrimaryVideoTrack(); config = await picture?.getDecoderConfig() }   // VP9 only says in its first picture
     const track = (await input.getAudioTracks())[nth], codec = await picture?.getCodec()
+    if (config && codec === "hevc" && !fits("video", config.codec)) await learnHEVC()
     if (!config || !fits("video", config.codec)) throw Error("this browser can't show the picture")
     let sound: Sound | null = null
     if (track) {
@@ -168,11 +176,24 @@ async function asAAC({lib, sound}: Pick<Opened, "lib" | "sound">) {
 /** Plays an opened file in a video element. Skipping works as with any other video. */
 async function runFile(video: HTMLVideoElement, file: Opened, start: number, failed: (e: Error) => void) {
   const {lib, sound} = file, media = new Pieces!(), address = URL.createObjectURL(media)
-  let turn = 0, over = false, begun = start, wakeUp = () => {}
+  let turn = 0, over = false, begun = start, wakeUp = () => {}, unwatch = () => {}
   type Lane = {buffer: SourceBuffer, to: number, busy: Promise<unknown>, kind: "video" | "audio", codec: string, scale: number}
   const lanes: Lane[] = []
-  const stop = () => { if (over) return; over = true; turn++; wakeUp(); video.removeEventListener("seeking", seeking); video.removeEventListener("timeupdate", moved); URL.revokeObjectURL(address); file.close(); video.disableRemotePlayback = false }
+  const stop = () => { if (over) return; over = true; turn++; wakeUp(); unwatch(); video.removeEventListener("seeking", seeking); video.removeEventListener("timeupdate", moved); URL.revokeObjectURL(address); file.close(); video.disableRemotePlayback = false }
   const fail = (e: unknown) => { if (!over) { console.warn("engine", e); failed(e as Error) } }
+
+  // Our H.265 decoder has to be faster than the film. On a computer where it isn't, the media server converts instead, from now on.
+  if (taught && file.video.codec === "hevc") {
+    let film = 0, took = 0
+    unwatch = (await taught).subscribeSegmentStat(s => {
+      film += s.segDurMs; took += s.totalMs
+      if (film > 3000 && film < took * 1.15 && lanes[0].to - video.currentTime < 10) {
+        store.set("hevc-slow", "1"); CAN.splice(CAN.indexOf("hevc-slow") >>> 0, 1)   // shortcut: for good, even if the computer was only busy; forget it after a while if people miss it
+        fail(Error("H.265 is too slow on this computer"))
+      }
+      if (film > 10000) { film /= 2; took /= 2 }
+    })
+  }
 
   const change = (lane: Lane, what: (b: SourceBuffer) => void) => lane.busy = lane.busy.catch(() => {}).then(() => new Promise<void>((ok, no) => {
     if (over || media.readyState === "closed") return ok()

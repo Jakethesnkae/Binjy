@@ -32,7 +32,7 @@ import (
 var webFiles embed.FS
 
 const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https: http:; connect-src 'self' https: http:; worker-src 'self' blob:; " + // video may come straight from the media server
-	"img-src 'self' data: https:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"img-src 'self' data: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
 type User struct {

@@ -185,6 +185,8 @@ Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/l
 Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typeface, SIL Open Font License (`web/font.LICENSE`).
 Uses [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8 (MPL-2.0) and its sound extensions, which contain parts of FFmpeg (LGPL-2.1-or-later).
 They are bundled from the published npm packages when the pages are built.
+Uses [hevc.js](https://github.com/lid-labs/hevc.js) 1.9.3 (MIT) for H.265 in browsers without it: up to 1080p and 30 frames a second, no HDR, on
+computers fast enough for it. Everything else is converted by the media server.
 
 Includes [JASSUB](https://github.com/ThaUnknown/jassub) 2.5.39, which draws subtitles with libass. It is bundled from the published npm package with
 esbuild, and its parts are under several licenses, including LGPL-2.1-or-later. Its files in `web/lib/jassub-2.5.39` can be replaced with your own build.

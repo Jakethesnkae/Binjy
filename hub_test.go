@@ -67,6 +67,9 @@ func plexRoutes() map[string]string {
 		"/library/metadata/20":        plexBox("Metadata", plexVideo("20", "mkv", "hevc", 10, 9000)),
 		"/library/metadata/21":        plexBox("Metadata", plexVideo("21", "mkv", "h264", 10, 9000)),
 		"/library/metadata/22":        plexBox("Metadata", plexVideo("22", "mkv", "hevc", 8, 60000)),
+		"/library/metadata/23":        plexBox("Metadata", strings.Replace(plexVideo("23", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"colorTrc":"smpte2084"`, 1)),
+		"/library/metadata/24":        plexBox("Metadata", strings.Replace(plexVideo("24", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"width":3840,"height":2160`, 1)),
+		"/library/metadata/25":        plexBox("Metadata", strings.Replace(plexVideo("25", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"frameRate":59.94`, 1)),
 		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
@@ -373,6 +376,11 @@ func TestPlexChoices(t *testing.T) {
 		{name: "10-bit anime it plays", id: "21", can: modern, how: "original"},
 		{name: "10-bit anime it doesn't", id: "21", can: []string{"mkv:h264"}, how: "convert", profile: "video.bitDepth&value=8"},
 		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
+		{name: "10-bit HEVC through our decoder", id: "20", can: []string{"hevc-slow", "engine"}, how: "original"},
+		{name: "our decoder without the engine", id: "20", can: []string{"hevc-slow"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "HDR is too much for our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "4K is too much for our decoder", id: "24", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "60 pictures a second are too much for our decoder", id: "25", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
 	} {
 		w.mu.Lock()
@@ -415,6 +423,7 @@ func TestJellyfinProfile(t *testing.T) {
 		{"modern pieces", text(jelly, modern), `"VideoCodec":"h264,hevc"`, `"Container":"ts"`},
 		{"emby", text(emby, modern), `"Container":"ts"`, `"Container":"mp4","Context"`},
 		{"plain", text(jelly, Want{}), `"Format":"ass","Method":"Encode"`, "hevc,"},
+		{"our decoder", text(jelly, Want{Can: []string{"hevc-slow", "engine"}}), `"Property":"VideoRangeType","Value":"SDR"`, `"VideoCodec":"h264,hevc","Container":"ts"`},
 		{"limited", text(jelly, Want{Kbps: 4000}), `"MaxStreamingBitrate":4000000`, "mkv"},
 	} {
 		if !strings.Contains(c.got, c.has) || strings.Contains(c.got, c.not) {
