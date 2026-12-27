@@ -67,11 +67,6 @@ func plexRoutes() map[string]string {
 		"/library/metadata/20":        plexBox("Metadata", plexVideo("20", "mkv", "hevc", 10, 9000)),
 		"/library/metadata/21":        plexBox("Metadata", plexVideo("21", "mkv", "h264", 10, 9000)),
 		"/library/metadata/22":        plexBox("Metadata", plexVideo("22", "mkv", "hevc", 8, 60000)),
-		"/library/metadata/23":        plexBox("Metadata", strings.Replace(plexVideo("23", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"colorTrc":"smpte2084"`, 1)),
-		"/library/metadata/24":        plexBox("Metadata", strings.Replace(plexVideo("24", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"width":3840,"height":2160`, 1)),
-		"/library/metadata/25":        plexBox("Metadata", strings.Replace(plexVideo("25", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"frameRate":59.94`, 1)),
-		"/library/metadata/26":        plexBox("Metadata", strings.Replace(plexVideo("26", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"colorTrc":"arib-std-b67"`, 1)),
-		"/library/metadata/27":        plexBox("Metadata", strings.Replace(plexVideo("27", "mkv", "hevc", 10, 9000), `"bitDepth":10`, `"bitDepth":10,"DOVIProfile":5`, 1)),
 		"/library/streams/15":         "1\n00:00:01,000 --> 00:00:02,000\nFrom a file\n\n",
 		"/hubs/search":                plexBox("Hub", `{"type":"movie","Metadata":[`+plexFilm("7", "mp4")+`]}`),
 		"/hubs/continueWatching":      plexBox("Hub", `{"title":"Continue Watching","Metadata":[{"type":"episode","ratingKey":"9","title":"Pilot","grandparentTitle":"Show","grandparentRatingKey":"3","parentIndex":1,"index":2}]}`),
@@ -362,7 +357,6 @@ func TestPlexChoices(t *testing.T) {
 		name, id, audio, sub string
 		can                  []string
 		draw                 bool
-		hdr                  bool
 		quality              int
 		how, cant            string
 		subs                 bool
@@ -375,18 +369,10 @@ func TestPlexChoices(t *testing.T) {
 		{name: "picture subtitles", id: "8", sub: "12", can: modern, draw: true, how: "convert", burn: "burn", put: "subtitleStreamID=12"},
 		{name: "another soundtrack", id: "8", audio: "14", can: modern, how: "copy", profile: "aac,mp3,ac3)", put: "audioStreamID=14"},
 		{name: "10-bit HEVC it plays", id: "20", can: modern, how: "copy", profile: "container=mp4&videoCodec=h264,hevc&"},
-		{name: "10-bit HEVC it doesn't", id: "20", can: []string{"hevc"}, how: "convert", profile: "videoCodec=h264&"},
+		{name: "10-bit HEVC it doesn't", id: "20", can: []string{"hevc"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
 		{name: "10-bit anime it plays", id: "21", can: modern, how: "original"},
 		{name: "10-bit anime it doesn't", id: "21", can: []string{"mkv:h264"}, how: "convert", profile: "video.bitDepth&value=8"},
 		{name: "huge file as it is", id: "22", can: modern, how: "copy", profile: "h264,hevc"},
-		{name: "10-bit HEVC through our decoder", id: "20", can: []string{"hevc-slow", "engine"}, how: "original"},
-		{name: "our decoder without the engine", id: "20", can: []string{"hevc-slow"}, how: "convert", profile: "videoCodec=h264&"},
-		{name: "HDR through our decoder", id: "23", can: []string{"hevc-slow", "engine"}, how: "original", hdr: true},
-		{name: "4K through our decoder", id: "24", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "original"},
-		{name: "HLG is too much for our decoder", id: "26", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
-		{name: "Dolby Vision without ordinary colors", id: "27", can: []string{"hevc-slow", "hevc-4k", "engine"}, how: "convert", cant: "hevc", profile: "videoCodec=h264&"},
-		{name: "4K is too much for our decoder on a small computer", id: "24", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
-		{name: "60 pictures a second are too much for our decoder", id: "25", can: []string{"hevc-slow", "engine"}, how: "convert", profile: "videoCodec=h264&"},
 		{name: "huge file with a limit", id: "22", can: modern, quality: 8000, how: "convert"},
 	} {
 		w.mu.Lock()
@@ -395,7 +381,6 @@ func TestPlexChoices(t *testing.T) {
 		var p struct {
 			started
 			How, Cant string
-			HDR       bool
 			Subs      bool
 		}
 		w.json("member", "/api/play", object{"server": "P", "id": c.id, "audio": c.audio, "sub": c.sub, "can": c.can, "draw": c.draw, "quality": c.quality}, &p)
@@ -412,8 +397,8 @@ func TestPlexChoices(t *testing.T) {
 				put = u.RawQuery
 			}
 		}
-		if c.cant != "" && p.Cant != c.cant || p.HDR != c.hdr {
-			t.Errorf("%s: the reason is %q, HDR %v", c.name, p.Cant, p.HDR)
+		if c.cant != "" && p.Cant != c.cant {
+			t.Errorf("%s: the reason is %q", c.name, p.Cant)
 		}
 		if p.How != c.how || p.Subs != c.subs || p.HLS != (c.how != "original") || !strings.Contains(decision, c.profile) || put != c.put {
 			t.Errorf("%s: %+v, profile %q, remembered %q", c.name, p, decision, put)
@@ -433,7 +418,6 @@ func TestJellyfinProfile(t *testing.T) {
 		{"modern pieces", text(jelly, modern), `"VideoCodec":"h264,hevc"`, `"Container":"ts"`},
 		{"emby", text(emby, modern), `"Container":"ts"`, `"Container":"mp4","Context"`},
 		{"plain", text(jelly, Want{}), `"Format":"ass","Method":"Encode"`, "hevc,"},
-		{"our decoder", text(jelly, Want{Can: []string{"hevc-slow", "engine"}}), `"Property":"VideoRangeType","Value":"SDR"`, `"VideoCodec":"h264,hevc","Container":"ts"`},
 		{"limited", text(jelly, Want{Kbps: 4000}), `"MaxStreamingBitrate":4000000`, "mkv"},
 	} {
 		if !strings.Contains(c.got, c.has) || strings.Contains(c.got, c.not) {
@@ -956,49 +940,6 @@ func TestRemember(t *testing.T) {
 		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false, false}, true)
 		if len(said) > 0 {
 			t.Error("a title nobody started must not lose its place: ", said)
-		}
-	}
-}
-
-func TestSound(t *testing.T) {
-	all := []string{"mkv:h264", "engine"}
-	h := newHub()
-	w := newWorld(t)
-	plex := adapterFor(Connection{Type: "plex", URL: w.fake(plexRoutes(), "X-Plex-Token"), Token: token, Trusted: true})
-	for _, c := range []struct {
-		id, audio string
-		can       []string
-		want      *Sound
-	}{
-		{"8", "", all, nil}, {"8", "11", all, nil}, {"8", "14", all, &Sound{1, "ac3"}}, // the second soundtrack needs the engine
-		{"8", "", []string{"engine"}, &Sound{0, "aac"}},                // so does a container the browser can't open
-		{"8", "14", []string{"mkv:h264"}, nil}, {"20", "14", all, nil}, // an old page, and a picture the browser can't show
-	} {
-		_, play, err := h.StartPlay(t.Context(), plex, Want{ID: c.id, Audio: c.audio, Can: c.can})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := play.Sound; (got == nil) != (c.want == nil) || got != nil && *got != *c.want || got != nil && play.HLS {
-			t.Errorf("plex %+v: %+v", c, got)
-		}
-	}
-	for _, c := range []struct {
-		source string
-		can    []string
-		audio  string
-		want   *Sound
-	}{
-		{`{"Container":"mkv","MediaStreams":[{"Type":"Video","Codec":"h264"},{"Type":"Audio","Index":1,"Codec":"AC3"}]}`, all, "", &Sound{0, "ac3"}},
-		{`{"Container":"mkv","DefaultAudioStreamIndex":2,"MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"},{"Type":"Audio","Index":2,"Codec":"aac"}]}`, all, "", &Sound{1, "aac"}},
-		{`{"Container":"mkv","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"},{"Type":"Audio","Index":2,"Codec":"dts"}]}`, all, "2", &Sound{1, "dts"}},
-		{`{"Container":"mov,mp4,m4a","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"aac"}]}`, all, "", nil},
-		{`{"Container":"mkv","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"ac3"}]}`, []string{"mkv:h264", "ac3"}, "", nil},
-		{`{"Container":"avi","MediaStreams":[{"Type":"Audio","Index":1,"Codec":"ac3"}]}`, all, "", nil},
-	} {
-		var s embySource
-		json.Unmarshal([]byte(c.source), &s)
-		if got := s.sound(Want{Can: c.can, Audio: c.audio}); (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
-			t.Errorf("%s: %+v", c.source, got)
 		}
 	}
 }

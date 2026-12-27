@@ -84,7 +84,7 @@ Object.assign(SETTINGS, {
         line({lead: pic("link"), title: "Source code", sub: SOURCE.slice(8), href: SOURCE})),
       ...(owner && version ? [el("h2", {}, "Updates"), group(el("button", {type: "button", onclick: check}, pic("again"), el("span", {}, el("b", {}, "Check for updates"), state)),
         option("Check by itself", "Once a day, and only for you as the owner. It asks GitHub.", flip("updates", true)))] : []),
-      el("h2", {}, "Made with"), group(...([["Mediabunny", "MPL-2.0, with parts of FFmpeg under LGPL-2.1", "https://github.com/Vanilagy/mediabunny"], ["hevc.js", "MIT", "https://github.com/lid-labs/hevc.js"], ["hls.js", "Apache-2.0", "https://github.com/video-dev/hls.js"], ["JASSUB", "LGPL-2.1 and others", "https://github.com/ThaUnknown/jassub"], ["Better Auth", "MIT", "https://github.com/better-auth/better-auth"]] as const)
+      el("h2", {}, "Made with"), group(...([["hls.js", "Apache-2.0", "https://github.com/video-dev/hls.js"], ["JASSUB", "LGPL-2.1 and others", "https://github.com/ThaUnknown/jassub"], ["Better Auth", "MIT", "https://github.com/better-auth/better-auth"]] as const)
         .map(([title, sub, href]) => line({title, sub, href}))))
   },
 })

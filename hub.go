@@ -283,20 +283,11 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if play.Why != "" {
 		answer["why"] = play.Why
 	}
-	if play.HDR {
-		answer["hdr"] = true // the page's own decoder has to know
-	}
 	if play.Cant != "" {
 		answer["cant"] = play.Cant
 	}
 	if play.Pick != nil {
 		answer["pick"] = play.Pick
-	}
-	if play.Sound != nil {
-		answer["sound"] = play.Sound
-		if play.Subs != nil && play.Subs.Stream >= 0 {
-			answer["inside"] = play.Subs.Stream // the page may find them there itself
-		}
 	}
 	return answer, play, nil
 }

@@ -140,9 +140,8 @@ remote move around in them (`ui/remote.ts`).
 
 - **Your place is kept on the media server**, so Continue Watching there and in its other apps goes on from where you stopped. Only for people who
   connected with their own login: what a guest watches never changes the owner's list.
-- **Quick starts:** Dolby, DTS and TrueHD sound, second soundtracks, and MKV files a browser can't open are read by the page itself (`ui/engine.ts`),
-  so the media server has nothing to convert. If a device can't do it, the media server converts as before. Pictures a device can't show and
-  picture-based subtitles are always converted.
+- **As little converting as possible:** what the browser can play comes as the original file. Otherwise the media server repackages it, with the picture
+  untouched if the browser knows it, and converts only the sound. Pictures a device can't show and picture-based subtitles are converted.
 - **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
 - **Skipping:** tap twice on the left or right side, or use the arrow keys.
   **Skip intro** and **Skip credits** show by themselves for 10 seconds when the media server knows where those are, and with the controls after that.
@@ -184,11 +183,6 @@ cd auth && npm ci && npm test
 
 Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/lib/hls.LICENSE`).
 Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typeface, SIL Open Font License (`web/font.LICENSE`).
-Uses [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8 (MPL-2.0) and its sound extensions, which contain parts of FFmpeg (LGPL-2.1-or-later).
-They are bundled from the published npm packages when the pages are built.
-Uses [hevc.js](https://github.com/lid-labs/hevc.js) 1.9.3 (MIT) for H.265 in browsers without it, up to 30 frames a second: 1080p, and 4K shown
-as 1080p. Any computer may try, on up to 4 cores. HDR10 and Dolby Vision 7 and 8 get ordinary colors, as in the Windows app. If the computer turns out too slow, or
-for anything else, the media server converts.
 
 Includes [JASSUB](https://github.com/ThaUnknown/jassub) 2.5.39, which draws subtitles with libass. It is bundled from the published npm package with
 esbuild, and its parts are under several licenses, including LGPL-2.1-or-later. Its files in `web/lib/jassub-2.5.39` can be replaced with your own build.

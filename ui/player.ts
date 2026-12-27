@@ -6,15 +6,11 @@ let room: Room | null = null   // the watch-together room this page is in, kept 
 const CAN = (() => {
   const Source = window.ManagedMediaSource ?? window.MediaSource
   const both = (type: string) => video.canPlayType(type) === "probably" && !!Source?.isTypeSupported(type)
-  const picture: Record<string, string> = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L93.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
+  const picture: Record<string, string> = {"h264-10": "avc1.6e0028", hevc: "hvc1.1.6.L120.90", "hevc-10": "hvc1.2.4.L153.B0", av1: "av01.0.08M.08", vp9: "vp09.00.10.08"}
   const sound: Record<string, string> = {opus: "opus", flac: "flac", ac3: "ac-3", eac3: "ec-3"}
   const mkv: Record<string, string> = {h264: "avc1.640028, mp4a.40.2", hevc: "hvc1.1.6.L120.90, mp4a.40.2", av1: "av01.0.08M.08, opus", vp9: "vp09.00.10.08, opus"}
-  // H.265 is tried whenever the page's engine might get it shown. What it really takes is only clear with the film's own details, and if it fails the server converts.
-  const shows = (k: string) => ENGINE && k.startsWith("hevc") ? Pieces!.isTypeSupported(`video/mp4; codecs="${picture[k]}"`) : both(`video/mp4; codecs="${picture[k]}"`)
-  return [...Object.keys(picture).filter(shows), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
-    // A browser without H.265 gets a decoder of ours. Every computer may try: what counts is how fast it turned out to be, not what it says it has.
-    ...(ENGINE && !shows("hevc-10") && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && !store.get("hevc-slow") ? ["hevc-slow", ...(store.get("hevc-4k") ? [] : ["hevc-4k"])] : []),
-    ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k), ...(ENGINE ? ["engine"] : [])]
+  return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
+    ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k)]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.
 const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
@@ -93,17 +89,14 @@ const allowed = (p: Play) => p.allowed ??= (async () => {
   return !(refused(await toPlex(p, p.plex.ask)) && refused(await toPlex(p, p.plex.ask + "&hasMDE=1&subtitles=none&subtitleStreamID=0")))   // some versions only take it the other way
 })()
 
-// Opens a file for our own engine, already at the place where it will start.
-const openIt = async (p: Play, at: number) => { await allowed(p); const f = await openFile(new URL((await whereFrom(p)).from, location.href).href, p.sound!.track, at, p.sound!.codec, p.inside, p.hdr); f.ready(at).catch(() => {}); return f }
-
 // Settles how a title will play while its page is still being read, so pressing Play starts it at once.
 // It only asks: the server doesn't open or convert anything until the player does.
 let ready: {key: string, made: number, answer: Promise<Play | null>} | null = null
 function prepare(source: Source, at = 0) {
   unprepare()
-  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { if (p.sound) (p.file = openIt(p, at)).catch(() => {}); else whereFrom(p); return p }).catch(() => null)}
+  ready = {key: JSON.stringify(source), made: performance.now(), answer: ask(source).then(p => { whereFrom(p); return p }).catch(() => null)}
 }
-function unprepare() { ready?.answer.then(p => { p?.file?.then(f => f.close(), () => {}); forget(p) }); ready = null }
+function unprepare() { ready?.answer.then(forget); ready = null }
 function take(source: Source) {
   if (!ready || ready.key !== JSON.stringify(source) || performance.now() - ready.made > 180000) return null
   const {answer} = ready
@@ -112,7 +105,7 @@ function take(source: Source) {
 }
 
 // ---------- player
-let hls: Hls | null = null, engine: {stop(): void, ours: boolean} | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+let hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   pressed = performance.now()
@@ -125,17 +118,16 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   if (!room) video.play().catch(() => {})
 }
 const FORMATS: Record<string, string> = {hevc: "H.265", h264: "10-bit H.264", av1: "AV1", vp9: "VP9", vc1: "VC-1", mpeg2video: "MPEG-2"}
-let slip = "", toldCant = false   // why the page's own engine gave up, for the stats
+let toldCant = false
 let failed = {key: "", at: 0}, own = false, playOwn = (_: Loading) => {}, useOwn = (_: boolean) => {}   // set by mpv.ts; own: the app's player has the picture now
 let starting = 0   // where the video that's still loading will start
 const whereNow = () => video.readyState ? video.currentTime : starting
-const trouble = (e: Error) => ({route: e instanceof TypeError || /^HTTP|cut off/.test(e.message), hopeless: e.message === TOO_LARGE})
 async function begin(source: Source, start: number, plain?: boolean, answer?: Promise<Play | null> | null) {
   const mine = session
   starting = start
   const p = await answer ?? await ask(source, plain)
   const {from, how} = await whereFrom(p), direct = !!how
-  const drop = () => { p.file?.then(f => f.close(), () => {}); forget(p) }
+  const drop = () => forget(p)
   if (mine !== session) return drop()
   // Only for video that has to come through Binjy: when that's busy it gets smaller, and when it's full nobody new can start.
   if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work") }
@@ -145,17 +137,16 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   if (!may) { drop(); roundabout(from); return begin(source, start, plain) }
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
-  if (!plain) slip = ""
   if (p.cant && !toldCant) { toldCant = true; toast(`This browser can't show this film's ${FORMATS[p.cant] ?? p.cant} picture, so your media server converts it.`) }
   let retries = 3
   // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
-  const broken = (text: string, why: {route?: boolean, hopeless?: boolean} = {}) => {
+  const broken = (text: string, why: {route?: boolean} = {}) => {
     if (mine !== session || play !== p) return
     const at = whereNow() || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
     const key = JSON.stringify(source), before = failed.key === key && performance.now() - failed.at < 60000, went = video.readyState > 0
     failed = {key, at: performance.now()}
     const aside = own && EXO && !went && !why.route
-    const again = !aside && (went || own) && !before && !why.hopeless   // mpv opens nearly everything, so it gets a second try even if it never started
+    const again = !aside && (went || own) && !before   // mpv opens nearly everything, so it gets a second try even if it never started
     const around = !again && !aside && direct && (!!why.route || !!plain)
     if (aside) { spare = key; console.info("the page plays it instead:", video.error?.message) }
     if (!again && !around && !aside && plain) return playerFail(Error(text))
@@ -168,18 +159,9 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   video.onerror = () => { if ((own || video.getAttribute("src")) && !hls) (own && EXO ? Promise.resolve(video.error?.code !== 2) : arrives()).then(ok => broken("This browser can't play the video.", {route: !ok})) }
   // Whether the file can be fetched at all, or only can't be shown. Only the first is a reason to go around.
   const arrives = () => fetch(from, {headers: {Range: "bytes=0-0"}, cache: "no-store", signal: AbortSignal.timeout(5000)}).then(r => { r.body?.cancel(); return r.ok }, () => false)
-  let words: Words | undefined
   if (own) {
     const whole = (path: string) => new URL(path, location.href).href
     playOwn({url: whole(from), start, pick: p.pick, subs: p.subs ? whole(`/play/${p.play}/-/subs`) : undefined})
-  } else if (p.sound) {
-    try {
-      const file = await (p.file ?? openIt(p, start))
-      if (mine !== session || play !== p) return file.close()
-      const run = await runFile(video, file, start, e => broken("The video stopped loading. Go back and try again.", trouble(e)))
-      if (mine !== session || play !== p) return run.stop()
-      engine = run; words = file.words
-    } catch (e) { console.warn("engine", e); slip = (e as Error).message; return broken("This browser can't play the video.", trouble(e as Error)) }
   } else if (p.hls && window.Hls?.isSupported()) {
     // The media server's sign-in is in the address, but its playlists don't always repeat it.
     const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
@@ -202,7 +184,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${how && ", " + how}`
     dressBar(); tell()
   }, {once: true})
-  if (p.subs && (!own || EXO)) draws(p, words).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
+  if (p.subs && (!own || EXO)) draws(p).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(tell, 10000)
 }
 // Lets go of the video but stays in the player.
@@ -210,7 +192,7 @@ function unload() {
   const at = place()
   clearInterval(pinger); stay()
   drawing?.stop(); drawing = null
-  hls?.destroy(); hls = null; engine?.stop(); engine = null
+  hls?.destroy(); hls = null;
   video.onerror = null; video.removeAttribute("src"); video.load()
   forget(play, at); play = null; $("how").textContent = ""
 }
@@ -228,7 +210,7 @@ function closePlayer(another?: boolean) {
 const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
 const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
-async function draws(p: Play, words?: Words) {
+async function draws(p: Play) {
   const stopped = new AbortController()
   const mine: NonNullable<typeof drawing> = drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
   const base = `/play/${p.play}/-/`, get = async (path: string) => {
@@ -236,31 +218,21 @@ async function draws(p: Play, words?: Words) {
     if (!r.ok) throw Error("HTTP " + r.status)
     return r
   }
-  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, words ? null : get("subs"), penWorker()])
+  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get("subs"), penWorker()])
   let text = "", shown = 0
   const update = async () => {
     const whole = text.slice(0, text.lastIndexOf("\n") + 1)   // never half a line
     if (whole.length === shown || !whole.includes("[Events]")) return
     shown = whole.length
     if (mine.pen) return mine.pen.renderer.setTrack(whole)
-    const fonts = words ? await words.fonts() : (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
+    const fonts = (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
     if (stopped.signal.aborted) return
     mine.pen = new JASSUB({video, subContent: whole, fonts, queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
       wasmWorkerUrl: LIB + "jassub-worker.js", modernWasmWorkerUrl: LIB + "jassub-worker-modern.js"})
     await mine.pen.ready
   }
-  if (words) {   // straight from the film, as far as it has been read
-    let busy = false, more = true
-    words.told = async () => {
-      more = true
-      if (busy || stopped.signal.aborted) return
-      busy = true
-      try { while (more && !stopped.signal.aborted) { more = false; text = words.text(); await update(); await new Promise(ok => setTimeout(ok, 700)) } } catch (e) { console.warn("subtitles", e) } finally { busy = false }
-    }
-    return words.told()
-  }
-  const reader = r!.body!.pipeThrough(new TextDecoderStream()).getReader()
+  const reader = r.body!.pipeThrough(new TextDecoderStream()).getReader()
   try {
     for (let last = 0; ;) {
       const {done, value} = await reader.read()
@@ -454,8 +426,8 @@ function measure() {
   let ahead = 0
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at
   const now = q?.totalVideoFrames ?? 0
-  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, engine ? engine.ours ? `Binjy's own engine, with its own H.265 on ${CORES} cores` : "Binjy's own engine" : hls ? "In pieces from the server" : "The file itself",
-    play!.how !== "convert" ? "" : play!.cant ? `Converted: this browser can't show ${FORMATS[play!.cant] ?? play!.cant} like this` : play!.why ? `Converted: ${play!.why}` : slip && `Converted: ${slip}`].filter(Boolean).join("\n")
+  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, hls ? "In pieces from the server" : "The file itself",
+    play!.how !== "convert" ? "" : play!.cant ? `Converted: this browser can't show ${FORMATS[play!.cant] ?? play!.cant} like this` : play!.why ? `Converted: ${play!.why}` : ""].filter(Boolean).join("\n")
   counted = now
 }
 setInterval(measure, 1000)
