@@ -329,6 +329,7 @@ function draw() {
   $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${ends}`)] : []))
   const mark = watching?.item.marks?.find(m => at >= m.from && at < m.to - 3)   // titles kept from before this existed have none
   $("jump").hidden = !mark || !!room
+  box.classList.toggle("offer", !!mark && !room && at - mark.from < 10)   // at first it also shows by itself, without the controls
   if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : "Skip credits"; $("jump").onclick = () => seekTo(mark.to) }
 }
 function state() {

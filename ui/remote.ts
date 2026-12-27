@@ -43,7 +43,7 @@ if (TV) {
     if (!box.hidden) {
       const chosen = !box.classList.contains("quiet") && box.contains(document.activeElement)
       if (!chosen) (document.activeElement as HTMLElement | null)?.blur()
-      if (e.key === "Enter" && !chosen) { done(); toggle(); return wake() }
+      if (e.key === "Enter" && !chosen) { done(); box.matches(".quiet.offer") ? $("jump").click() : toggle(); return wake() }
       if (!way || way[0] && !chosen) return   // left and right skip, until a button is chosen
       wake()
     }

@@ -145,6 +145,7 @@ remote move around in them (`ui/remote.ts`).
   picture-based subtitles are always converted.
 - **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
 - **Skipping:** tap twice on the left or right side, or use the arrow keys.
+  **Skip intro** and **Skip credits** show by themselves for 10 seconds when the media server knows where those are, and with the controls after that.
 - **Your own keys:** Settings, Player controls. The performance overlay (`i`) shows frames, what's loaded and where the video comes from.
 
 ## Watch together
