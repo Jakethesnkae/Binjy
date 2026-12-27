@@ -12,8 +12,8 @@ const CAN = (() => {
   // H.265 is tried whenever the page's engine might get it shown. What it really takes is only clear with the film's own details, and if it fails the server converts.
   const shows = (k: string) => ENGINE && k.startsWith("hevc") ? Pieces!.isTypeSupported(`video/mp4; codecs="${picture[k]}"`) : both(`video/mp4; codecs="${picture[k]}"`)
   return [...Object.keys(picture).filter(shows), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
-    // A browser without H.265 gets a decoder of ours, on computers that weren't too slow for it before.
-    ...(ENGINE && !shows("hevc-10") && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && navigator.hardwareConcurrency >= 4 && !store.get("hevc-slow") ? ["hevc-slow", ...(navigator.hardwareConcurrency >= 8 && ((navigator as {deviceMemory?: number}).deviceMemory ?? 8) >= 8 && !store.get("hevc-4k") ? ["hevc-4k"] : [])] : []),
+    // A browser without H.265 gets a decoder of ours. Every computer may try: what counts is how fast it turned out to be, not what it says it has.
+    ...(ENGINE && !shows("hevc-10") && "VideoEncoder" in window && !/Mobi|Android/.test(navigator.userAgent) && !store.get("hevc-slow") ? ["hevc-slow", ...(store.get("hevc-4k") ? [] : ["hevc-4k"])] : []),
     ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k), ...(ENGINE ? ["engine"] : [])]
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.

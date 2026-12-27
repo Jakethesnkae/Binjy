@@ -186,8 +186,8 @@ Includes [hls.js](https://github.com/video-dev/hls.js) 1.7.5, Apache-2.0 (`web/l
 Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typeface, SIL Open Font License (`web/font.LICENSE`).
 Uses [Mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8 (MPL-2.0) and its sound extensions, which contain parts of FFmpeg (LGPL-2.1-or-later).
 They are bundled from the published npm packages when the pages are built.
-Uses [hevc.js](https://github.com/lid-labs/hevc.js) 1.9.3 (MIT) for H.265 in browsers without it, up to 30 frames a second: 1080p from 4 processor
-threads, and 4K from 8, shown as 1080p. HDR10 and Dolby Vision 7 and 8 get ordinary colors, as in the Windows app. If the computer turns out too slow, or
+Uses [hevc.js](https://github.com/lid-labs/hevc.js) 1.9.3 (MIT) for H.265 in browsers without it, up to 30 frames a second: 1080p, and 4K shown
+as 1080p. Any computer may try, on up to 4 cores. HDR10 and Dolby Vision 7 and 8 get ordinary colors, as in the Windows app. If the computer turns out too slow, or
 for anything else, the media server converts.
 
 Includes [JASSUB](https://github.com/ThaUnknown/jassub) 2.5.39, which draws subtitles with libass. It is bundled from the published npm package with

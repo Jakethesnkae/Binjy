@@ -214,7 +214,7 @@ async function runFile(video: HTMLVideoElement, file: Opened, start: number, fai
     unwatch = (await taught!.lib).subscribeSegmentStat(s => {
       film += s.segDurMs * .8; took += s.totalMs / CORES   // a part of each stretch may only be there for the next
       const has = lanes[0].buffer.buffered, left = has.length ? has.end(has.length - 1) - video.currentTime : 0
-      if (++had >= CORES + 1 && film > 3000 && film < took * 1.1 && left < 10) {
+      if (++had >= CORES && left < 10 && (film < took / 2 || had > CORES && film > 3000 && film < took * 1.1)) {   // far too slow shows sooner
         const what = large ? "hevc-4k" : "hevc-slow"
         store.set(what, "1"); CAN.splice(CAN.indexOf(what) >>> 0, 1)   // shortcut: for good, even if the computer was only busy; forget it after a while if people miss it
         fail(Error("H.265 is too slow on this computer"))
