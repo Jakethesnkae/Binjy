@@ -19,7 +19,7 @@ jobs:
           run() { sudo --preserve-env=BINJY_REPO,BINJY_REF,BINJY_CERT,BINJY_SITE bash < install.sh; }
           sudo mkdir /home/Binjy; sudo touch /home/Binjy/kept   # someone who had it when it was called Binjy
           export BINJY_SITE=app.metadb.net; run; first=$SECONDS; export BINJY_SITE="mizly.org app.metadb.net"; run   # the second time it gets a new main address
-          sudo test -e /home/Mizly/kept -a ! -e /home/Binjy
+          sudo test -e /home/Mizly/kept -a ! -e /home/Binjy; sleep 2   # nginx takes a moment to read its new settings
           if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve $on:80:127.0.0.1 "http://$on$1"; }
           else site() { curl -fsk --resolve $on:443:127.0.0.1 "https://$on$1"; }; fi
           for on in $BINJY_SITE; do site /api/auth/options; site /player.js | grep -q openPlayer; done
