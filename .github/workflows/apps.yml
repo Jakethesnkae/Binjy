@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-go@v7
         with: {go-version: stable, cache: false}
       - run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg >/dev/null  # for the tests
           npm ci --prefix ui && npm run build --prefix ui
           echo "{\"at\": $(git log -1 --format=%ct), \"needs\": $(grep -oP '^const level = \K\d+' pages.go)}" | tee web/made.json
           go vet ./... && go test ./...
