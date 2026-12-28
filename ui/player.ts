@@ -427,13 +427,17 @@ function measure() {
   const stats = $("stats"), on = !!prefs.stats && !box.hidden && !!play
   stats.hidden = !on; stats.classList.toggle("fades", prefs.statsHide !== false)
   if (!on) return
-  if (own) { stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", aboutOwn()].filter(Boolean).join("\n"); return }
+  const p = play!, [way, ...rest] = ($("how").textContent ?? "").split(", "), about: Stats[number][1] = [["Play method", way], ["Start", rest.find(t => t.endsWith("to start"))?.replace(" to start", "")], ["Comes from", rest.find(t => !t.endsWith("to start"))?.replace(/^from /, "") ?? (way && "through Binjy")], ["Server", watching?.item.serverName]]
+  const draw = (all: Stats) => stats.replaceChildren(...all.map(([name, rows]): Stats[number] => [name, [...rows, ...(name === "App" ? about : [])].filter(([, v]) => v || v === 0)]).filter(([, rows]) => rows.length)
+    .map(([name, rows]) => el("section", {}, el("b", {}, name), ...rows.map(([label, v]) => el("p", {}, el("span", {}, label + ": "), String(v))))))
+  if (own) return draw(aboutOwn())
   const q = video.getVideoPlaybackQuality?.(), at = video.currentTime
   let ahead = 0
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .1 && video.buffered.end(i) > at) ahead = video.buffered.end(i) - at
   const now = q?.totalVideoFrames ?? 0
-  stats.textContent = [$("how").textContent, video.videoWidth ? `${video.videoWidth} × ${video.videoHeight}` : "", q ? `${Math.max(0, now - counted)} frames a second, ${q.droppedVideoFrames} dropped` : "", `${ahead.toFixed(0)} s loaded ahead`, hls ? "In pieces from the server" : "The file itself",
-    play!.how !== "convert" ? "" : play!.cant ? `Converted: this browser can't show ${FORMATS[play!.cant] ?? play!.cant} like this` : play!.why ? `Converted: ${play!.why}` : ""].filter(Boolean).join("\n")
+  draw([["Video", [["Resolution", video.videoWidth && `${video.videoWidth} × ${video.videoHeight}`]]],
+    ["Performance", [["Render FPS", q && Math.max(0, now - counted)], ["Dropped", q?.droppedVideoFrames]]], ["Buffer", [["Ahead", `${ahead.toFixed(0)} s`]]],
+    ["App", [["Player", "Browser"], ["Delivery", hls ? "In pieces from the server" : "The file itself"], ["Converted", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
   counted = now
 }
 setInterval(measure, 1000)

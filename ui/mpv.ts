@@ -49,8 +49,9 @@ function appLine() {
   return [row]
 }
 
-/** What the performance overlay says about it. */
-let aboutOwn = () => ""
+/** What the performance overlay says about it. Older apps don't tell everything, and what's missing is left out. */
+type Stats = [string, [string, string | number | false | null | undefined][]][]
+let aboutOwn = (): Stats => []
 if (OWN) {
   const s = {src: "", time: 0, at: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null as {code: number, message?: string} | null, loaded: 0, rate: 1, usual: 1, volume: video.volume, muted: video.muted}
   const info: Record<string, any> = {}, say = (...names: string[]) => { for (const n of names) video.dispatchEvent(new Event(n)) }
@@ -132,11 +133,22 @@ if (OWN) {
     if (h.name === "eof-reached" && h.data && !s.ended) { s.time = s.length || s.time; s.ended = s.paused = true; say("timeupdate", "pause", "ended") }
   })
   aboutOwn = () => {
-    const hdr = (g?: string) => g === "pq" || g === "hlg", film = hdr(info["video-params"]?.gamma), out = hdr(info["video-target-params"]?.gamma), sound = info["audio-out-params"], codec = info["audio-codec-name"]
-    const kind = info["video-params"]?.colormatrix === "dolbyvision" ? "Dolby Vision" : film ? "HDR" : ""
-    const fps = Math.round(info["estimated-vf-fps"] ?? info["container-fps"] ?? 0)
-    return [`${fps ? `${fps} frames a second, ` : ""}${info["frame-drop-count"] ?? 0} dropped${fps ? "" : " frames"}`, info["screen-hz"] ? `Screen at ${info["screen-hz"]} Hz` : "", `${Math.max(0, s.loaded - now()).toFixed(0)} s loaded ahead`,
-      kind && (out ? kind + ", sent to the screen as HDR" : kind + ", fitted to a normal screen"), codec ? `${codec.replace(/^mp4a.*/, "aac").replace(/^vnd\./, "").toUpperCase()} sound, ${/^spdif/.test(sound?.format ?? "") ? "sent to the receiver as it is" : `${sound?.["channel-count"] ?? "?"} channels`}` : "",
-      EXO ? "ExoPlayer" : `mpv, ${info["hwdec-current"] && info["hwdec-current"] !== "no" ? "on the graphics card" : "on the processor"}`].filter(Boolean).join("\n")
+    const picture = info["video-params"] ?? {}, sound = info["audio-params"] ?? {}, out = info["audio-out-params"] ?? {}, dolby = info["current-tracks/video/dolby-vision-profile"]
+    const hdr = (g?: string) => g === "pq" || g === "hlg", fps = info["container-fps"], decoder = info["hwdec-current"], pass = /^spdif/.test(out.format ?? ""), screen = info["screen-hz"] ?? info["display-fps"]
+    const rate = (bits?: number) => bits ? bits >= 1e6 ? `${(bits / 1e6).toFixed(1)} Mbps` : `${Math.round(bits / 1e3)} kbps` : "", nits = (n?: number) => n ? `${n < 1 ? n.toFixed(4) : Math.round(n)} nits` : ""
+    const plain = (codec?: string) => codec?.replace(/^mp4a.*/, "aac").replace(/^(vnd\.|x-)/, "").toUpperCase()
+    return [
+      ["Video", [["Codec", plain(info["video-codec"]?.split(" ")[0])], ["Resolution", picture.w && `${picture.w} × ${picture.h}`], ["FPS", fps && +fps.toFixed(3)], ["Bitrate", rate(info["video-bitrate"])],
+        ["Decoder", EXO ? decoder : decoder && decoder !== "no" ? `Graphics card (${decoder})` : "Processor"], ["Dolby Vision", dolby ? `Profile ${dolby}` : picture.colormatrix === "dolbyvision" && "Yes"]]],
+      ["Audio", [["Codec", plain(info["audio-codec-name"])], ["Sample rate", sound.samplerate && `${sound.samplerate / 1000} kHz`], ["Channels", sound["hr-channels"] ?? sound["channel-count"] ?? out["channel-count"]], ["Bitrate", rate(info["audio-bitrate"])],
+        ["Decoder", info["audio-decoder"]], ["Passthrough", out.format && (pass ? "To the receiver as it is" : "No")]]],
+      ["Color", [["Pixel format", picture["hw-pixelformat"] ?? picture.pixelformat], ["Matrix", picture.colormatrix], ["Primaries", picture.primaries], ["Transfer", picture.gamma],
+        ["Shown as", hdr(picture.gamma) && (hdr(info["video-target-params"]?.gamma) ? "HDR" : "Fitted to a normal screen")]]],
+      ["HDR", hdr(picture.gamma) ? [["Max luma", nits(picture["max-luma"])], ["Min luma", nits(picture["min-luma"])], ["MaxCLL", nits(picture["max-cll"])], ["MaxFALL", nits(picture["max-fall"])]] : []],
+      ["Performance", [["Render FPS", info["estimated-vf-fps"]?.toFixed(2)], ["Screen", screen && `${Math.round(screen)} Hz`], ["A/V sync", typeof info.avsync === "number" && `${(info.avsync * 1000).toFixed(0)} ms`],
+        ["Dropped", `${(info["frame-drop-count"] ?? 0) + (info["decoder-frame-drop-count"] ?? 0)}`]]],
+      ["Buffer", [["Ahead", `${Math.max(0, s.loaded - now()).toFixed(0)} s`], ["Speed", rate((info["cache-speed"] ?? 0) * 8)]]],
+      ["App", [["Player", EXO ? "ExoPlayer" : "mpv"]]],
+    ]
   }
 }
