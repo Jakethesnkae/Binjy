@@ -14,17 +14,29 @@ function agree(a: string[] = [], b: string[] = []) {
 const sameTitle = (a: Card, b: Card) => a.kind === b.kind && (agree(a.ids, b.ids)
   ?? (a.title.toLowerCase() === b.title.toLowerCase() && (a.kind === "episode" ? !!a.code && a.code === b.code : !!a.sub && a.sub === b.sub)))
 
-function oneEach(items: Card[]) {
-  const out: Card[] = []
-  for (const i of items) {
-    if (out.some(o => o.also?.some(a => keyOf(a) === keyOf(i)))) continue
+/** Puts titles together one by one. It says where each belongs in the list, or null if it's there already. */
+function joining() {
+  const out: Card[] = [], near = new Map<string, number[]>()   // by id and by name, so a big library doesn't compare everything with everything
+  const keys = (i: Card) => [i.title.toLowerCase(), ...(i.ids ?? [])].map(k => i.kind + " " + k)
+  const add = (i: Card) => {
+    const places = [...new Set(keys(i).flatMap(k => near.get(k) ?? []))].sort((a, b) => a - b)
+    if (places.some(n => keyOf(out[n]) === keyOf(i) || out[n].also?.some(a => keyOf(a) === keyOf(i)))) return null
     // Twice on one server stays twice: those are two files that somebody keeps on purpose.
-    const n = out.findIndex(o => o.server !== i.server && !o.also?.some(a => a.server === i.server) && sameTitle(o, i))
-    if (n < 0) { out.push(i); continue }
-    const o = out[n], [first, then] = turnOf(i.server) < turnOf(o.server) ? [i, o] : [o, i]
-    out[n] = {...first, percent: Math.max(o.percent, i.percent), also: [...(first.also ?? []), {server: then.server, id: then.id, serverName: then.serverName}, ...(then.also ?? [])]}
+    let n = places.find(n => out[n].server !== i.server && !out[n].also?.some(a => a.server === i.server) && sameTitle(out[n], i)) ?? -1
+    if (n < 0) { n = out.length; out.push(i) }
+    else {
+      const o = out[n], [first, then] = turnOf(i.server) < turnOf(o.server) ? [i, o] : [o, i]
+      out[n] = {...first, percent: Math.max(o.percent, i.percent), also: [...(first.also ?? []), {server: then.server, id: then.id, serverName: then.serverName}, ...(then.also ?? [])]}
+    }
+    for (const k of keys(i)) near.set(k, [...near.get(k) ?? [], n])
+    return n
   }
-  return out
+  return {out, add}
+}
+function oneEach(items: Card[]) {
+  const all = joining()
+  items.forEach(all.add)
+  return all.out
 }
 /** Rows that every server has, like Continue Watching, become one. */
 function oneRowEach(rows: Shelf[]) {
@@ -104,3 +116,32 @@ async function nextCopy(i: Item, source: Source, at: number) {
 }
 /** The track in the same language as the chosen one. */
 const like = (from: Track[], id: string | null | undefined, to: Track[]) => { const t = from.find(t => t.id === id); return t && (to.find(x => x.label === t.label) ?? to.find(x => x.lang === t.lang))?.id || null }
+
+// ---------- libraries
+/** Libraries with the same name are one, on whichever server they are. Everyone's usual names for movies and shows count as the same. */
+const libraryName = (l: Library) => /^(movies?|films?)$/i.test(l.title) ? "Movies" : /^(tv|tv[ -]?shows?|shows?|(tv )?series)$/i.test(l.title) ? "Shows" : l.title
+const sameName = (all: Library[]) => { const by = new Map<string, Library[]>(); for (const l of all) { const k = l.kind + " " + libraryName(l).toLowerCase(); by.set(k, [...by.get(k) ?? [], l]) } return [...by.values()] }
+const byName = new Intl.Collator(undefined, {numeric: true}), sorted = (i: Card) => i.title.replace(/^(the|a|an) /i, "")
+/** Reads several libraries as one, in order of name. Each server sorts its own, so only the next title of each has to be compared. */
+function readLibraries(libraries: Library[]) {
+  const from = libraries.map(lib => ({lib, start: 0, more: true, next: [] as Card[]})), all = joining()
+  /** Gives the places in the list that are new or changed. */
+  const read = async (most = 60) => {
+    const changed = new Set<number>(), errors: unknown[] = []
+    while (changed.size < most) {
+      await Promise.all(from.filter(f => f.more && !f.next.length).map(async f => {
+        try {
+          const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start)})}`)
+          f.next = d.items; f.start += d.items.length; f.more = d.more && !!d.items.length
+        } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`${f.lib.serverName} isn't answering, so its titles are missing here`) }
+      }))
+      const ready = from.filter(f => f.next.length)
+      if (!ready.length) break
+      const n = all.add(ready.reduce((a, b) => byName.compare(sorted(b.next[0]), sorted(a.next[0])) < 0 ? b : a).next.shift()!)
+      if (n !== null) changed.add(n)
+    }
+    if (errors.length === from.length && !all.out.length) throw errors[0]
+    return {changed: [...changed].sort((a, b) => a - b), more: from.some(f => f.more || f.next.length)}
+  }
+  return {out: all.out, read}
+}

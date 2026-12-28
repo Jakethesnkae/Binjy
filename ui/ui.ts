@@ -462,24 +462,23 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     await wantHome()
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
-    const all = grid([]), more = el("button", {}, "Show more")
-    let start = 0
+    const groups = sameName(myLibraries()), mine = groups.find(g => g.includes(lib)) ?? [lib]   // a hidden one still opens by its link
+    const all = grid([]), more = el("button", {}, "Show more"), books = readLibraries(mine)
     const load = async () => {
       more.disabled = true
-      const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: lib.server, id: lib.id, kind: lib.kind, start: String(start)})}`)
-      all.append(...d.items.map(i => card(i))); start += d.items.length
-      more.disabled = false; more.hidden = !d.more
+      const d = await books.read().finally(() => { more.disabled = false })
+      for (const n of d.changed) { const c = card(books.out[n]), old = all.children[n]; old ? old.replaceWith(c) : all.append(c) }   // a title moves to a better server once that one is read
+      more.hidden = !d.more
     }
     more.onclick = () => load().catch(fail)
     await load()
-    const twice = (l: Library) => home!.libraries.some(o => o !== l && o.title === l.title)
-    const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...myLibraries().map(l => {
-      const a = el("a", {href: libraryLink(l)}, icon(l.kind), twice(l) ? `${l.title} (${l.serverName})` : l.title)
-      if (l === lib) a.setAttribute("aria-current", "page")
+    const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
+      const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g.length > 1 ? libraryName(g[0]) : g[0].title)
+      if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head"}, el("h1", {}, lib.title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head"}, el("h1", {}, mine.length > 1 ? libraryName(lib) : lib.title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})

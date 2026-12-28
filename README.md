@@ -110,7 +110,8 @@ volume, speed, quality, audio and subtitles. A screen has to have Binjy open to 
 
 A title that several of your servers have shows up once. Binjy knows it by its TMDB, IMDb or TVDB number, or by name and year if there is none. It plays from
 the server that's highest under Settings, Media servers. If that one doesn't work, the next one takes over, and your place is kept the same on all of them.
-A show also lists the episodes that only another server has.
+A show also lists the episodes that only another server has. Under Libraries, the ones with the same name on several
+servers are one, sorted together. Any other name, like Anime, keeps its own tab.
 
 Plex servers show the same rows as Plex's own home page, including collections you pinned there. Jellyfin, Emby and Silo show
 continue watching and recently added for each library.
