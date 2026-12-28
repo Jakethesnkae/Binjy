@@ -2,80 +2,73 @@
 
 Goal: one place to browse, play and watch together across Plex, Jellyfin, Emby and Silo.
 
-Order matters more than dates. Each phase is worth using on its own.
+Order matters more than dates. Each step is worth having on its own. Updated December 28, 2026.
 
-## Built, tested only on simulated servers
+## Done
 
-- [x] Sidebar, poster rows, libraries, seasons and episodes, search across servers
-- [x] Continue watching and resume on all four servers
-- [x] Plex home rows: recently released, pinned collections
-- [x] Browser playback with audio and subtitle choice
-- [x] Settings: theme, playback quality, languages and library order, saved per person
-- [x] Fast start: original files, copied video, and subtitles drawn by the browser
-- [x] Watch-together rooms by invite link
-- [x] Go backend
-- [x] Accounts by invite: username or email, Google
-- [x] Setup, servers, sharing and settings all on the page, with sign in with Plex
+- [x] Website, Windows app, Android and Android TV app, with the pages coming from the server
+- [x] Accounts, invites, Google sign-in, an admin page, one-line install and update
+- [x] Home, search and libraries joined across servers: one poster per title, played from the server that's highest in your own order, the next one if that fails
+- [x] Your place kept on every server that has the title
+- [x] Video straight from the media server, over the home network first in the apps
+- [x] Windows: mpv with HDR, Dolby Vision and the original sound, close to Plex's picture
+- [x] Android 0.6.0: ExoPlayer, with TrueHD, DTS and Dolby Digital decoded in the app
+- [x] Skip intro and credits, next episode, chapters, styled subtitles, playback stats
+- [x] Watch together: lobby, starting together, waiting for slow connections, next episode
+- [x] Tests on GitHub for every change
 
-## 1. Works on real servers
+## 1. Prove it on real devices
 
-Nothing later matters until this is true.
+Most of the above has only run on made-up servers and emulators. Bugs found here come before everything below.
 
-- [ ] Build the Docker image and run it
-- [ ] Plex: browse, play an MP4, play an MKV, show anime subtitles, resume
-- [ ] Repeat for Jellyfin, Emby and Silo
-- [ ] Two people in a room on different networks
-- [ ] HTTPS access from outside the home
-- [ ] Google sign-in with real keys
-- [ ] Run the tests on GitHub for every change
+- [ ] Android phone and TV: a 4K HDR film with TrueHD sound
+- [ ] Windows: a dark and a bright 4K film next to Plex, on a normal and an HDR screen
+- [ ] Browser: Chrome, Edge, Firefox, Safari and an iPhone
+- [ ] Jellyfin, Emby and Silo: browse, play, resume
+- [ ] Two servers with the same titles: the second takes over when the first is off
+- [ ] Two people in a room, in different homes
 
-Done when: a full episode plays start to finish on each server, and a friend outside the house can join.
+Done when: each of these plays a whole film without help.
 
-## 2. Good for everyday watching
+## 2. H.265 and big films in the browser
 
-- [x] Save progress and watched status back to each server
-- [x] Play the next episode automatically
-- [ ] Combine the same title from several servers into one poster
-- [ ] Plex watchlist in the sidebar
-- [x] Shortcuts, performance overlay, logs, backup of settings, update check
-- [ ] Profiles on one account
-- [ ] Downloads in the app
-- [ ] A phone as the remote for the TV
+- [ ] Say what would make this film direct on this very browser: Microsoft's extension, another browser, or the app
+- [ ] "Open in Binjy": the same film at the same second in the Windows or Android app
+- [ ] TrueHD, DTS and Dolby Digital decoded in the page, so the server doesn't have to touch the file
+- [ ] MKV read by the page where the browser can't open it
+- [ ] HDR colors done on the graphics card where the browser gets them wrong
 
-Done when: you can go a week without opening the Plex app.
+The last three are a player of its own. It starts switched off, uses only the graphics card for the picture, keeps few pictures in memory, and becomes the
+usual way only after it has run on several real computers. Where a browser has no H.265 decoder, the media server goes on converting.
 
-## 3. Better watch together
+Done when: a film with TrueHD sound plays in Chrome with "Original" in the playback stats.
 
-- [x] Lobby, starting together, and waiting for anyone who is buffering
-- [x] Host-only controls, as an option
-- [x] Carry the room on to the next episode
-- [x] Instant pause and skip
-- [ ] Vote on what to watch
-- [ ] Each person's own soundtrack and subtitles
-- [ ] Chat and reactions
+## 3. The Android app's own settings
 
-Done when: a group can watch several episodes without anyone sending a new link.
+- [ ] Sound: to the receiver as it is, stereo, night mode
+- [ ] Subtitles: size, color and place
+- [ ] The TV's refresh rate matched to the film
+- [ ] mpv as a second player, for what ExoPlayer can't play
 
-## 4. Share it with other people
+## 4. Everyday extras
 
-- [ ] Plex Home profiles with PINs
-- [ ] Passkeys
-- [ ] Limit how many conversions run at once
+- [ ] Plex watchlist
+- [ ] Profiles on one account, Plex Home profiles with PINs
+- [ ] Vote on what to watch, chat and reactions in a room
+- [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
+
+## 5. Many people
+
+- [ ] Limits on how many connections and conversions one person can start
+- [ ] Try it with thousands of made-up users
+- [ ] Security review, and the Google keys encrypted on the server
 - [ ] Choose a license
-- [ ] Security review before anyone else hosts it
+- [ ] Windows app signed, so Windows doesn't warn about it
 
-Done when: someone else can set it up from the README alone.
-
-## Later, if wanted
-
-- Trakt, MyAnimeList and Seerr
-- [x] Android and Android TV app that shows the website
-- Native player in the Android app, and a native iPhone and Apple TV app on AetherEngine, so the server converts less
-- Casting and other TV apps
-- Fully cloud-hosted version with a small agent at home. Video would then cross the host, which costs money for
-  every hour watched, so it needs a plan for who pays.
+Done when: strangers can sign up without it getting slow or anyone seeing what isn't theirs.
 
 ## Not planned
 
-- Storing or downloading media
-- Live TV, music and photos
+- An H.265 decoder that runs on the processor in the page: it was too heavy and is out
+- Storing media on Binjy's server
+- Live TV, music and downloads
