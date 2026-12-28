@@ -118,6 +118,7 @@ type Card struct {
 	Sub        string `json:"sub"`
 	Code       string `json:"code"`
 	Percent    int    `json:"percent"`
+	Seen       bool   `json:"seen,omitempty"`
 	Poster     string `json:"poster"`
 	Library    string `json:"library,omitempty"` // known for the rows about one library
 	Server     string `json:"server"`
@@ -152,6 +153,29 @@ type Episode struct {
 	Season  *int   `json:"season"`
 	Episode *int   `json:"episode"`
 	Title   string `json:"title"`
+	// SeasonID is what the server calls the season this is in.
+	SeasonID string `json:"seasonId"`
+	Seen     bool   `json:"seen"`
+	Percent  int    `json:"percent"`
+}
+
+// Someone in a title: who they are and whom they play. Their picture is public, or one of the server's own by id.
+type Someone struct {
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Picture string `json:"picture,omitempty"`
+	ID      string `json:"id,omitempty"`
+}
+
+// File says what is in a title's file. Never where it is.
+type File struct {
+	Container string `json:"container"`
+	Video     string `json:"video"`
+	Range     string `json:"range"` // like "HDR10", or "" for a normal picture
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	Kbps      int    `json:"kbps"`
+	Size      int64  `json:"size"`
 }
 
 type Item struct {
@@ -164,6 +188,9 @@ type Item struct {
 	Audio    []Track   `json:"audio"`
 	Subs     []Track   `json:"subs"`
 	Year     int       `json:"year"`
+	File     *File     `json:"file,omitempty"`
+	People   []Someone `json:"people,omitempty"`
+	Rating   *float64  `json:"rating,omitempty"` // this person's own, from 0 for none to 5. Only Plex has one
 	Chapters []Chapter `json:"chapters"`
 	Marks    []Mark    `json:"marks"`
 }
@@ -258,6 +285,8 @@ type Adapter interface {
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
+	// Mark takes "watched", "unwatched", "forget" (out of Continue Watching) or "rate", with 0 to 5 stars.
+	Mark(ctx context.Context, id, what string, stars float64) error
 }
 
 func adapterFor(c Connection) Adapter {
@@ -497,6 +526,9 @@ type plexItem struct {
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
 	Year                                                                                                  int
 	ParentIndex, Index                                                                                    *int
+	ViewCount, LeafCount, ViewedLeafCount                                                                 int
+	UserRating                                                                                            float64
+	Role                                                                                                  []struct{ Tag, Role, Thumb string }
 	ViewOffset, Duration                                                                                  float64
 	Media                                                                                                 []plexMedia
 	GUID                                                                                                  string                `json:"guid"` // Plex sends both spellings
@@ -514,11 +546,12 @@ type plexItem struct {
 }
 
 type plexMedia struct {
-	Bitrate                                         int
+	Bitrate, Width, Height                          int
 	Container, VideoCodec, AudioCodec, VideoProfile string
 	Part                                            []struct {
 		ID     json.Number
 		Key    string
+		Size   int64
 		Stream []struct {
 			ID                                 json.Number
 			LanguageCode                       string
@@ -526,6 +559,7 @@ type plexMedia struct {
 			Codec, Key, Decision               string
 			BitDepth, DOVIProfile              int
 			DisplayTitle, ExtendedDisplayTitle string
+			ColorTrc                           string
 			Selected                           bool
 		}
 	}
@@ -594,6 +628,10 @@ func plexCard(m plexItem) Card {
 		c = newCard(m.RatingKey, m.Type, m.Title, year(m.Year), "")
 	}
 	c.Percent, c.Library = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String()
+	c.Seen = m.ViewCount > 0
+	if m.Type == "show" {
+		c.Seen = m.LeafCount > 0 && m.ViewedLeafCount >= m.LeafCount
+	}
 	for _, g := range append(m.GUIDs, struct{ ID string }{m.GUID}) {
 		if id := publicID(g.ID); id != "" {
 			c.IDs = append(c.IDs, id)
@@ -741,18 +779,35 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 			out.Marks = append(out.Marks, Mark{k.Type, k.StartTimeOffset / 1000, k.EndTimeOffset / 1000})
 		}
 	}
+	for _, r := range m.Role[:min(len(m.Role), 30)] {
+		one := Someone{Name: r.Tag, Role: r.Role}
+		if strings.HasPrefix(r.Thumb, "https://") {
+			one.Picture = r.Thumb
+		}
+		out.People = append(out.People, one)
+	}
+	stars := max(0, m.UserRating) / 2
+	out.Rating = &stars
 	if m.Type == "show" {
 		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "binjy", nil)
 		if err != nil {
 			return nil, err
 		}
 		for _, e := range c.Metadata {
-			out.Episodes = append(out.Episodes, Episode{e.RatingKey, e.ParentIndex, e.Index, e.Title})
+			out.Episodes = append(out.Episodes, Episode{e.RatingKey, e.ParentIndex, e.Index, e.Title, e.ParentRatingKey, e.ViewCount > 0, percent(e.ViewOffset, e.Duration)})
 		}
 		return out, nil
 	}
 	if len(m.Media) > 0 && len(m.Media[0].Part) > 0 {
-		for _, t := range m.Media[0].Part[0].Stream {
+		f := m.Media[0]
+		out.File = &File{Container: f.Container, Video: f.VideoCodec, Width: f.Width, Height: f.Height, Kbps: f.Bitrate, Size: f.Part[0].Size}
+		for _, t := range f.Part[0].Stream {
+			if t.StreamType == 1 {
+				out.File.Range = map[string]string{"smpte2084": "HDR10", "arib-std-b67": "HLG"}[t.ColorTrc]
+				if t.DOVIProfile > 0 {
+					out.File.Range = fmt.Sprintf("Dolby Vision %d", t.DOVIProfile)
+				}
+			}
 			track := Track{ID: t.ID.String(), Label: t.ExtendedDisplayTitle, Default: t.Selected, Lang: t.LanguageCode}
 			if track.Label == "" {
 				track.Label = t.DisplayTitle
@@ -1018,6 +1073,23 @@ func (p *Plex) Remember(ctx context.Context, play *Play, at Place, state string)
 	return fetch(ctx, p.client(), "GET", where, p.Headers(play.Device), nil, nil) // older servers
 }
 
+func (p *Plex) Mark(ctx context.Context, id, what string, stars float64) error {
+	method, path, q := "GET", "/:/scrobble", url.Values{"key": {id}, "identifier": {"com.plexapp.plugins.library"}}
+	switch what {
+	case "unwatched":
+		path = "/:/unscrobble"
+	case "forget":
+		method, path, q = "PUT", "/actions/removeFromContinueWatching", url.Values{"ratingKey": {id}}
+	case "rate":
+		method, path = "PUT", "/:/rate"
+		q.Set("rating", "-1") // none
+		if stars > 0 {
+			q.Set("rating", strconv.FormatFloat(stars*2, 'f', -1, 64))
+		}
+	}
+	return fetch(ctx, p.client(), method, p.URL+path+"?"+q.Encode(), p.Headers("binjy"), nil, nil)
+}
+
 func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
 	c, err := p.get(ctx, "/status/sessions", "binjy", nil)
 	var out []Watching
@@ -1043,9 +1115,17 @@ type embyItem struct {
 	ParentIndexNumber, IndexNumber *int
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
-	UserData                       struct{ PlayedPercentage, PlaybackPositionTicks float64 }
-	ProviderIDs                    map[string]string `json:"ProviderIds"`
-	Chapters                       []struct {
+	SeasonID                       string `json:"SeasonId"`
+	UserData                       struct {
+		PlayedPercentage, PlaybackPositionTicks float64
+		Played                                  bool
+	}
+	ProviderIDs map[string]string `json:"ProviderIds"`
+	People      []struct {
+		ID                                string `json:"Id"`
+		Name, Role, Type, PrimaryImageTag string
+	}
+	Chapters []struct {
 		Name, MarkerType   string
 		StartPositionTicks float64
 	}
@@ -1056,6 +1136,9 @@ type embySource struct {
 		DeliveryURL string `json:"DeliveryUrl"`
 	}
 	ID                                                  string `json:"Id"`
+	Container                                           string
+	Size                                                int64
+	Bitrate                                             int
 	SupportsDirectPlay                                  bool
 	TranscodingURL                                      string `json:"TranscodingUrl"`
 	DefaultAudioStreamIndex, DefaultSubtitleStreamIndex *int
@@ -1063,7 +1146,8 @@ type embySource struct {
 		Type, DisplayTitle, Language string
 		Codec, DeliveryMethod        string
 		DeliveryURL                  string `json:"DeliveryUrl"`
-		Index                        int
+		VideoRangeType               string
+		Index, Width, Height         int
 		IsExternal                   bool
 	}
 }
@@ -1191,6 +1275,7 @@ func embyCard(i embyItem) Card {
 		}
 	}
 	slices.Sort(c.IDs)
+	c.Seen = i.UserData.Played
 	if i.Type == "Series" {
 		c.Kind = "show"
 		return c // its percentage counts watched episodes, not a place to resume
@@ -1266,7 +1351,7 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
@@ -1274,6 +1359,13 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	}
 	i := page.Items[0]
 	out := &Item{Card: embyCard(i), Overview: i.Overview, Resume: i.UserData.PlaybackPositionTicks / 1e7, Length: i.RunTimeTicks / 1e7, Rated: i.OfficialRating, Year: i.ProductionYear, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+	for _, p := range i.People[:min(len(i.People), 30)] {
+		one := Someone{Name: p.Name, Role: cmp.Or(p.Role, p.Type)}
+		if p.PrimaryImageTag != "" && validID.MatchString(p.ID) {
+			one.ID = p.ID
+		}
+		out.People = append(out.People, one)
+	}
 	e.chapters(ctx, out, i)
 	if out.Kind == "show" {
 		page.Items = nil
@@ -1281,7 +1373,7 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 			return nil, err
 		}
 		for _, x := range page.Items {
-			out.Episodes = append(out.Episodes, Episode{x.ID, x.ParentIndexNumber, x.IndexNumber, x.Name})
+			out.Episodes = append(out.Episodes, Episode{x.ID, x.ParentIndexNumber, x.IndexNumber, x.Name, x.SeasonID, x.UserData.Played, percent(x.UserData.PlayedPercentage, 100)})
 		}
 		return out, nil
 	}
@@ -1297,6 +1389,15 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 				track.Label = "Track " + track.ID
 			}
 			switch t.Type {
+			case "Video":
+				if out.File == nil {
+					out.File = &File{Container: source.Container, Video: t.Codec, Width: t.Width, Height: t.Height, Kbps: source.Bitrate / 1000, Size: source.Size}
+					if out.File.Range = t.VideoRangeType; strings.HasPrefix(t.VideoRangeType, "DOVI") {
+						out.File.Range = "Dolby Vision"
+					} else if t.VideoRangeType == "SDR" {
+						out.File.Range = ""
+					}
+				}
 			case "Audio":
 				track.Default = is(source.DefaultAudioStreamIndex, t.Index)
 				out.Audio = append(out.Audio, track)
@@ -1464,6 +1565,23 @@ func (e *EmbyFamily) Stop(ctx context.Context, play *Play) error {
 	id, _ := whoAndPlay(play.Device)
 	q := url.Values{"deviceId": {id}, "playSessionId": {play.Session}}
 	return fetch(ctx, e.client(), "DELETE", e.URL+"/Videos/ActiveEncodings?"+q.Encode(), e.Headers(play.Device), nil, nil)
+}
+
+func (e *EmbyFamily) Mark(ctx context.Context, id, what string, _ float64) error {
+	method, path, body := "POST", e.own("/PlayedItems/", "/UserPlayedItems/")+id+"?", any(nil)
+	switch what {
+	case "unwatched":
+		method = "DELETE"
+	case "forget": // only Emby can hide a title and keep the place. The others show it for as long as there is one
+		if path = e.own("/Items/", "/UserItems/") + id; e.Type == "emby" {
+			path += "/HideFromResume?Hide=true&"
+		} else {
+			path, body = path+"/UserData?", object{"PlaybackPositionTicks": 0}
+		}
+	case "rate":
+		return userError("This server has no ratings")
+	}
+	return fetch(ctx, e.client(), method, e.URL+path+url.Values{"userId": {e.UserID}}.Encode(), e.Headers("binjy"), body, nil)
 }
 
 func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {

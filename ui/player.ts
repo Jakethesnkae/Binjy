@@ -78,9 +78,10 @@ async function tell() {
 }
 function forget(p?: Play | null, at?: Where) {
   if (!p) return
-  if (p.told && at) tellPlex(p, "stopped", at)
-  fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told})}).catch(() => {})
+  const told = p.told && at && tellPlex(p, "stopped", at)
+  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told})}).catch(() => {})])
 }
+let said: Promise<unknown> = Promise.resolve()   // what the servers were told last about where someone stopped
 
 /** Asks Plex for the film, before opening it. Gives false if Plex refuses. */
 const allowed = (p: Play) => p.allowed ??= (async () => {
@@ -196,13 +197,13 @@ function unload() {
   drawing?.stop(); drawing = null
   hls?.destroy(); hls = null;
   video.onerror = null; video.removeAttribute("src"); video.load()
-  forget(play, at); play = null; $("how").textContent = ""
+  said = Promise.all([said, forget(play, at)]); play = null; $("how").textContent = ""
 }
 function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); said = Promise.resolve(tellOthers(watching.item, {at, length, paused: true})) }
   if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
@@ -365,6 +366,9 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
     ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
+    // The server hears where they stopped first, or that would undo it.
+    ...(watching ? (["watched", "unwatched"] as const).map(what => ({title: "Mark as " + what, sub: "Closes the player", act: () => { const {item} = watching!; room ? leaveRoom() : closePlayer(); said.then(() => marked(item, what)) }})) : []),
+    ...(watching?.item.kind === "episode" ? [{title: "Go to show", act: () => { const {item} = watching!; location.hash = itemLink({server: item.server, id: item.poster}) }}] : []),
   ])}
 const QUALITIES: Record<number, string> = {0: "The file as it is", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
 /** Shows what is chosen now, and leaves out what this title doesn't have. */

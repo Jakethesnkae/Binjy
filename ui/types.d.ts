@@ -2,11 +2,12 @@
 
 type Kind = "movie" | "show" | "episode"
 type ServerType = "plex" | "jellyfin" | "emby" | "silo"
-type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, poster: string, library?: string, server: string, serverName: string,
+type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, server: string, serverName: string,
   ids?: string[], also?: {server: string, id: string, serverName: string}[]}   // also: the other servers that have it
 type Track = {id: string, lang: string, label: string, default: boolean}
-type Episode = {id: string, season: number | null, episode: number | null, title: string}
-type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number,
+type Episode = {id: string, season: number | null, episode: number | null, title: string, seasonId?: string, seen?: boolean, percent?: number}
+type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number, rating?: number, people?: {name: string, role: string, picture?: string, id?: string}[],
+  file?: {container: string, video: string, range: string, width: number, height: number, kbps: number, size: number},
   chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[]}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}

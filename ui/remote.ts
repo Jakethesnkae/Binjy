@@ -37,6 +37,8 @@ function steer([x, y]: Way) {
 }
 
 if (TV) {
+  let pressed: HTMLElement | null = null
+  addEventListener("keyup", e => { if (e.key === "Enter") { pressed?.click(); pressed = null } }, true)
   new MutationObserver(land).observe(main, {childList: true})
   addEventListener("keydown", e => {
     const at = e.target as HTMLInputElement, way = WAYS[e.key] as Way | undefined, done = () => { e.preventDefault(); e.stopImmediatePropagation() }
@@ -47,6 +49,13 @@ if (TV) {
       if (!way || way[0] && !chosen) return   // left and right skip, until a button is chosen
       wake()
     }
+    if (e.key === "Enter" && box.hidden && at.matches(".card, .eps a")) {   // held down: its menu; let go sooner: opens it
+      done()
+      if (!e.repeat) pressed = at
+      else if (pressed) { pressed = null; at.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true})) }
+      return
+    }
+    if (e.key === "Enter" && e.repeat) return done()
     if (e.key === "Enter" && at.matches("input[type=checkbox]")) { done(); return at.click() }   // browsers only do this for the space bar
     if (!way || way[0] && at.matches("input:not([type=checkbox])") && at.value) return   // moves in the text, or along the slider
     done(); steer(way)

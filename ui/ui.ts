@@ -38,7 +38,7 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
 }
 
 // ---------- pieces
-const ICONS = {cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+const ICONS = {star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
   show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
@@ -87,10 +87,10 @@ const picture = (server: string, id: string, size = "") => `/poster?server=${ser
 function art(i: Card, size = "", id = i.poster) {
   const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
-  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []))
+  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
-const card = (i: Card, server?: boolean) => el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName))
-const wideCard = (i: Card) => el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub))
+const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName)), i, i => art(i))
+const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
 const grid = (items: Card[], server?: boolean) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
 function shelf(r: Shelf, many: boolean) {
   const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" ? wideCard(i) : card(i)))
@@ -223,12 +223,11 @@ const usualTracks = (i: Item): Tracks => ({audio: (i.audio.length > 1 && preferr
 const titleOf = (i: Item) => [i.title, i.code, i.sub].filter(Boolean).join("  ")
 function controls(i: Item, chooseTracks?: boolean) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
-  const pick = (label: string, tracks: Track[], want?: string, none?: boolean): [HTMLSelectElement, HTMLElement[]] => {
+  const pick = (label: string, tracks: Track[], want?: string, none?: boolean) => {
     const chosen = preferred(tracks, want)
-    const s = el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
-    return [s, tracks.length > (none ? 0 : 1) ? [el("label", {className: "pick"}, el("span", {}, label), s)] : []]
+    return el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
   }
-  const [audio, audioLabel] = pick("Audio", i.audio, prefs.audio), [sub, subLabel] = pick("Subtitles", i.subs, prefs.subs, true)
+  const audio = pick("Audio", i.audio, prefs.audio), sub = pick("Subtitles", i.subs, prefs.subs, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = titleOf(i)
   if (chooseTracks) {
@@ -238,7 +237,7 @@ function controls(i: Item, chooseTracks?: boolean) {
     audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
     if (usual()) soon()
   }
-  const play = el("button", {className: "main"}), again = round("again", "Start over")
+  const play = el("button", {className: "main"}), again = round("again", "Restart")
   let at = 0
   const stopped = (where: number) => {
     at = Math.floor(where)
@@ -249,8 +248,7 @@ function controls(i: Item, chooseTracks?: boolean) {
   }
   stopped(i.resume)
   if (chooseTracks) copiesOf(i).then(all => { const far = Math.max(0, ...all.filter(c => sameLength(c, i)).map(c => c.resume)); if (far > at && $("player").hidden) stopped(far) })   // they may have watched on there
-  onWatched = (id, where) => { if (id === i.id) stopped(where) }
-  const party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
+  const partying = hosting ? "Pick for the room" : "Watch together", party: HTMLButtonElement = chooseTracks ? labelled("people", partying, () => {}) : el("button", {}, icon("people"), partying)
   play.onclick = () => openPlayer(title, choice(), at, i).catch(playerFail)
   again.onclick = () => openPlayer(title, choice(), 0, i).catch(playerFail)
   party.onclick = async () => {
@@ -258,7 +256,11 @@ function controls(i: Item, chooseTracks?: boolean) {
     const {audio, sub} = choice()
     try { await together(i, {audio, sub}) } catch (e) { fail(e) }
   }
-  return [el("div", {className: "acts"}, play, party, again), ...(chooseTracks ? [el("div", {className: "acts"}, ...audioLabel, ...subLabel)] : [])]
+  if (!chooseTracks) return [el("div", {className: "acts"}, play, party)]
+  const {row, dress} = titleTools(i, party)
+  onWatched = (id, where) => { if (id === i.id) stopped(where) }
+  onMarked = (id, seen) => { if (id === i.id) { i.seen = seen; dress(); stopped(0) } }
+  return [el("div", {className: "acts"}, play, again), row, specs(i, audio, sub)]
 }
 
 // ---------- lists and sheets, for everything that isn't watching
@@ -500,25 +502,39 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => show(bar("Playing on your servers", "#/admin"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
-  async item(server, id) {
+  async item(server, id, season) {
     const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
-    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true))) }
-    let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null
+    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i)) }
+    let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
     const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
-    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"})
+    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
     const open = (n: number | null) => {
       on = n
       for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
-      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink(e)}, art({...i, server: e.server}, "still", e.id),
-        el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))))))
+      list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
+        const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
+        return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
+      }))
+      dressSeason()
     }
+    // A season is watched on every server that has it.
+    const dressSeason = () => {
+      const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
+      whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
+      whole.onclick = async () => {
+        whole.disabled = true
+        if (await marked({...i, ...parts[0], also: parts.slice(1)}, seen ? "unwatched" : "watched")) { for (const e of all) { e.seen = !seen; e.percent = 0 }; if (on === n) open(n) }
+        whole.disabled = false
+      }
+    }
+    onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
     const fill = (episodes: ReturnType<typeof allEpisodes>) => {
       seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
       tabs.replaceChildren(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
     }
-    fill(allEpisodes(i, [])); open([...seasons.keys()].find(n => n !== 0) ?? 0)
-    copiesOf(i).then(others => { const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i), tabs, list) }
+    fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
+    copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
+    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole), list, ...castRow(i)) }
   },
   settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
@@ -555,6 +571,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     })
   },
   room(id) {
+    try { sessionStorage.removeItem("invited") } catch {}
     if (hosting?.room === id) return void joinRoom(id, hosting.name ?? "Host")
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
@@ -564,7 +581,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
 }
 
 // ---------- signing in
-const PUBLIC = ["room", "join", "invite", "forgot", "reset"]
+const PUBLIC = ["join", "invite", "forgot", "reset"]
 const logo = () => el("img", {src: "/icon.svg", alt: "", className: "logo"})
 // A page with one form on it, for people who aren't signed in.
 function gate(title: string, kids: Kid[], submit: () => unknown, note = el("p", {className: "bad", role: "alert"})) {
@@ -618,6 +635,7 @@ async function signUp(name: Field, email: Field, password: Field) {
   location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
 }
 function login() {
+  if (location.hash.startsWith("#/room/")) try { sessionStorage.setItem("invited", location.hash) } catch {}   // making an account or signing in with Google leaves this page
   return welcome("Binjy", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
     gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")], async () => {
@@ -880,6 +898,10 @@ async function route() {
   const slow = setTimeout(() => mine === visit && show(el("p", {className: "empty", role: "status"}, "Still loading…")), 3000)
   try {
     if (!home && name) { await loadMe(); wantHome().catch(() => {}) }
+    if (!name) try {   // signed in through a room's link: on to that room
+      const to = sessionStorage.getItem("invited")
+      if (to) { await loadMe(); sessionStorage.removeItem("invited"); if (mine === visit) location.replace(to); return }
+    } catch (e) { if (e instanceof Failure) throw e }
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex

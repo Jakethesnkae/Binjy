@@ -174,7 +174,7 @@ func newWorld(t *testing.T) *world {
 	return w
 }
 
-// call sends a request as who ("" for a guest), checks the status, and checks that no token gets out.
+// call sends a request as who ("" for someone not signed in), checks the status, and checks that no token gets out.
 func (w *world) call(who string, status int, path string, body any, headers ...string) []byte {
 	w.t.Helper()
 	method, reader := "GET", io.Reader(nil)
@@ -495,6 +495,7 @@ func (w *world) join(room, id, name, host string) (updates chan seenRoom, leave 
 	ctx, leave := context.WithCancel(context.Background())
 	req, _ := http.NewRequestWithContext(ctx, "POST", w.base+"/api/room/events", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Cookie", "who=newcomer")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil || res.StatusCode != 200 {
 		w.t.Fatal("join: ", err, res)
@@ -540,7 +541,7 @@ func TestRooms(t *testing.T) {
 		call := object{"room": made.Room, "member": id, "do": do}
 		maps.Copy(call, more)
 		var r seenRoom
-		raw := w.call("", status, "/api/room/act", call)
+		raw := w.call("newcomer", status, "/api/room/act", call)
 		json.Unmarshal(raw, &r)
 		return r
 	}
@@ -555,10 +556,16 @@ func TestRooms(t *testing.T) {
 	act(400, "a", "start", nil)
 	act(400, "a", "everyone", object{"on": false})
 	act(400, "x", "play", nil) // not in the room
-	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "a", "do": "seek", "pos": -1})
-	if string(w.call("", 200, "/api/room/"+made.Room+"/picture?size=wide", nil)) != "wide" {
-		t.Error("guests must see what they are about to watch")
+	w.call("newcomer", 400, "/api/room/act", object{"room": made.Room, "member": "a", "do": "seek", "pos": -1})
+	if string(w.call("newcomer", 200, "/api/room/"+made.Room+"/picture?size=wide", nil)) != "wide" {
+		t.Error("members must see what they are about to watch")
 	}
+
+	// The link alone opens nothing: a room needs an account.
+	for _, p := range []string{"events", "act", "play"} {
+		w.call("", 401, "/api/room/"+p, object{"room": made.Room, "member": "z"})
+	}
+	w.call("", 401, "/api/room/"+made.Room+"/picture", nil)
 
 	// Nobody starts until everyone has the video
 	act(200, "h", "start", nil)
@@ -619,7 +626,7 @@ func TestRooms(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 	var p started
-	w.json("", "/api/room/play", object{"room": made.Room, "server": "J", "id": "e1"}, &p)
+	w.json("newcomer", "/api/room/play", object{"room": made.Room, "server": "J", "id": "e1"}, &p)
 	if !strings.Contains(p.URL, "/library/parts/5/") {
 		t.Error("a guest must only get the room's own title: ", p.URL)
 	}
@@ -636,11 +643,11 @@ func TestRooms(t *testing.T) {
 		t.Error("back to the lobby")
 	}
 
-	w.call("", 404, "/api/room/play", object{"room": "guess"})
-	w.call("", 404, "/api/room/act", object{"room": "guess", "member": "a"})
-	w.call("", 404, "/api/room/events", object{"room": "guess", "member": "a"})
-	w.call("", 404, "/api/room/guess/picture", nil)
-	w.call("", 400, "/api/room/act", object{"room": made.Room, "member": "h"}, "Content-Type", "text/plain")
+	w.call("newcomer", 404, "/api/room/play", object{"room": "guess"})
+	w.call("newcomer", 404, "/api/room/act", object{"room": "guess", "member": "a"})
+	w.call("newcomer", 404, "/api/room/events", object{"room": "guess", "member": "a"})
+	w.call("newcomer", 404, "/api/room/guess/picture", nil)
+	w.call("newcomer", 400, "/api/room/act", object{"room": made.Room, "member": "h"}, "Content-Type", "text/plain")
 }
 
 func TestAddingServers(t *testing.T) {
@@ -941,6 +948,83 @@ func TestRemember(t *testing.T) {
 		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false, false}, true)
 		if len(said) > 0 {
 			t.Error("a title nobody started must not lose its place: ", said)
+		}
+	}
+}
+
+func TestMark(t *testing.T) {
+	var said string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		said = r.Method + " " + r.URL.String() + " " + string(body)
+		if strings.Contains(r.URL.String(), "broken") {
+			w.WriteHeader(500)
+		}
+	}))
+	defer s.Close()
+	const lib = "identifier=com.plexapp.plugins.library&key=7"
+	all := sources{}
+	for _, kind := range []string{"plex", "jellyfin", "emby", "theirs"} {
+		c := Connection{ID: kind, Type: kind, URL: s.URL, Token: token, UserID: "u1", Trusted: true, Own: true}
+		if kind == "theirs" {
+			c.Type, c.Own = "plex", false
+		}
+		all = append(all, adapterFor(c))
+	}
+	ask := func(body string) error {
+		said = ""
+		r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		_, err := (&App{}).mark(httptest.NewRecorder(), r, &User{all: all})
+		return err
+	}
+	for _, c := range [][3]string{
+		{"plex", "watched", "GET /:/scrobble?" + lib + " "}, {"plex", "unwatched", "GET /:/unscrobble?" + lib + " "},
+		{"plex", "forget", "PUT /actions/removeFromContinueWatching?ratingKey=7 "}, {"plex", "rate", "PUT /:/rate?" + lib + "&rating=9 "},
+		{"jellyfin", "watched", "POST /UserPlayedItems/7?userId=u1 "}, {"jellyfin", "unwatched", "DELETE /UserPlayedItems/7?userId=u1 "},
+		{"jellyfin", "forget", `POST /UserItems/7/UserData?userId=u1 {"PlaybackPositionTicks":0}`},
+		{"emby", "watched", "POST /Users/u1/PlayedItems/7?userId=u1 "}, {"emby", "forget", "POST /Users/u1/Items/7/HideFromResume?Hide=true&userId=u1 "}} {
+		if err := ask(`{"what":"` + c[1] + `","stars":4.5,"items":[{"server":"` + c[0] + `","id":"7"}]}`); err != nil || said != c[2] {
+			t.Errorf("%s %s: %q %v", c[0], c[1], said, err)
+		}
+	}
+	for _, bad := range []string{`{"what":"watched","items":[{"server":"theirs","id":"7"}]}`, `{"what":"delete","items":[{"server":"plex","id":"7"}]}`, `{"what":"watched","items":[]}`,
+		`{"what":"watched","items":[{"server":"plex","id":"../7"}]}`, `{"what":"rate","stars":6,"items":[{"server":"plex","id":"7"}]}`} {
+		if ask(bad) == nil || said != "" {
+			t.Errorf("taken: %s, asked %q", bad, said)
+		}
+	}
+	if ask(`{"what":"watched","items":[{"server":"plex","id":"broken"}]}`) == nil {
+		t.Error("a refusal must be said")
+	}
+}
+
+// What a title's own page shows, from both kinds of servers. A file's place on the disk must never be in it.
+func TestAbout(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/library") {
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
+"Media":[{"container":"mkv","videoCodec":"hevc","width":3840,"height":2160,"bitrate":60000,"Part":[{"id":1,"key":"/k","file":"/secret/film.mkv","size":5000,"Stream":[{"streamType":1,"codec":"hevc","colorTrc":"smpte2084","DOVIProfile":8}]}]}]}]}}`)
+			return
+		}
+		io.WriteString(w, `{"Items":[{"Id":"7","Type":"Movie","Name":"Film","UserData":{"Played":true},"People":[{"Id":"p1","Name":"Ann","Role":"Mia","Type":"Actor","PrimaryImageTag":"x"},{"Id":"p2","Name":"Bo","Type":"Director"}],
+"MediaSources":[{"Id":"7","Path":"/secret/film.mkv","Container":"mkv","Size":5000,"Bitrate":60000000,"MediaStreams":[{"Type":"Video","Codec":"hevc","Width":3840,"Height":2160,"VideoRangeType":"DOVIWithHDR10"}]}]}]}`)
+	}))
+	defer s.Close()
+	for kind, want := range map[string][]string{
+		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`,
+			`{"name":"Ann","role":"Mia","picture":"https://pictures/ann.jpg"},{"name":"Bo","role":""}`},
+		"jellyfin": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision","width":3840,"height":2160,"kbps":60000,"size":5000}`,
+			`{"name":"Ann","role":"Mia","id":"p1"},{"name":"Bo","role":"Director"}`}} {
+		i, err := adapterFor(Connection{Type: kind, URL: s.URL, Token: token, Trusted: true}).Item(t.Context(), "7")
+		got, _ := json.Marshal(i)
+		for _, part := range want {
+			if err != nil || !strings.Contains(string(got), part) {
+				t.Errorf("%s has no %s: %s %v", kind, part, got, err)
+			}
+		}
+		if strings.Contains(string(got), "secret") || kind != "plex" && strings.Contains(string(got), "rating\"") {
+			t.Errorf("%s says too much: %s", kind, got)
 		}
 	}
 }

@@ -59,11 +59,11 @@ Binjy handles sign-in, browsing and rooms. Video goes straight from your media s
 | Someone who connected the media server with their own login | Straight from it, if it has a public address (`https`, when Binjy has that too) |
 | The same person, but their browser can't reach the server | Through Binjy, by itself |
 | Someone in a watch-together room who has their own login to that server | Straight from it too. The room only carries the remote |
-| Someone a server is shared with, or a room guest without a login of their own | Through Binjy, because going straight there would hand them the owner's login |
+| Someone a server is shared with, or someone in a room without a login of their own on that server | Through Binjy, because going straight there would hand them the owner's login |
 | Any server on a private network | Through Binjy, which then runs on that network too |
 
 So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
-traffic, in rooms too. Shared servers and guests without a login do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Binjy.
+traffic, in rooms too. Shared servers and people without a login on that server do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Binjy.
 
 ## The Android app
 
@@ -148,6 +148,7 @@ remote move around in them (`ui/remote.ts`).
   connected with their own login: what a guest watches never changes the owner's list.
 - **As little converting as possible:** what the browser can play comes as the original file. Otherwise the media server repackages it, with the picture
   untouched if the browser knows it, and converts only the sound. Pictures a device can't show and picture-based subtitles are converted.
+- **More for a title:** hold its poster, right-click it, or press the dots on it, and on a TV hold OK. From there you can play it, restart it, go to its show or season, take it out of Continue Watching, mark it as watched or unwatched, rate it (Plex) and see what its file is. A title that is on several servers is marked on all of them.
 - **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
 - **Skipping:** tap twice on the left or right side, or use the arrow keys.
   **Skip intro** and **Skip credits** show by themselves for 10 seconds when the media server knows where those are, and with the controls after that.
@@ -155,7 +156,7 @@ remote move around in them (`ui/remote.ts`).
 
 ## Watch together
 
-Open a title, press **Watch together**, then **Invite**. Anyone with the link can join without an account and only sees what the room is watching.
+Open a title, press **Watch together**, then **Invite**. Everyone in it needs an account on this Binjy: who opens the link without one signs in or makes an account first. They only see what the room is watching, also when they don't have that server.
 
 - **Lobby:** everyone gathers and says when they're ready. The host starts, or picks something else without needing a new link.
 - **Same moment:** the video starts once everyone has it loaded, and skipping waits for everyone again. If someone's connection runs dry, the room pauses

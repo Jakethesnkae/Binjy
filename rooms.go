@@ -334,7 +334,7 @@ func (a *App) roomEvents(w http.ResponseWriter, req *http.Request) {
 			return nil, userError("Bad request")
 		}
 		if d.Name = short(strings.TrimSpace(d.Name), 30); d.Name == "" {
-			d.Name = "Guest"
+			d.Name = "Someone"
 		}
 		if m = r.member(d.Member); m == nil {
 			// Someone who reloaded the page comes back as a new member; their old self goes at once.

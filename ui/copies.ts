@@ -26,7 +26,7 @@ function joining() {
     if (n < 0) { n = out.length; out.push(i) }
     else {
       const o = out[n], [first, then] = turnOf(i.server) < turnOf(o.server) ? [i, o] : [o, i]
-      out[n] = {...first, percent: Math.max(o.percent, i.percent), also: [...(first.also ?? []), {server: then.server, id: then.id, serverName: then.serverName}, ...(then.also ?? [])]}
+      out[n] = {...first, percent: Math.max(o.percent, i.percent), seen: o.seen || i.seen, also: [...(first.also ?? []), {server: then.server, id: then.id, serverName: then.serverName}, ...(then.also ?? [])]}
     }
     for (const k of keys(i)) near.set(k, [...near.get(k) ?? [], n])
     return n
@@ -98,7 +98,7 @@ function allEpisodes(show: Item, others: Item[]) {
 /** The other servers go on from the same place too. */
 function tellOthers(i: Item, {at, length}: Where) {
   const also = (copies.get(keyOf(i))?.found ?? []).filter(c => sameLength(c, i)).map(({server, id}) => ({server, id}))
-  if (also.length && at > 0) fetch("/api/watched", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({at, length, also})}).catch(() => {})
+  if (also.length && at > 0) return fetch("/api/watched", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({at, length, also})}).catch(() => {})
 }
 const gaveUp = new Set<string>()   // copies of what's on the screen that didn't play
 /** Goes on with the next server's copy. Gives false when there is none left. */

@@ -40,6 +40,7 @@ async function joinRoom(id: string, name: string) {
       const sent = performance.now()
       const answer = await fetch("/api/room/events", {method: "POST", signal: r.stop.signal, headers: {"Content-Type": "application/json"}, body: JSON.stringify(me)})
       if (answer.status === 404) return roomOver()
+      if (answer.status === 401) { leaveRoom(); return login() }
       if (!answer.ok) throw Error((await answer.json()).error)
       const lines = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
       for (let text = ""; ;) {

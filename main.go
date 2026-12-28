@@ -252,24 +252,23 @@ func (a *App) routes() http.Handler {
 	mux.Handle("/", website(web))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
 	mux.Handle("/api/auth/", a.authProxy())
-	// Guests hold a room or play key and nothing else, so these check the key and not the account.
+	// These are opened by video players, which send no sign-in, so they check the key. Only members are given one.
 	mux.HandleFunc("GET /play/{key}/{rest...}", a.stream)
 	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
 	mux.Handle("GET /play/{key}/-/fonts", handler(a.fonts))
 	mux.Handle("GET /play/{key}/-/font/{n}", handler(a.font))
-	mux.HandleFunc("POST /api/room/events", a.roomEvents)
-	mux.Handle("POST /api/room/act", handler(a.roomAct))
-	mux.Handle("GET /api/room/{room}/picture", handler(a.roomPicture))
-	mux.Handle("POST /api/room/play", handler(func(w http.ResponseWriter, r *http.Request) (any, error) {
+	mux.Handle("POST /api/room/events", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) {
+		a.roomEvents(w, r)
+		return nil, nil
+	}))
+	mux.Handle("POST /api/room/act", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) { return a.roomAct(w, r) }))
+	mux.Handle("GET /api/room/{room}/picture", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) { return a.roomPicture(w, r) }))
+	mux.Handle("POST /api/room/play", a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		var d playRequest
 		if err := read(w, r, &d); err != nil {
 			return nil, err
 		}
-		var mine sources // none for guests without an account
-		if u, err := a.user(r); err == nil {
-			mine = u.all
-		}
-		return a.hub.JoinPlay(r.Context(), d.Room, d.want(r), mine)
+		return a.hub.JoinPlay(r.Context(), d.Room, d.want(r), u.all)
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
@@ -308,6 +307,7 @@ func (a *App) routes() http.Handler {
 		return item, nil
 	}))
 	mux.Handle("POST /api/watched", a.member(a.watched))
+	mux.Handle("POST /api/mark", a.member(a.mark))
 	mux.Handle("GET /api/pictures", a.member(a.pictures))
 	mux.Handle("GET /poster", a.member(a.poster))
 	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
@@ -442,6 +442,38 @@ func (a *App) watched(w http.ResponseWriter, r *http.Request, u *User) (any, err
 	return object{}, nil
 }
 
+// mark changes what a person's own servers know about a title, or about a season: watched, unwatched, out of Continue Watching, or stars.
+func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	var d struct {
+		What  string
+		Stars float64
+		Items []struct{ Server, ID string }
+	}
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	if !slices.Contains([]string{"watched", "unwatched", "forget", "rate"}, d.What) || !(d.Stars >= 0 && d.Stars <= 5) || len(d.Items) == 0 || len(d.Items) > 50 {
+		return nil, errBadID
+	}
+	var ask []job[any]
+	for _, one := range d.Items {
+		on, err := u.all.find(one.Server, one.ID)
+		if err != nil || one.ID == "" {
+			return nil, errBadID
+		}
+		if on.Conn().Own { // on a shared one it would change what its owner has seen
+			ask = append(ask, job[any]{on, func(ctx context.Context) (any, error) { return nil, on.Mark(ctx, one.ID, d.What, d.Stars) }})
+		}
+	}
+	if len(ask) == 0 {
+		return nil, userError("Someone shares this server with you in Binjy, so only they can change this")
+	}
+	if _, failed := gather(r.Context(), ask); len(failed) == len(ask) {
+		return nil, userError(failed[0].Server + ": " + failed[0].Error)
+	}
+	return object{}, nil
+}
+
 func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	id := r.URL.Query().Get("id")
 	on, err := u.all.find(r.URL.Query().Get("server"), id)
@@ -451,7 +483,7 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, erro
 	return picture(w, r, on, id)
 }
 
-// roomPicture lets guests see what the room is watching, and nothing else.
+// roomPicture lets members see what the room is watching, also when it is on a server they do not have.
 func (a *App) roomPicture(w http.ResponseWriter, r *http.Request) (any, error) {
 	t, err := a.hub.roomTitle(r.PathValue("room"))
 	if err != nil {
