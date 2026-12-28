@@ -433,6 +433,8 @@ func explain(err error) string {
 		return fmt.Sprintf("The server answered HTTP %d", int(status))
 	case errors.As(err, &syntax), errors.As(err, &kind), errors.Is(err, io.EOF):
 		return "Unexpected answer from the server"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "It took too long to answer. Refresh to try again"
 	}
 	return "Couldn't reach the server"
 }
@@ -666,7 +668,7 @@ func (p *Plex) Rows([]Library) []RowJob {
 
 // hubs reads the rows Plex shows on its own home page, collections included.
 func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
-	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}, "includeGuids": {"1"}})
+	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}})
 	if errors.Is(err, statusError(404)) { // older Plex versions
 		return nil, nil
 	}

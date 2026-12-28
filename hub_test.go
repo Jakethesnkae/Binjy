@@ -945,6 +945,12 @@ func TestRemember(t *testing.T) {
 	}
 }
 
+func TestSlow(t *testing.T) {
+	if got := explain(fmt.Errorf("get: %w", context.DeadlineExceeded)); !strings.Contains(got, "too long") {
+		t.Error(got)
+	}
+}
+
 // The same title on two servers is known by its public ids, however each server writes them.
 func TestPublicIDs(t *testing.T) {
 	var m plexItem
