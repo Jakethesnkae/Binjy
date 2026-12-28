@@ -1,3 +1,3 @@
-module github.com/Jakethesnkae/Binjy
+module github.com/Jakethesnkae/Mizly
 
 go 1.25

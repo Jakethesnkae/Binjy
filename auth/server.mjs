@@ -1,7 +1,7 @@
 // Mizly's accounts, saved servers and settings. Better Auth handles signing in.
 // The Go server starts this and is the only thing that can reach it.
 import {createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual} from "node:crypto"
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs"
+import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from "node:fs"
 import {createServer} from "node:http"
 import {join} from "node:path"
 import {DatabaseSync} from "node:sqlite"
@@ -20,7 +20,9 @@ if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString(
 const secret = readFileSync(secretFile, "utf8")
 
 // ---------- storage
-const db = new DatabaseSync(join(data, "binjy.db"))
+// Until December 28, 2026 this was called Binjy. The database goes last, so being cut off halfway loses nothing.
+for (const part of ["-wal", "-shm", ""]) if (existsSync(join(data, "binjy.db")) && existsSync(join(data, "binjy.db" + part))) renameSync(join(data, "binjy.db" + part), join(data, "mizly.db" + part))
+const db = new DatabaseSync(join(data, "mizly.db"))
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, note TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -33,15 +35,22 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('connection') WHERE name = 'hom
 const all = (sql, ...a) => db.prepare(sql).all(...a), one = (sql, ...a) => db.prepare(sql).get(...a), run = (sql, ...a) => db.prepare(sql).run(...a)
 
 // Server tokens, the Google secret and the mail password are locked with the key in the secret file.
-const lock = Buffer.from(hkdfSync("sha256", secret, "", "binjy storage", 32))
+const lockFor = name => Buffer.from(hkdfSync("sha256", secret, "", name + " storage", 32)), lock = lockFor("mizly")
 function seal(text) {
   const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", lock, iv)
   return Buffer.concat([iv, c.update(text, "utf8"), c.final(), c.getAuthTag()]).toString("base64")
 }
-function unseal(text) {
-  const b = Buffer.from(text, "base64"), d = createDecipheriv("aes-256-gcm", lock, b.subarray(0, 12))
+function unseal(text, key = lock) {
+  const b = Buffer.from(text, "base64"), d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12))
   d.setAuthTag(b.subarray(-16))
   return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString("utf8")
+}
+if (!db.prepare("PRAGMA user_version").get().user_version) {   // what was locked under the old name, all of it or nothing
+  const old = lockFor("binjy"), moved = text => { try { return seal(unseal(text, old)) } catch { return text } }
+  db.exec("BEGIN IMMEDIATE")
+  for (const c of all("SELECT id, token FROM connection")) run("UPDATE connection SET token = ? WHERE id = ?", moved(c.token), c.id)
+  for (const s of all("SELECT name, value FROM setting")) run("UPDATE setting SET value = ? WHERE name = ?", moved(s.value), s.name)
+  db.exec("UPDATE connection SET url = replace(url, '.home.binjy', '.home.mizly'); PRAGMA user_version = 1; COMMIT")
 }
 const setting = name => { const r = one("SELECT value FROM setting WHERE name = ?", name); return r ? JSON.parse(unseal(r.value)) : null }
 const set = (name, value) => value == null ? run("DELETE FROM setting WHERE name = ?", name)

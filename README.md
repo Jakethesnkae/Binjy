@@ -18,9 +18,9 @@ It builds Mizly, keeps everything in `/home/Mizly`, and puts nginx with https in
 instead of a second one, and leaves MetaDB's own settings alone. Certbot accepts the terms of Let's Encrypt for you.
 
 Open `https://app.metadb.net` right away and create the owner account: a new Mizly belongs to whoever opens it first. After an hour without an
-owner it locks until `sudo docker restart binjy`.
+owner it locks until `sudo docker restart mizly`.
 
-To update, run it again. For another address, put it in front of `bash`: `sudo BINJY_SITE=watch.example.com bash`. With several, like
+To update, run it again. For another address, put it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`. With several, like
 `"watch.example.com old.example.com"`, the first is the main one: browsers that open another are sent there, and installed apps can stay.
 
 `app.mizly.org` joins by itself the first time this runs after it points at the same server as `app.metadb.net`.
@@ -48,7 +48,7 @@ Everyone else can only add servers on the public internet. When sign-ups are off
 
 ### If you can't sign in
 
-Check that `PUBLIC_URL` (`sudo docker inspect binjy`) is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
+Check that `PUBLIC_URL` (`sudo docker inspect mizly`) is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs mizly` if email isn't set up.
 
 `TRUST_PROXY=1` counts sign-in attempts per visitor, from the `X-Forwarded-For` that nginx sets. Leave it out if nothing is in front of Mizly.
 `PORT` and `DATA_DIR` can also be changed.
@@ -105,9 +105,9 @@ picture, sound and subtitle settings are under *Settings, Video playback*, and s
 
 ## Without a server
 
-The coming apps carry Mizly inside them, so they work without app.metadb.net. With `BINJY_LOCAL=1` this program runs for one person on their own
+The coming apps carry Mizly inside them, so they work without app.metadb.net. With `MIZLY_LOCAL=1` this program runs for one person on their own
 device: no accounts, only reachable from that device, and only by the app that started it. It prints the address to open, and stops when the app does.
-What it keeps, such as sign-ins to media servers, is locked with the key in `BINJY_KEY`.
+What it keeps, such as sign-ins to media servers, is locked with the key in `MIZLY_KEY`.
 
 Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Binjy/releases/tag/apps)). GitHub signs them with the secret `UPDATE_KEY`,
 and the apps check that with `updateKey` in `pages.go`. app.metadb.net keeps a copy at `/apps/pages.bin`. An app asks there first and then GitHub, once an hour,
@@ -188,7 +188,7 @@ Rooms end 12 hours after the last person leaves, or when Mizly restarts.
 - For video that comes straight from a media server, a person's own login to that server is sent to their own browser, as those servers' own websites do.
   Nobody else's ever is.
 - While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
-- At most 500 Mbps of video goes through this server at once. Above 60% of that, new viewers get 720p, and when it's full nobody new can start; whoever is watching stays in. Films that play straight from a media server don't count. To change it, run `install.sh` with `BINJY_VIDEO_MBPS` set.
+- At most 500 Mbps of video goes through this server at once. Above 60% of that, new viewers get 720p, and when it's full nobody new can start; whoever is watching stays in. Films that play straight from a media server don't count. To change it, run `install.sh` with `MIZLY_VIDEO_MBPS` set.
 - Mizly remembers who's signed in for up to 30 seconds. Signing out counts at once, but someone who changed their password elsewhere can stay in that long.
 - The owner is the first account. They can make others admins, who can invite, remove and reset members, and open or close sign-ups. Admins can't
   change the owner or each other, share the owner's servers, or see the mail and Google settings.

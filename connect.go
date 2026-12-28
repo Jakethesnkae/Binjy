@@ -271,7 +271,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 	if err := read(w, r, &answer); err != nil {
 		return nil, err
 	}
-	pin := &plexPin{user: u.ID, client: "binjy-" + u.ID, made: time.Now()}
+	pin := &plexPin{user: u.ID, client: "mizly-" + u.ID, made: time.Now()}
 	if answer.ID != 0 || answer.Code != "" {
 		if answer.ID < 0 || !validID.MatchString(answer.Code) {
 			return nil, userError("Bad request")

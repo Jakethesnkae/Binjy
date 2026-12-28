@@ -1,7 +1,7 @@
 package main
 
 // A media server at home that Mizly can't reach from where it runs. The person's own apps, open in that home, fetch from it instead.
-// Such a server's address looks like http://192-168-1-20-8096.its-id.home.binjy. The apps look there first, and then for the id,
+// Such a server's address looks like http://192-168-1-20-8096.its-id.home.mizly. The apps look there first, and then for the id,
 // so it stays right when the server gets another number on the network.
 // Menus and pictures come this way. Films go straight from the server to whoever is in that home, and only come this way for the rest, in pieces.
 
@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	atHome      = ".home.binjy"
+	atHome      = ".home.mizly"
 	relayedMost = 16 << 20 // no picture or list is bigger, and films must not come this way
 	relayWait   = 20 * time.Second
 	piece       = 4 << 20

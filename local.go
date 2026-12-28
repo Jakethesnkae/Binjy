@@ -230,7 +230,7 @@ func (l *local) settle() {
 
 func (l *local) knows(cookie string) bool {
 	for _, one := range strings.Split(cookie, "; ") {
-		if v, ok := strings.CutPrefix(one, "binjy="); ok && subtle.ConstantTimeCompare([]byte(v), []byte(l.key)) == 1 {
+		if v, ok := strings.CutPrefix(one, "mizly="); ok && subtle.ConstantTimeCompare([]byte(v), []byte(l.key)) == 1 {
 			return true
 		}
 	}
@@ -240,11 +240,11 @@ func (l *local) knows(cookie string) bool {
 // routes stand in for the sign-in service's own. The app opens /open/<key> once, which lets its page in.
 func (l *local) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /open/{key}", func(w http.ResponseWriter, r *http.Request) {
-		if !l.knows("binjy=" + r.PathValue("key")) {
+		if !l.knows("mizly=" + r.PathValue("key")) {
 			http.NotFound(w, r)
 			return
 		}
-		http.SetCookie(w, &http.Cookie{Name: "binjy", Value: l.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}) // Lax, because Plex's site sends people back here
+		http.SetCookie(w, &http.Cookie{Name: "mizly", Value: l.key, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}) // Lax, because Plex's site sends people back here
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 	mux.Handle("GET /api/auth/options", handler(func(http.ResponseWriter, *http.Request) (any, error) {
@@ -264,7 +264,7 @@ func listenLocal(key string) (net.Listener, error) {
 	for port := localPort; port < localPort+20; port++ {
 		on, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 		if err == nil {
-			fmt.Printf("binjy http://127.0.0.1:%d/open/%s\n", port, key)
+			fmt.Printf("mizly http://127.0.0.1:%d/open/%s\n", port, key)
 			return on, nil
 		}
 		last = err

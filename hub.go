@@ -264,7 +264,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	who := rand.Text() // a page from before this was asked
 	if w.Device != "" {
 		sum := sha256.Sum256([]byte(w.Device))
-		who = "binjy-" + hex.EncodeToString(sum[:12])
+		who = "mizly-" + hex.EncodeToString(sum[:12])
 	}
 	w.Device = who + "~" + rand.Text() + "." + cmp.Or(w.On, "web")
 	play, err := a.Play(ctx, w)

@@ -1,5 +1,5 @@
 {
-  "name": "binjy-auth",
+  "name": "mizly-auth",
   "private": true,
   "type": "module",
   "engines": { "node": ">=22.13" },

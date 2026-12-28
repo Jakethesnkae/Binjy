@@ -115,7 +115,7 @@ func (h *Hub) subtitleJob(p *Play) (*subJob, error) {
 		}
 		j.remove()
 	}
-	dir, err := os.MkdirTemp("", "binjy-fonts-")
+	dir, err := os.MkdirTemp("", "mizly-fonts-")
 	if err != nil {
 		return nil, err
 	}

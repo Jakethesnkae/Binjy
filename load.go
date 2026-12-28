@@ -199,7 +199,7 @@ func (a *App) pictures(_ http.ResponseWriter, r *http.Request, u *User) (any, er
 			if !c.public(ctx) {
 				return
 			}
-			q := on.Pass("binjy").Encode()
+			q := on.Pass("mizly").Encode()
 			sizes := map[string]string{}
 			for _, size := range pictureSizes {
 				at := on.Picture(pictureID, size)

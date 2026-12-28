@@ -23,13 +23,13 @@ jobs:
           go vet ./... && go test ./...
           mkdir out && (cd web && zip -qr9 ../out/pages.zip .)
           flags="-s -w -X main.version=$GITHUB_SHA"
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/binjy-windows-x64.exe .
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/binjy-linux-x64 .
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/mizly-windows-x64.exe .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/mizly-linux-x64 .
           # On Android names can only be looked up through the system, which takes its own compiler.
           tools=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
-          android() { CGO_ENABLED=1 GOOS=android GOARCH=$1 CC="$tools/$2-clang" go build -trimpath -ldflags="$flags -extldflags=-Wl,-z,max-page-size=16384" -o "out/binjy-android-$1" .; }
+          android() { CGO_ENABLED=1 GOOS=android GOARCH=$1 CC="$tools/$2-clang" go build -trimpath -ldflags="$flags -extldflags=-Wl,-z,max-page-size=16384" -o "out/mizly-android-$1" .; }
           android arm64 aarch64-linux-android26; android arm armv7a-linux-androideabi26; android amd64 x86_64-linux-android26; android 386 i686-linux-android26
-          (cd out && sha256sum binjy-* > sums.txt && ls -l)
+          (cd out && sha256sum mizly-* > sums.txt && ls -l)
       # The signature comes first in the file. Nothing that others wrote runs in this step, because it has the key.
       - run: |
           # The key may be pasted with or without its BEGIN and END lines.

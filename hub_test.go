@@ -837,7 +837,7 @@ func TestHome(t *testing.T) {
 	defer s.Close()
 	at := s.URL
 	c := Connection{Type: "emby", URL: at, Token: token, Trusted: true, Own: true}
-	play := &Play{on: adapterFor(c), Entry: "/Videos/7/stream?static=true", Device: "binjy-1~2"}
+	play := &Play{on: adapterFor(c), Entry: "/Videos/7/stream?static=true", Device: "mizly-1~2"}
 	got := play.near(t.Context())
 	if fmt.Sprint(got["type"], got["id"], got["tried"]) != fmt.Sprint("emby", "e1-server", []string{"http://192.168.4.20:8096", "http://10.0.0.5:8096", at}) {
 		t.Error("wrong server: ", got)
@@ -1106,7 +1106,7 @@ func TestLocal(t *testing.T) {
 		t.Cleanup(s.Close)
 		w := &world{t: t, base: s.URL}
 		return l, func(who string, status int, path string, body any) string {
-			return string(w.call("", status, path, body, "Cookie", "a=b; binjy="+who))
+			return string(w.call("", status, path, body, "Cookie", "a=b; mizly="+who))
 		}
 	}
 	l, call := open("")
@@ -1135,7 +1135,7 @@ func TestLocal(t *testing.T) {
 	url := func() string {
 		var u User
 		l.has.Connections[0].checked = time.Time{}
-		if err := l.ask("GET", "session", "binjy="+l.key, nil, &u); err != nil || len(u.Connections) != 1 || !u.Connections[0].Trusted || u.Connections[0].Token != token {
+		if err := l.ask("GET", "session", "mizly="+l.key, nil, &u); err != nil || len(u.Connections) != 1 || !u.Connections[0].Trusted || u.Connections[0].Token != token {
 			t.Error(u, err)
 		}
 		return u.Connections[0].URL
@@ -1523,10 +1523,10 @@ func TestSameDevice(t *testing.T) {
 
 func TestScreens(t *testing.T) {
 	for agent, want := range map[string][2]string{
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 BinjyDesktop/0.4.0":    {"Windows", "Windows app"},
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 MizlyDesktop/0.4.0":    {"Windows", "Windows app"},
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36":                       {"Chrome", "Website"},
-		"Mozilla/5.0 (Linux; Android 16; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36 BinjyApp/0.4.0": {"Chrome", "Android app"},
-		"Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 BinjyApp/0.4.0 TV":           {"Chrome", "Android TV app"},
+		"Mozilla/5.0 (Linux; Android 16; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36 MizlyApp/0.4.0": {"Chrome", "Android app"},
+		"Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 MizlyApp/0.4.0 TV":           {"Chrome", "Android TV app"},
 	} {
 		r := httptest.NewRequest("POST", "/api/play", nil)
 		r.Header.Set("User-Agent", agent)

@@ -5,7 +5,7 @@ on:
   push: {branches: [main]}
   workflow_dispatch:
 permissions: {contents: read}
-env: {BINJY_REPO: "${{ github.repository }}", BINJY_REF: "${{ github.sha }}", BINJY_CERT: "0"}
+env: {MIZLY_REPO: "${{ github.repository }}", MIZLY_REF: "${{ github.sha }}", MIZLY_CERT: "0"}
 jobs:
   docker:
     runs-on: ubuntu-latest
@@ -16,22 +16,27 @@ jobs:
           exec > >(tee -a /tmp/said) 2>&1; set -x
           sudo ss -ltnp "( sport = :80 or sport = :443 )"
           [ ${{ matrix.where }} = alone ] || sudo sh test/beside.sh
-          run() { sudo --preserve-env=BINJY_REPO,BINJY_REF,BINJY_CERT,BINJY_SITE bash < install.sh; }
-          sudo mkdir /home/Binjy; sudo touch /home/Binjy/kept   # someone who had it when it was called Binjy
-          export BINJY_SITE=app.metadb.net; run; first=$SECONDS; export BINJY_SITE="app.mizly.org app.metadb.net"; run   # the second time it gets a new main address
-          sudo test -e /home/Mizly/kept -a ! -e /home/Binjy; sleep 2   # nginx takes a moment to read its new settings
+          run() { sudo --preserve-env=MIZLY_REPO,MIZLY_REF,MIZLY_CERT,MIZLY_SITE bash < install.sh; }
+          # First as it was when it was called Binjy, with an account. Then the new one takes over, with a new main address.
+          curl -fsSL https://raw.githubusercontent.com/$MIZLY_REPO/37b92b8e3691524d97c896bfc557b03aaf42a5fd/install.sh | sudo BINJY_REPO=$MIZLY_REPO BINJY_REF=37b92b8e3691524d97c896bfc557b03aaf42a5fd BINJY_CERT=0 bash
+          api() { curl -fs localhost:8842/api/auth/$1 -H "Content-Type: application/json" -H "Origin: http://localhost:8842" -b /tmp/me "${@:2}"; }
+          api setup -c /tmp/me -d '{"address":"http://localhost:8842"}'
+          api sign-up/email -c /tmp/me -d '{"name":"sam","username":"sam","email":"sam@example.com","password":"a long password"}'
+          first=$SECONDS; export MIZLY_SITE="app.mizly.org app.metadb.net"; run; run
+          sudo test -e /home/Mizly/mizly.db -a ! -e /home/Binjy -a ! -e /home/Mizly/binjy.db; sleep 2   # nginx takes a moment to read its new settings
+          if sudo docker ps -a --format '{{.Names}} {{.Image}}' | grep binjy; then exit 1; fi
+          api sign-in/email -c /tmp/me -d '{"email":"sam@example.com","password":"a long password"}' | grep sam@example.com
           if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve $on:80:127.0.0.1 "http://$on$1"; }
           else site() { curl -fsk --resolve $on:443:127.0.0.1 "https://$on$1"; }; fi
-          for on in $BINJY_SITE; do site /api/auth/options; site /player.js | grep -q openPlayer; done
-          sudo docker inspect binjy | grep PUBLIC_URL=https://app.mizly.org
-          sudo ls /home/Mizly | grep binjy.db
+          for on in $MIZLY_SITE; do site /api/auth/options; site /player.js | grep -q openPlayer; done
+          sudo docker inspect mizly | grep PUBLIC_URL=https://app.mizly.org
           if [ ${{ matrix.where }} = beside ]; then
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
             other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
-            old() { curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/ -A "$1" | tr -d '\r'; }
-            old Firefox | grep -x "location: https://app.mizly.org/"; old "Chrome BinjyApp/0.6.1" | grep "<title>Mizly"
-            sudo docker rm -f binjy; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
+            before() { curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/ -A "$1" | tr -d '\r'; }
+            before Firefox | grep -x "location: https://app.mizly.org/"; before "Chrome BinjyApp/0.6.1" | grep "<title>Mizly"
+            sudo docker rm -f mizly; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
-          echo "::notice::${{ matrix.where }}: first time $first s"
+          echo "::notice::${{ matrix.where }}: updated in $((SECONDS - first)) s"
       - if: failure()
-        run: echo "::error::$({ head -8 /tmp/said; tail -30 /tmp/said; sudo docker logs --tail 8 binjy; sudo docker logs --tail 8 metadb-nginx-1; } 2>&1 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"
+        run: echo "::error::$({ head -8 /tmp/said; tail -30 /tmp/said; sudo docker logs --tail 8 mizly; sudo docker logs --tail 8 metadb-nginx-1; } 2>&1 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"

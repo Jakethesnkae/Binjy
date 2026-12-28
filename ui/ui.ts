@@ -8,9 +8,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<HTMLElem
 const show = (...kids: Kid[]) => main.replaceChildren(...kids)
 const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
 
-// The Android app adds its name to the browser's, and on a TV also that. It handles binjy: links itself.
-const APP = / BinjyApp\//.test(navigator.userAgent), TV = / BinjyApp\/\S+ TV/.test(navigator.userAgent), DESKTOP = / BinjyDesktop\//.test(navigator.userAgent)
-if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "binjy:share?" + encodeURIComponent(url ?? "") }
+// Apps from before December 28, 2026 still call themselves Binjy.
+const AGENT = navigator.userAgent.replace(" Binjy", " Mizly"), SCHEME = AGENT === navigator.userAgent ? "mizly:" : "binjy:"
+// The Android app adds its name to the browser's, and on a TV also that. It handles mizly: links itself.
+const APP = / MizlyApp\//.test(AGENT), TV = / MizlyApp\/\S+ TV/.test(AGENT), DESKTOP = / MizlyDesktop\//.test(AGENT)
+if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = SCHEME + "share?" + encodeURIComponent(url ?? "") }
 if (APP) document.documentElement.dataset.app = ""
 if (TV) document.documentElement.dataset.tv = ""
 
@@ -583,7 +585,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
     gate("Watch together", [name, el("button", {className: "main"}, "Join the room"),
-      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "binjy:" + location.href}, "Open in the Mizly app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
+      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "mizly:" + location.href}, "Open in the Mizly app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -698,7 +700,7 @@ function serverSheet(c: Server, everyone?: User[]) {
     draw()
   }
   draw()
-  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Mizly app for Windows or Android is open in the same home") : "", ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
+  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.mizly") ? el("p", {className: "dim"}, "Only works while a Mizly app for Windows or Android is open in the same home") : "", ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
@@ -709,7 +711,7 @@ function nearby(kind?: ServerType) {
     box.append(el("p", {className: "dim"}, "Looking on your network…"))
     OWN.near().then(async found => {
       const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
-      const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.binjy`))))
+      const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.mizly`))))
       box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => connectForm(n.type, n.address)})))] : []))
     }).catch(() => box.replaceChildren())
   }
@@ -727,7 +729,7 @@ function connectForm(kind: ServerType, at = "") {
 }
 async function startPlex() {
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
-  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "binjy-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
@@ -815,7 +817,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
       ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "binjy:servers"})] : []))]),
+        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: SCHEME + "servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(

@@ -4,27 +4,27 @@
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
-SITES=${BINJY_SITE:-} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and browsers that open another are sent there
-REPO=https://github.com/${BINJY_REPO:-Jakethesnkae/Binjy} REF=${BINJY_REF:-main}
+SITES=${MIZLY_SITE:-} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and browsers that open another are sent there
+REPO=https://github.com/${MIZLY_REPO:-Jakethesnkae/Binjy} REF=${MIZLY_REF:-main}
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
-start_binjy() { # with extra options for docker run
-  docker rm -f binjy binjy-https >/dev/null 2>&1 || true
-  for old in /home/Binjy /opt/binjy; do [ -e $FOLDER ] || [ ! -e $old ] || mv $old $FOLDER; done # from when it was called Binjy
+start_mizly() { # with extra options for docker run
+  docker rm -f mizly >/dev/null 2>&1 || true
+  [ -e $FOLDER ] || [ ! -e /home/Binjy ] || mv /home/Binjy $FOLDER
   install -d -o 1000 -g 1000 $FOLDER
-  docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e TRUST_PROXY=1 -e VIDEO_MBPS="${BINJY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" binjy >/dev/null
+  docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
-  die "Mizly didn't start. See: sudo docker logs binjy"
+  die "Mizly didn't start. See: sudo docker logs mizly"
 }
 
 # ---------- next to MetaDB
 # Mizly is looked up when used, so MetaDB's nginx starts and runs whether or not Mizly does.
 site_config() { # an address: http, or https once there is a certificate
   local SITE=$1 mode=http first=${SITES%% *} pass='        resolver 127.0.0.11 valid=10s ipv6=off;
-        set $binjy http://binjy:8000;
-        proxy_pass $binjy;
+        set $mizly http://mizly:8000;
+        proxy_pass $mizly;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -60,7 +60,7 @@ $pass
     }
 $([ $SITE = $first ] || ! has_cert $first || cat <<EOT
     location = / { # installed apps stay here, because people are signed in there
-        if (\$http_user_agent !~ Binjy) { return 302 https://$first/; }
+        if (\$http_user_agent !~ Binjy|Mizly) { return 302 https://$first/; }
 $pass
     }
 EOT
@@ -75,11 +75,12 @@ beside_metadb() {
   exec 9>/run/lock/metadb-update.lock; flock -w 600 9 || die "MetaDB is still updating. Try again in a few minutes"
   local extra=docker-compose.override.yml compose="docker compose" inside="docker compose exec -T nginx"
   ! [ -e $extra ] || grep -Eq "written by (Mizly|Binjy)'s install.sh" $extra || die "$METADB/$extra already exists. Add Mizly to it by hand"
+  if [ -e binjy.conf ]; then mv binjy.conf mizly.conf; sed -i 's/binjy/mizly/g' $extra; fi # nginx has the old file until it's started again below
   has_cert() { $inside test -f "/etc/letsencrypt/live/$1/fullchain.pem"; }
   put() { # Written into the same file, because the container holds on to the one it was given.
-    cp binjy.conf binjy.conf.old; every_site >binjy.conf.new; cat binjy.conf.new >binjy.conf; rm binjy.conf.new
-    $inside nginx -t || { cat binjy.conf.old >binjy.conf; die "MetaDB's nginx didn't accept the settings, so they were taken out again"; }
-    rm binjy.conf.old; $inside nginx -s reload
+    cp mizly.conf mizly.conf.old; every_site >mizly.conf.new; cat mizly.conf.new >mizly.conf; rm mizly.conf.new
+    $inside nginx -t || { cat mizly.conf.old >mizly.conf; die "MetaDB's nginx didn't accept the settings, so they were taken out again"; }
+    rm mizly.conf.old; $inside nginx -s reload
   }
   extras() {
     cat <<EOF
@@ -87,7 +88,7 @@ beside_metadb() {
 services:
   nginx:
     volumes:
-      - ./binjy.conf:/etc/nginx/conf.d/binjy.conf:ro
+      - ./mizly.conf:/etc/nginx/conf.d/mizly.conf:ro
   certbot: # gets and renews a certificate for every name in this list
     environment:
       ANALYTICS_DOMAIN: \${ANALYTICS_DOMAIN:-} $SITES
@@ -96,14 +97,16 @@ EOF
 
   say "Connecting $SITES to MetaDB's nginx"
   if [ ! -e $extra ]; then
-    every_site >binjy.conf
+    every_site >mizly.conf
     # Tried in the running nginx first: a mistake here would take MetaDB down as well.
-    docker compose cp binjy.conf nginx:/etc/nginx/conf.d/binjy.conf >/dev/null 2>&1
-    $inside nginx -t || { $inside rm -f /etc/nginx/conf.d/binjy.conf; rm binjy.conf; die "MetaDB's nginx didn't accept the settings. Nothing was changed"; }
+    docker compose cp mizly.conf nginx:/etc/nginx/conf.d/mizly.conf >/dev/null 2>&1
+    $inside nginx -t || { $inside rm -f /etc/nginx/conf.d/mizly.conf; rm mizly.conf; die "MetaDB's nginx didn't accept the settings. Nothing was changed"; }
     extras >$extra
-    $compose up -d --no-deps nginx certbot || { rm -f $extra binjy.conf; $compose up -d --no-deps nginx certbot; die "MetaDB's nginx didn't come back with Mizly, so it was put back as it was"; }
+    $compose up -d --no-deps nginx certbot || { rm -f $extra mizly.conf; $compose up -d --no-deps nginx certbot; die "MetaDB's nginx didn't come back with Mizly, so it was put back as it was"; }
   elif ! extras | cmp -s - $extra; then
-    put; extras >$extra; $compose up -d --no-deps certbot
+    put; cp $extra $extra.old; extras >$extra
+    $compose up -d --no-deps nginx certbot || { mv $extra.old $extra; $compose up -d --no-deps nginx certbot; die "MetaDB's nginx didn't come back with the new settings, so it was put back as it was"; }
+    rm $extra.old
   fi
 
   local site
@@ -130,10 +133,10 @@ alone() {
   for site in $SITES; do
     grep -qsF "server_name $site;" /etc/nginx/conf.d/*.conf && continue
     # From the image that was just built, so there is nothing more to download.
-    docker run --rm --entrypoint cat binjy nginx.conf | sed "s/app\.metadb\.net/$site/" >/tmp/mizly.conf && install -m 644 /tmp/mizly.conf "/etc/nginx/conf.d/$site.conf"
+    docker run --rm --entrypoint cat mizly nginx.conf | sed "s/app\.metadb\.net/$site/" >/tmp/mizly.conf && install -m 644 /tmp/mizly.conf "/etc/nginx/conf.d/$site.conf"
   done
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
-  [ "${BINJY_CERT:-1}" != 0 ] || return 0
+  [ "${MIZLY_CERT:-1}" != 0 ] || return 0
   for site in $SITES; do certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$site"; done
 }
 
@@ -147,10 +150,14 @@ main() {
   fi
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
-  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${BINJY_REPO:-Jakethesnkae/Binjy}/commits/$REF" || true)
-  docker build -t binjy --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
-  if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_binjy --network metadb_default
-  else start_binjy; alone; fi
+  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Jakethesnkae/Binjy}/commits/$REF" || true)
+  docker build -t mizly --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
+  # From when it was called Binjy. It goes on running under the new name until the new one takes its place.
+  docker rename binjy mizly >/dev/null 2>&1 || true
+  if [ -e /etc/nginx/conf.d/binjy.conf ]; then mv /etc/nginx/conf.d/binjy.conf /etc/nginx/conf.d/mizly.conf; sed -i 's/Binjy/Mizly/' /etc/nginx/conf.d/mizly.conf; fi
+  if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
+  else start_mizly; alone; fi
+  docker rmi binjy >/dev/null 2>&1 || true
   docker image prune -f >/dev/null
   say "Done. Open https://${SITES%% *} now and create the owner account: whoever opens it first gets it."
 }

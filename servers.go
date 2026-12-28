@@ -39,18 +39,18 @@ var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "lin
 
 // screenOf tells them apart by what they call themselves.
 func screenOf(r *http.Request) string {
-	agent := r.UserAgent()
+	agent := strings.Replace(r.UserAgent(), " Binjy", " Mizly", 1) // apps from before the new name
 	has := func(s string) bool { return strings.Contains(agent, s) }
 	switch {
-	case has(" BinjyDesktop/") && has("Windows"):
+	case has(" MizlyDesktop/") && has("Windows"):
 		return "windows"
-	case has(" BinjyDesktop/") && has("Mac OS X"):
+	case has(" MizlyDesktop/") && has("Mac OS X"):
 		return "mac"
-	case has(" BinjyDesktop/"):
+	case has(" MizlyDesktop/"):
 		return "linux"
-	case has(" BinjyApp/") && strings.HasSuffix(agent, " TV"):
+	case has(" MizlyApp/") && strings.HasSuffix(agent, " TV"):
 		return "tv"
-	case has(" BinjyApp/"):
+	case has(" MizlyApp/"):
 		return "android"
 	}
 	return "web"
@@ -384,7 +384,7 @@ func (c *Connection) about(ctx context.Context) (string, []string) {
 				}
 			}
 		}
-		_ = fetch(ctx, c.client(), "GET", c.URL+"/servers", (&Plex{*c}).Headers("binjy"), nil, &servers) // without it, the apps still look for the server themselves
+		_ = fetch(ctx, c.client(), "GET", c.URL+"/servers", (&Plex{*c}).Headers("mizly"), nil, &servers) // without it, the apps still look for the server themselves
 		for _, s := range servers.MediaContainer.Server {
 			if s.MachineIdentifier == id {
 				port := cmp.Or(s.Port.String(), "32400")
@@ -673,9 +673,9 @@ func plexCards(ms []plexItem) []Card {
 }
 
 func (p *Plex) Libraries(ctx context.Context) ([]Library, error) {
-	c, err := p.get(ctx, "/library/sections/all", "binjy", nil)
+	c, err := p.get(ctx, "/library/sections/all", "mizly", nil)
 	if err != nil || len(c.Directory) == 0 { // where it was before Plex documented it
-		c, err = p.get(ctx, "/library/sections", "binjy", nil)
+		c, err = p.get(ctx, "/library/sections", "mizly", nil)
 	}
 	var out []Library
 	for _, d := range c.Directory {
@@ -712,7 +712,7 @@ func (p *Plex) Rows([]Library) []RowJob {
 
 // hubs reads the rows Plex shows on its own home page, collections included.
 func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
-	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}})
+	c, err := p.get(ctx, path, "mizly", url.Values{"count": {"20"}})
 	if errors.Is(err, statusError(404)) { // older Plex versions
 		return nil, nil
 	}
@@ -729,7 +729,7 @@ func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
 }
 
 func (p *Plex) section(ctx context.Context, library, kind, sort string, start, size int) ([]Card, error) {
-	c, err := p.get(ctx, "/library/sections/"+library+"/all", "binjy", url.Values{"type": {kind}, "sort": {sort}, "includeGuids": {"1"},
+	c, err := p.get(ctx, "/library/sections/"+library+"/all", "mizly", url.Values{"type": {kind}, "sort": {sort}, "includeGuids": {"1"},
 		"X-Plex-Container-Start": {strconv.Itoa(start)}, "X-Plex-Container-Size": {strconv.Itoa(size)}})
 	return plexCards(c.Metadata), err
 }
@@ -750,7 +750,7 @@ func (p *Plex) Items(ctx context.Context, library, kind string, start, size int)
 }
 
 func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
-	c, err := p.get(ctx, "/hubs/search", "binjy", url.Values{"query": {text}, "limit": {"20"}, "includeGuids": {"1"}})
+	c, err := p.get(ctx, "/hubs/search", "mizly", url.Values{"query": {text}, "limit": {"20"}, "includeGuids": {"1"}})
 	var out []Card
 	for _, h := range c.Hub {
 		if h.Type == "movie" || h.Type == "show" {
@@ -761,7 +761,7 @@ func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
 }
 
 func (p *Plex) metadata(ctx context.Context, id string) (plexItem, error) {
-	c, err := p.get(ctx, "/library/metadata/"+id, "binjy", url.Values{"includeChapters": {"1"}, "includeMarkers": {"1"}})
+	c, err := p.get(ctx, "/library/metadata/"+id, "mizly", url.Values{"includeChapters": {"1"}, "includeMarkers": {"1"}})
 	if err == nil && len(c.Metadata) == 0 {
 		err = statusError(404)
 	}
@@ -795,7 +795,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 	stars := max(0, m.UserRating) / 2
 	out.Rating = &stars
 	if m.Type == "show" {
-		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "binjy", nil)
+		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "mizly", nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1093,11 +1093,11 @@ func (p *Plex) Mark(ctx context.Context, id, what string, stars float64) error {
 			q.Set("rating", strconv.FormatFloat(stars*2, 'f', -1, 64))
 		}
 	}
-	return fetch(ctx, p.client(), method, p.URL+path+"?"+q.Encode(), p.Headers("binjy"), nil, nil)
+	return fetch(ctx, p.client(), method, p.URL+path+"?"+q.Encode(), p.Headers("mizly"), nil, nil)
 }
 
 func (p *Plex) Playing(ctx context.Context) ([]Watching, error) {
-	c, err := p.get(ctx, "/status/sessions", "binjy", nil)
+	c, err := p.get(ctx, "/status/sessions", "mizly", nil)
 	var out []Watching
 	for _, m := range c.Metadata {
 		if m.RatingKey != "" {
@@ -1265,7 +1265,7 @@ func (e *EmbyFamily) Pass(device string) url.Values {
 
 func (e *EmbyFamily) get(ctx context.Context, path string, q url.Values, out any) error {
 	q.Set("userId", e.UserID)
-	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("binjy"), nil, out)
+	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("mizly"), nil, out)
 }
 
 func embyCard(i embyItem) Card {
@@ -1587,7 +1587,7 @@ func (e *EmbyFamily) Mark(ctx context.Context, id, what string, _ float64) error
 	case "rate":
 		return userError("This server has no ratings")
 	}
-	return fetch(ctx, e.client(), method, e.URL+path+url.Values{"userId": {e.UserID}}.Encode(), e.Headers("binjy"), body, nil)
+	return fetch(ctx, e.client(), method, e.URL+path+url.Values{"userId": {e.UserID}}.Encode(), e.Headers("mizly"), body, nil)
 }
 
 func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {

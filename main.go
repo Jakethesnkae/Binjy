@@ -459,7 +459,7 @@ func (a *App) watched(w http.ResponseWriter, r *http.Request, u *User) (any, err
 		}
 		if on.Conn().Own {
 			ask = append(ask, job[any]{on, func(ctx context.Context) (any, error) {
-				return nil, on.Remember(ctx, &Play{on: on, item: one.ID, Device: "binjy"}, d.Place, "stop")
+				return nil, on.Remember(ctx, &Play{on: on, item: one.ID, Device: "mizly"}, d.Place, "stop")
 			}})
 		}
 	}
@@ -518,7 +518,7 @@ func (a *App) roomPicture(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any, error) {
-	h := on.Headers("binjy")
+	h := on.Headers("mizly")
 	h.Set("Accept", "image/*")
 	address := on.Conn().URL + on.Picture(id, r.URL.Query().Get("size"))
 	res, err := send(r.Context(), on.Conn().client(), "GET", address, h, nil)
@@ -651,12 +651,12 @@ func main() {
 
 // start gets who people are from the sign-in service, or inside an app from this device, and gives where to listen.
 func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
-	if os.Getenv("BINJY_LOCAL") == "1" {
+	if os.Getenv("MIZLY_LOCAL") == "1" {
 		var err error
-		if a.local, err = openLocal(env("DATA_DIR", "data"), os.Getenv("BINJY_KEY")); err != nil {
+		if a.local, err = openLocal(env("DATA_DIR", "data"), os.Getenv("MIZLY_KEY")); err != nil {
 			return nil, err
 		}
-		a.pages = newPagesIn(env("DATA_DIR", "data"), strings.Fields(env("BINJY_PAGES", cloudPages+" "+githubPages))...)
+		a.pages = newPagesIn(env("DATA_DIR", "data"), strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
 		go a.pages.keepLooking(ctx, time.Hour)
 		videoMost = 1e9 // it never leaves this device
 		go func() {     // the app holds the other end, so this ends with it, however it ends
@@ -680,7 +680,7 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 			log.Fatal("The sign-in service stopped: ", err)
 		}
 	}()
-	a.pages = newPagesIn(env("DATA_DIR", "data"), env("BINJY_PAGES", githubPages))
+	a.pages = newPagesIn(env("DATA_DIR", "data"), env("MIZLY_PAGES", githubPages))
 	a.pages.copies = true
 	go a.pages.keepLooking(ctx, 10*time.Minute)
 	log.Print("Mizly on port ", env("PORT", "8000"))
