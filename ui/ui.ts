@@ -894,6 +894,14 @@ function mark() {
   for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
+/** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
+async function lookForNewer() {
+  const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
+  if (!newer) return void setTimeout(lookForNewer, 6e4)
+  const bar: HTMLElement = el("div", {className: "newer", role: "status"}, el("span", {}, "New version ready"),
+    el("button", {type: "button", className: "main", onclick: () => api("/api/renew", {}).then(() => location.reload(), e => toast(reason(e)))}, "Restart"), round("close", "Later", () => bar.remove()))
+  document.body.append(bar)
+}
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
@@ -918,7 +926,7 @@ async function route() {
       document.body.dataset.page = name
       mark()
       scrollTo(0, 0)
-      if (alone() && !opened) { opened = true; api("/api/opened", {}).catch(() => {}) }   // so the app knows that these pages work
+      if (alone() && !opened) { opened = true; lookForNewer() }
     }
     "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint) : paint()
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }

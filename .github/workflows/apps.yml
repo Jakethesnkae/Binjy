@@ -30,6 +30,14 @@ jobs:
           android() { CGO_ENABLED=1 GOOS=android GOARCH=$1 CC="$tools/$2-clang" go build -trimpath -ldflags="$flags -extldflags=-Wl,-z,max-page-size=16384" -o "out/binjy-android-$1" .; }
           android arm64 aarch64-linux-android26; android arm armv7a-linux-androideabi26; android amd64 x86_64-linux-android26; android 386 i686-linux-android26
           (cd out && sha256sum binjy-* > sums.txt && ls -l)
+      # The signature comes first in the file. Nothing that others wrote runs in this step, because it has the key.
+      - run: |
+          (umask 077; printf '%s\n' "$UPDATE_KEY" > key); trap 'rm -f key' EXIT
+          openssl pkeyutl -sign -rawin -inkey key -in out/pages.zip -out signature
+          grep -oP 'updateKey = "\K[^"]+' pages.go | base64 -d > public
+          openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey public -in out/pages.zip -sigfile signature || { echo "::error::UPDATE_KEY doesn't belong to updateKey in pages.go"; exit 1; }
+          cat signature out/pages.zip > out/pages.bin && ls -l signature out/pages.bin
+        env: {UPDATE_KEY: "${{secrets.UPDATE_KEY}}"}
       - run: |
           gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Binjy apps fetch by themselves. There is nothing here to install."
           gh release upload apps out/* --clobber

@@ -61,7 +61,7 @@ type App struct {
 	pins       map[string]*plexPin
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
-	pages      *newPages // inside an app: newer pages than its own
+	pages      *newPages // inside an app: newer pages than its own. Elsewhere: a copy of them for the apps
 }
 
 // ---------- signing in
@@ -255,14 +255,14 @@ func (d playRequest) want(r *http.Request) Want {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
-	if a.pages != nil {
-		web = a.pages.pick(web)
-		mux.Handle("POST /api/opened", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
-			a.pages.opened()
-			return object{}, nil
-		}))
+	if a.local != nil && a.pages != nil {
+		a.pages.serve(mux, a, web)
+	} else {
+		mux.Handle("/", website(web))
 	}
-	mux.Handle("/", website(web))
+	if a.local == nil && a.pages != nil {
+		mux.HandleFunc("GET /apps/pages.bin", a.pages.hand)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
 	if a.local != nil {
 		a.local.routes(mux)
@@ -656,8 +656,8 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 		if a.local, err = openLocal(env("DATA_DIR", "data"), os.Getenv("BINJY_KEY")); err != nil {
 			return nil, err
 		}
-		a.pages = &newPages{folder: env("DATA_DIR", "data"), from: env("BINJY_PAGES", "https://github.com/Jakethesnkae/Binjy/releases/download/apps/pages.zip")}
-		go a.pages.keepLooking(ctx)
+		a.pages = newPagesIn(env("DATA_DIR", "data"), strings.Fields(env("BINJY_PAGES", cloudPages+" "+githubPages))...)
+		go a.pages.keepLooking(ctx, time.Hour)
 		videoMost = 1e9 // it never leaves this device
 		go func() {     // the app holds the other end, so this ends with it, however it ends
 			io.Copy(io.Discard, os.Stdin)
@@ -680,6 +680,9 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 			log.Fatal("The sign-in service stopped: ", err)
 		}
 	}()
+	a.pages = newPagesIn(env("DATA_DIR", "data"), env("BINJY_PAGES", githubPages))
+	a.pages.copies = true
+	go a.pages.keepLooking(ctx, 10*time.Minute)
 	log.Print("Binjy on port ", env("PORT", "8000"))
 	return net.Listen("tcp", ":"+env("PORT", "8000"))
 }

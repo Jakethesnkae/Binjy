@@ -106,9 +106,10 @@ The coming apps carry Binjy inside them, so they work without app.metadb.net. Wi
 device: no accounts, only reachable from that device, and only by the app that started it. It prints the address to open, and stops when the app does.
 What it keeps, such as sign-ins to media servers, is locked with the key in `BINJY_KEY`.
 
-Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Binjy/releases/tag/apps)). An app fetches them quietly and uses
-them from its next start. If they don't open twice in a row, it goes back to its own. Raise `level` in `pages.go` when pages start to need something
-new from this program: older apps then keep the pages they have.
+Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Binjy/releases/tag/apps)). GitHub signs them with the secret `UPDATE_KEY`,
+and the apps check that with `updateKey` in `pages.go`. app.metadb.net keeps a copy at `/apps/pages.bin`. An app asks there first and then GitHub, once an hour,
+and uses newer pages from its next start, or at once when somebody presses **Restart**. If they don't open twice in a row, it goes back to its own.
+Raise `level` in `pages.go` when pages start to need something new from this program: older apps then keep the pages they have.
 
 ## Your other screens
 

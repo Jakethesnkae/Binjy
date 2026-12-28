@@ -7,10 +7,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -1154,8 +1154,9 @@ func TestLocal(t *testing.T) {
 	}
 }
 
-// Newer pages come from outside, are used from the next start on, and go away again if they don't open.
+// Newer pages come from the first place that has them, only when they are signed, and go away again if they don't open.
 func TestPages(t *testing.T) {
+	public, private, _ := ed25519.GenerateKey(nil)
 	pages := func(at int64, needs int) []byte {
 		var out bytes.Buffer
 		z := zip.NewWriter(&out)
@@ -1164,58 +1165,121 @@ func TestPages(t *testing.T) {
 			io.WriteString(f, text)
 		}
 		z.Close()
-		return out.Bytes()
+		return append(ed25519.Sign(private, out.Bytes()), out.Bytes()...)
 	}
-	now, times := pages(20, level), 0
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tag := fmt.Sprintf(`"%x"`, sha256.Sum256(now))
-		if w.Header().Set("ETag", tag); r.Header.Get("If-None-Match") == tag {
-			w.WriteHeader(304)
-			return
-		}
-		times++
-		w.Write(now)
-	}))
-	defer s.Close()
+	type place struct {
+		*httptest.Server
+		has   []byte
+		times int
+	}
+	open := func() *place {
+		p := &place{}
+		p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tag := fmt.Sprintf(`"%x"`, sha256.Sum256(p.has))
+			if w.Header().Set("ETag", tag); p.has == nil {
+				w.WriteHeader(502)
+			} else if r.Header.Get("If-None-Match") == tag {
+				w.WriteHeader(304)
+			} else {
+				p.times++
+				w.Write(p.has)
+			}
+		}))
+		t.Cleanup(p.Close)
+		return p
+	}
+	cloud, github := open(), open()
 	inside := fstest.MapFS{"index.html": {Data: []byte("page 10")}, "made.json": {Data: []byte(`{"at":10,"needs":1}`)}}
 	folder := t.TempDir()
 	start := func(want string) *newPages {
 		t.Helper()
-		one := &newPages{folder: folder, from: s.URL}
+		one := newPagesIn(folder, cloud.URL, github.URL)
+		one.signer = public
 		if got, _ := fs.ReadFile(one.pick(inside), "index.html"); string(got) != want {
 			t.Errorf("%s, expected %s", got, want)
 		}
 		return one
 	}
+	look := func(p *newPages, works bool) {
+		t.Helper()
+		if err := p.look(t.Context()); (err == nil) != works {
+			t.Error(err)
+		}
+	}
+	look(start("page 10"), false) // both are down
+
+	cloud.has, github.has = pages(20, level), pages(20, level)
 	a := start("page 10")
-	if err := errors.Join(a.look(t.Context()), a.look(t.Context())); err != nil || times != 1 {
-		t.Error(err, times)
+	look(a, true)
+	if !a.opened() || github.times != 0 {
+		t.Error("the cloud comes first", github.times)
 	}
-	start("page 20").opened()
-	start("page 20")
-	now = pages(30, level) // these never open
-	if err := start("page 20").look(t.Context()); err != nil {
-		t.Error(err)
+	look(a, true)
+	if cloud.times != 1 {
+		t.Error("fetched again what it has", cloud.times)
 	}
-	start("page 30")
-	start("page 30")
-	start("page 10")
-	if start("page 10").look(t.Context()); times != 2 {
-		t.Error("fetched what doesn't work again", times)
+	if start("page 20").opened() {
+		t.Error("there is nothing newer")
 	}
-	for _, bad := range [][]byte{pages(40, level+1), []byte("not a zip"), pages(5, level)} {
-		now = bad
-		start("page 10").look(t.Context())
-		start("page 10")
+
+	cloud.has, github.has = nil, pages(30, level) // the cloud is down
+	look(start("page 20"), true)
+	start("page 30").opened()
+	cloud.has, github.has = pages(20, level), pages(40, level) // the cloud is behind, or sends an old one again on purpose
+	look(start("page 30"), true)
+	start("page 40").opened()
+
+	forged := pages(90, level)
+	forged[len(forged)-1] ^= 1
+	_, other, _ := ed25519.GenerateKey(nil)
+	foreign := append(ed25519.Sign(other, pages(91, level)[64:]), pages(91, level)[64:]...)
+	for _, bad := range [][]byte{forged, foreign, pages(92, level)[64:], []byte("no"), {}, pages(93, level+1), pages(5, level)} {
+		cloud.has, github.has = bad, nil
+		start("page 40").look(t.Context())
+		start("page 40")
 	}
-	now = pages(50, level)
-	start("page 10").look(t.Context())
+	cloud.has, github.has = forged, pages(50, level) // broken into, but GitHub still works
+	look(start("page 40"), true)
 	start("page 50").opened()
-	s.Close()
-	if start("page 50").look(t.Context()) == nil {
-		t.Error("nobody answered")
+
+	cloud.has, github.has = pages(60, level), nil // these never open
+	look(start("page 50"), true)
+	start("page 60")
+	start("page 60")
+	start("page 10")
+	look(start("page 10"), true)
+	if start("page 10").opened() {
+		t.Error("offers what doesn't work")
 	}
-	start("page 50")
+	cloud.has = pages(70, level)
+	look(start("page 10"), true)
+	start("page 70").opened()
+
+	os.WriteFile(filepath.Join(folder, "pages.bin"), []byte("half a fi"), 0o600) // the disk was full
+	look(start("page 10"), true)
+	start("page 70")
+
+	// The cloud's own copy, also of pages for newer apps, which it keeps when GitHub is down
+	github.has = pages(80, level+1)
+	mirror := newPagesIn(t.TempDir(), github.URL)
+	mirror.signer, mirror.copies = public, true
+	h := (&App{hub: newHub(), pins: map[string]*plexPin{}, pages: mirror}).routes()
+	get := func(tag string) *httptest.ResponseRecorder {
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/apps/pages.bin", nil)
+		r.Header.Set("If-None-Match", tag)
+		h.ServeHTTP(w, r)
+		return w
+	}
+	if get("").Code != 404 {
+		t.Error("it has none yet")
+	}
+	look(mirror, true)
+	want := github.has
+	github.has = nil
+	look(mirror, false)
+	if got := get(""); got.Code != 200 || !bytes.Equal(got.Body.Bytes(), want) || get(got.Header().Get("ETag")).Code != 304 {
+		t.Error(got.Code, got.Header())
+	}
 }
 
 func TestSlow(t *testing.T) {
