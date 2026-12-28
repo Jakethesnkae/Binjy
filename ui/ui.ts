@@ -53,7 +53,10 @@ function icon(name: Icon) {
   return svg
 }
 const round = (name: Icon, ariaLabel: string, onclick?: () => unknown) => el("button", {className: "round", ariaLabel, title: ariaLabel, onclick}, icon(name))
-const itemLink = (i: {server: string, id: string}) => `#/item/${i.server}/${encodeURIComponent(i.id)}`
+function itemLink(i: {server: string, id: string, also?: Card["also"]}) {
+  if (i.also) standIns.set(keyOf(i), i.also)
+  return `#/item/${i.server}/${encodeURIComponent(i.id)}`
+}
 const facts = (...list: (string | false | undefined)[]) => el("p", {className: "facts"}, ...list.filter((t): t is string => !!t).map(t => el("span", {}, t)))
 /** How to get each server's pictures without Binjy in between, by size. Binjy only says it for someone's own servers. */
 let pictures: Record<string, Record<string, string>> = {}
@@ -96,7 +99,7 @@ function shelf(r: Shelf, many: boolean) {
     round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
-  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), el("h2", {}, r.title), ...(many ? [el("small", {}, r.serverName)] : []), back, next), row)
+  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), el("h2", {}, r.title), ...(many && r.serverName ? [el("small", {}, r.serverName)] : []), back, next), row)
 }
 function avatar(name: string) {
   const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7)
@@ -245,6 +248,7 @@ function controls(i: Item, chooseTracks?: boolean) {
     again.hidden = !chooseTracks || !at
   }
   stopped(i.resume)
+  if (chooseTracks) copiesOf(i).then(all => { const far = Math.max(0, ...all.filter(c => sameLength(c, i)).map(c => c.resume)); if (far > at && $("player").hidden) stopped(far) })   // they may have watched on there
   onWatched = (id, where) => { if (id === i.id) stopped(where) }
   const party = el("button", {}, icon("people"), hosting ? "Pick for the room" : "Watch together")
   play.onclick = () => openPlayer(title, choice(), at, i).catch(playerFail)
@@ -358,7 +362,7 @@ async function askHome() {
   const [page] = await Promise.all([api<Home>("/api/home"), loadMe()])
   home = page
   const hidden = prefs.hidden ?? []
-  home.rows = home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length)
+  home.rows = oneRowEach(home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length))
 }
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
@@ -386,7 +390,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
   const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
   const add = (items: Card[]) => { for (const i of items) if (!found.has(i.server + "/" + i.id)) found.set(i.server + "/" + i.id, i) }
   const place = ({title}: Card) => { const at = (" " + title.toLowerCase()).indexOf(" " + low); return at ? at > 0 ? 1 : 2 : 0 }   // starts with it, has a word that does, or neither
-  const say = (done: boolean) => { if (!signal.aborted) tell([...found.values()].sort((a, b) => place(a) - place(b)), errors, done) }
+  const say = (done: boolean) => { if (!signal.aborted) tell(oneEach([...found.values()]).sort((a, b) => place(a) - place(b)), errors, done) }
   add(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode" && i.title.toLowerCase().includes(low)) ?? [])
   say(false)
   const servers = home && !home.errors.length ? [...new Set(home.libraries.map(l => l.server))] : []
@@ -498,20 +502,24 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
   async item(server, id) {
-    const i = await getItem(server, id)
-    if (i.kind !== "show") return () => show(hero(i, ...controls(i, true)))
-    const seasons = new Map<number | null, Episode[]>()
-    for (const e of i.episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
+    const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
+    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true))) }
+    let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null
     const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"})
     const open = (n: number | null) => {
+      on = n
       for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
-      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink({server, id: e.id})}, art(i, "still", e.id),
+      list.replaceChildren(...(seasons.get(n) ?? []).map(e => el("li", {}, el("a", {href: itemLink(e)}, art({...i, server: e.server}, "still", e.id),
         el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))))))
     }
-    tabs.append(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
-    open([...seasons.keys()].find(n => n !== 0) ?? 0)
-    return () => show(hero(i), tabs, list)
+    const fill = (episodes: ReturnType<typeof allEpisodes>) => {
+      seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
+      tabs.replaceChildren(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
+    }
+    fill(allEpisodes(i, [])); open([...seasons.keys()].find(n => n !== 0) ?? 0)
+    copiesOf(i).then(others => { const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
+    return () => { here(); show(hero(i), tabs, list) }
   },
   settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
@@ -754,6 +762,22 @@ const choose = (name: "theme" | "audio" | "subs" | "quality", choices: [string |
 const onOff = (name: "color" | "featured") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
 const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
+/** A list people put in their own order. */
+function ordered(rows: () => {key: string, title: string, sub: string, trail?: Node}[], save: (keys: string[]) => void) {
+  const list = el("div", {className: "group"})
+  const draw = (focus?: [number, number]) => {
+    const all = rows()
+    const move = (n: number, by: number) => { const keys = all.map(r => r.key); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; save(keys); draw([n + by, by]) }
+    list.replaceChildren(...all.map(({title, sub, trail}, n) => {
+      const up = round("up", `Move ${title} up`, () => move(n, -1)), down = round("down", `Move ${title} down`, () => move(n, 1))
+      up.disabled = !n; down.disabled = n === all.length - 1
+      if (focus?.[0] === n) queueMicrotask(() => (focus[1] < 0 ? [up, down] : [down, up]).find(b => !b.disabled)?.focus())
+      return el("div", {}, el("span", {}, el("b", {}, title), el("small", {}, sub)), up, down, ...(trail ? [trail] : []))
+    }))
+  }
+  draw()
+  return list
+}
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
     const {name, email} = me!
@@ -781,24 +805,16 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))), ...ownSettings()),
   async libraries() {
     await wantHome()
-    const list = el("div", {className: "group"})
-    const draw = (focus?: [number, number]) => {
-      const mine = myLibraries(true), hidden = prefs.hidden ?? []
-      const move = (n: number, by: number) => { const keys = mine.map(libraryKey); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; setPref("order", keys); draw([n + by, by]) }
-      list.replaceChildren(...mine.map((l, n) => {
-        const key = libraryKey(l), up = round("up", `Move ${l.title} up`, () => move(n, -1)), down = round("down", `Move ${l.title} down`, () => move(n, 1))
-        up.disabled = !n; down.disabled = n === mine.length - 1
-        const shown = el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden.includes(key), onchange: e => setPref("hidden", [...(prefs.hidden ?? []).filter(k => k !== key), ...(e.target.checked ? [] : [key])])})
-        if (focus?.[0] === n) queueMicrotask(() => (focus[1] < 0 ? [up, down] : [down, up]).find(b => !b.disabled)?.focus())
-        return el("div", {}, el("span", {}, el("b", {}, l.title), el("small", {}, l.serverName)), up, down, shown)
-      }))
-    }
-    draw()
+    const hidden = () => prefs.hidden ?? [], list = ordered(() => myLibraries(true).map(l => ({key: libraryKey(l), title: l.title, sub: l.serverName, trail:
+      el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden().includes(libraryKey(l)), onchange: e => setPref("hidden", [...hidden().filter(k => k !== libraryKey(l)), ...(e.target.checked ? [] : [libraryKey(l)])])})})),
+      keys => setPref("order", keys))
     return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, home!.libraries.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(home!.libraries.length ? [list] : []))
   },
   async servers() {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
-    return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()))
+    const order = () => servers.connections.map(c => ({key: c.id, title: c.name, sub: KINDS[c.type][0]})).sort((a, b) => turnOf(a.key) - turnOf(b.key))
+    return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()),
+      ...(servers.connections.length > 1 ? [el("h2", {}, "Which one plays first"), el("p", {className: "lead"}, "A title that's on more than one server plays from the highest one. If that doesn't work, the next one takes over."), ordered(order, keys => { setPref("servers", keys); forgetHome() })] : []))
   },
   async account() {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
@@ -851,7 +867,7 @@ async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
-  leaveRoom(); closePlayer()
+  leaveRoom(); closePlayer(); copies.clear()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
   // The old page stays until the new one is ready; only a very slow one says so.

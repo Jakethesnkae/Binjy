@@ -1,0 +1,106 @@
+// The same title on several servers shows up once. It plays from the server that is highest in the person's own order, and the others stand by.
+type Copy = {server: string, id: string, serverName: string}
+const keyOf = (i: {server: string, id: string}) => i.server + "/" + i.id
+const allServers = () => [...new Set(home?.libraries.map(l => l.server) ?? prefs.servers ?? [])]
+/** Lower goes first. Servers nobody has placed yet come after the others, in the order they were added. */
+const turnOf = (server: string) => { const n = (prefs.servers ?? []).indexOf(server); return n < 0 ? 1000 + allServers().indexOf(server) : n }
+
+/** Whether two titles have the same public id, like "tmdb:603". Undefined when they have no database in common. */
+function agree(a: string[] = [], b: string[] = []) {
+  if (a.some(x => b.includes(x))) return true
+  return a.some(x => b.some(y => y.startsWith(x.slice(0, x.indexOf(":") + 1)))) ? false : undefined
+}
+// Without ids everything has to match, because two titles as one is worse than one title twice.
+const sameTitle = (a: Card, b: Card) => a.kind === b.kind && (agree(a.ids, b.ids)
+  ?? (a.title.toLowerCase() === b.title.toLowerCase() && (a.kind === "episode" ? !!a.code && a.code === b.code : !!a.sub && a.sub === b.sub)))
+
+function oneEach(items: Card[]) {
+  const out: Card[] = []
+  for (const i of items) {
+    if (out.some(o => o.also?.some(a => keyOf(a) === keyOf(i)))) continue
+    // Twice on one server stays twice: those are two files that somebody keeps on purpose.
+    const n = out.findIndex(o => o.server !== i.server && !o.also?.some(a => a.server === i.server) && sameTitle(o, i))
+    if (n < 0) { out.push(i); continue }
+    const o = out[n], [first, then] = turnOf(i.server) < turnOf(o.server) ? [i, o] : [o, i]
+    out[n] = {...first, percent: Math.max(o.percent, i.percent), also: [...(first.also ?? []), {server: then.server, id: then.id, serverName: then.serverName}, ...(then.also ?? [])]}
+  }
+  return out
+}
+/** Rows that every server has, like Continue Watching, become one. */
+function oneRowEach(rows: Shelf[]) {
+  const by = new Map<string, Shelf[]>()
+  for (const r of rows) by.set(r.title, [...by.get(r.title) ?? [], r])
+  return [...by.values()].map(same => {
+    if (same.length < 2) return same[0]
+    const longest = Math.max(...same.map(r => r.items.length)), items = Array.from({length: longest}, (_, n) => same.flatMap(r => r.items[n] ?? [])).flat()
+    return {title: same[0].title, serverName: same.every(r => r.serverName === same[0].serverName) ? same[0].serverName : "", items: oneEach(items)}
+  })
+}
+
+// ---------- one title
+const standIns = new Map<string, Copy[]>()   // what a poster on the screen knows, for when its first server doesn't answer
+const copies = new Map<string, {found: Item[], all: Promise<Item[]>}>()   // forgotten with each page, because places in a film change
+/** The same title on the other servers, best one first. */
+function copiesOf(i: Item) {
+  const known = copies.get(keyOf(i))
+  if (known) return known.all
+  const mine: {found: Item[], all: Promise<Item[]>} = {found: [], all: findCopies(i).then(found => mine.found = found, () => [])}
+  copies.set(keyOf(i), mine)
+  return mine.all
+}
+async function findCopies(i: Item) {
+  await wantHome()
+  const others = allServers().filter(s => s !== i.server)
+  if (!others.length) return []
+  const whole = i.kind === "episode" ? await getItem(i.server, i.poster) : i   // an episode is found through its show
+  const found = await Promise.all(others.map(async server => {
+    try {
+      const {items} = await api<{items: Card[]}>("/api/search?" + new URLSearchParams({q: whole.title, server})), hit = items.find(c => sameTitle(c, whole))
+      const there = hit && await getItem(server, hit.id)
+      if (!there || i.kind !== "episode") return there
+      const e = there.episodes.find(e => codeOf(e) === i.code), one = e && await getItem(server, e.id)
+      return one && agree(one.ids, i.ids) !== false ? one : undefined   // some shows are numbered differently from server to server
+    } catch { return undefined }
+  }))
+  return found.filter(c => !!c).sort((a, b) => turnOf(a.server) - turnOf(b.server))
+}
+const codeOf = (e: Episode) => e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`
+const sameLength = (a: Item, b: Item) => Math.abs(a.length - b.length) < 120   // another cut has other places
+
+/** A title from the highest server that has it. */
+async function bestCopy(server: string, id: string) {
+  const i = await getItem(server, id).catch(async e => {
+    for (const c of standIns.get(keyOf({server, id})) ?? []) { const got = await getItem(c.server, c.id).catch(() => null); if (got) return got }
+    throw e
+  })
+  if (allServers().every(s => turnOf(i.server) <= turnOf(s))) return i
+  const [best] = await Promise.race([copiesOf(i), new Promise<Item[]>(ok => setTimeout(ok, 1500, []))])
+  return best && turnOf(best.server) < turnOf(i.server) ? best : i
+}
+/** A show's episodes, with the ones that only another server has. */
+function allEpisodes(show: Item, others: Item[]) {
+  const all: (Episode & {server: string})[] = show.episodes.map(e => ({...e, server: show.server})), have = new Set(all.map(codeOf))
+  for (const o of others) for (const e of o.episodes) { const code = codeOf(e); if (code && !have.has(code)) { have.add(code); all.push({...e, server: o.server}) } }
+  return all.length === show.episodes.length ? all : all.sort((a, b) => (a.season ?? 1e4) - (b.season ?? 1e4) || (a.episode ?? 1e4) - (b.episode ?? 1e4))
+}
+/** The other servers go on from the same place too. */
+function tellOthers(i: Item, {at, length}: Where) {
+  const also = (copies.get(keyOf(i))?.found ?? []).filter(c => sameLength(c, i)).map(({server, id}) => ({server, id}))
+  if (also.length && at > 0) fetch("/api/watched", {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({at, length, also})}).catch(() => {})
+}
+const gaveUp = new Set<string>()   // copies of what's on the screen that didn't play
+/** Goes on with the next server's copy. Gives false when there is none left. */
+async function nextCopy(i: Item, source: Source, at: number) {
+  const mine = session
+  gaveUp.add(keyOf(i))
+  for (const c of await copiesOf(i)) {
+    if (mine !== session) return true   // the person already did something else
+    if (gaveUp.has(keyOf(c))) continue
+    toast(`${i.serverName} couldn't play this, so it comes from ${c.serverName}`)
+    openPlayer(titleOf(c), {server: c.server, id: c.id, audio: like(i.audio, source.audio, c.audio), sub: like(i.subs, source.sub, c.subs)}, at, c).then(() => { if (!room) video.play().catch(() => {}) }).catch(playerFail)
+    return true
+  }
+  return mine !== session
+}
+/** The track in the same language as the chosen one. */
+const like = (from: Track[], id: string | null | undefined, to: Track[]) => { const t = from.find(t => t.id === id); return t && (to.find(x => x.label === t.label) ?? to.find(x => x.lang === t.lang))?.id || null }

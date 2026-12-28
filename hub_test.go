@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -265,7 +266,7 @@ func TestBrowsing(t *testing.T) {
 	if !slices.Equal(failed, []string{"down", "redir"}) || len(home.Libraries) != 4 {
 		t.Errorf("failed %v, libraries %v", failed, home.Libraries)
 	}
-	if got, want := home.Rows[4].Items[0], (Card{ID: "e1", Kind: "episode", Title: "Show", Sub: "Pilot", Code: "S1 E2", Percent: 50, Poster: "s1", Library: "lib1", Server: "J", ServerName: "J"}); got != want {
+	if got, want := home.Rows[4].Items[0], (Card{ID: "e1", Kind: "episode", Title: "Show", Sub: "Pilot", Code: "S1 E2", Percent: 50, Poster: "s1", Library: "lib1", Server: "J", ServerName: "J"}); !reflect.DeepEqual(got, want) {
 		t.Errorf("%+v", got)
 	}
 	if home.Rows[3].Items[0].ID != "3" || home.Rows[2].Items[0].Percent != 25 {
@@ -940,6 +941,59 @@ func TestRemember(t *testing.T) {
 		(&Play{on: on, item: "7", mine: true}).remember(t.Context(), Place{0, 60, false, false}, true)
 		if len(said) > 0 {
 			t.Error("a title nobody started must not lose its place: ", said)
+		}
+	}
+}
+
+// The same title on two servers is known by its public ids, however each server writes them.
+func TestPublicIDs(t *testing.T) {
+	var m plexItem
+	err := json.Unmarshal([]byte(`{"type":"movie","ratingKey":"1","title":"Film","guid":"plex://movie/5d","Guid":[{"id":"imdb://tt1"},{"id":"tmdb://603"}]}`), &m)
+	if got := plexCard(m).IDs; err != nil || !slices.Equal(got, []string{"imdb:tt1", "tmdb:603", "plex:movie/5d"}) {
+		t.Error(got, err)
+	}
+	for guid, want := range map[string]string{"com.plexapp.agents.themoviedb://603?lang=en": "tmdb:603", "com.plexapp.agents.imdb://tt1?lang=en": "imdb:tt1",
+		"com.plexapp.agents.thetvdb://9/1/2?lang=en": "", "local://77": "", "": "", "tmdb://": ""} {
+		if got := publicID(guid); got != want {
+			t.Errorf("%s: %q", guid, got)
+		}
+	}
+	var i embyItem
+	err = json.Unmarshal([]byte(`{"Id":"a","Type":"Movie","Name":"Film","ProviderIds":{"Tmdb":"603","Imdb":"tt1","TmdbCollection":"5","Tvdb":null}}`), &i)
+	if got := embyCard(i).IDs; err != nil || !slices.Equal(got, []string{"imdb:tt1", "tmdb:603"}) {
+		t.Error(got, err)
+	}
+}
+
+func TestWatched(t *testing.T) {
+	var mu sync.Mutex
+	said := []string{}
+	s := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		said = append(said, r.URL.Path+" "+r.URL.Query().Get("ratingKey")+r.URL.Query().Get("state"))
+	}))
+	defer s.Close()
+	on := func(id, kind string, own bool) Adapter {
+		return adapterFor(Connection{ID: id, Type: kind, URL: s.URL, Token: token, Trusted: true, Own: own})
+	}
+	u := &User{all: sources{on("p", "plex", true), on("j", "jellyfin", true), on("theirs", "plex", false)}}
+	ask := func(body string) error {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		_, err := (&App{}).watched(httptest.NewRecorder(), r, u)
+		return err
+	}
+	if err := ask(`{"at":60,"length":600,"also":[{"server":"p","id":"7"},{"server":"j","id":"8"},{"server":"theirs","id":"9"}]}`); err != nil {
+		t.Error(err)
+	}
+	slices.Sort(said)
+	if !slices.Equal(said, []string{"/:/timeline 7stopped", "/Sessions/Playing/Stopped "}) {
+		t.Errorf("only the person's own servers may hear it: %q", said)
+	}
+	for _, bad := range []string{`{"at":60,"length":600,"also":[{"server":"p","id":"../7"}]}`, `{"at":60,"length":600,"also":[{"server":"else","id":"7"}]}`, `{"at":60,"length":0}`} {
+		if ask(bad) == nil {
+			t.Error("taken: ", bad)
 		}
 	}
 }

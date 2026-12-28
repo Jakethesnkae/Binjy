@@ -10,7 +10,7 @@ const moreSettings = () => [el("h2", {}, "Controls"), group(
     line({lead: pic("log"), title: "View logs", sub: "What went wrong on this device", href: "#/settings/logs"}),
     line({lead: pic("picture"), title: "Clear image cache", sub: "Posters load again from your servers", onclick: () => api("/api/clear", {}).then(() => { forgetHome(); toast("Cleared") }).catch(fail)}),
     line({lead: pic("again"), title: "Reset settings", sub: "Back to how everything was at first", onclick: () => {
-      const box = sheet("Reset settings", el("p", {}, "This resets the look, playback, library order, shortcuts and everything else you chose. Your servers and your place in each title stay."), sureButton("Reset", "Tap again to reset", () => { usePrefs({}); box.close(); toast("Settings are back to how they were at first"); route() }))
+      const box = sheet("Reset settings", el("p", {}, "This resets the look, playback, library and server order, shortcuts and everything else you chose. Your servers and your place in each title stay."), sureButton("Reset", "Tap again to reset", () => { usePrefs({}); box.close(); toast("Settings are back to how they were at first"); route() }))
     }})),
   ...(APP ? [] : [el("h2", {}, "Backup"), group(
     line({lead: pic("save"), title: "Export settings", sub: "Saves them to a file", onclick: () => {
@@ -29,7 +29,7 @@ function checkPrefs(from: unknown): Prefs {
   const yes = (v: unknown) => typeof v === "boolean", list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
     theme: v => v in THEMES, poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
-    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list,
+    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list,
     groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}
   if (!from || typeof from !== "object" || Array.isArray(from)) throw Error("not settings")

@@ -111,10 +111,12 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   pressed = performance.now()
   closePlayer(true)
   watching = item ? {item, source} : null
+  if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
   box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("share").hidden = !room; $("seats").hidden = !room
-  await begin(source, start, false, answer)
+  const mine = session
+  try { await begin(source, start, false, answer) } catch (e) { if (mine !== session) return; throw e }   // the person is watching something else by now
   if (!room) video.play().catch(() => {})
 }
 const FORMATS: Record<string, string> = {hevc: "H.265", h264: "10-bit H.264", av1: "AV1", vp9: "VP9", vc1: "VC-1", mpeg2video: "MPEG-2"}
@@ -200,7 +202,8 @@ function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) onWatched?.(watching.item.id, at > length * .9 ? 0 : at)
+  if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
   box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
@@ -253,11 +256,10 @@ video.addEventListener("ended", async () => {
   if (room || was?.item.kind !== "episode") return
   const {item, source} = was
   try {
-    const {episodes} = await getItem(item.server, item.poster), n = episodes.findIndex(e => e.id === item.id), id = n >= 0 && episodes[n + 1]?.id
-    const next = id && await getItem(item.server, id)
+    const series = await getItem(item.server, item.poster), after = (all: ReturnType<typeof allEpisodes>) => { const n = all.findIndex(e => keyOf(e) === keyOf(item)); return n < 0 ? undefined : all[n + 1] }
+    const then = after(allEpisodes(series, [])) ?? after(allEpisodes(series, await copiesOf(series))), next = then && await getItem(then.server, then.id)
     if (!next || mine !== session || !video.ended) return
     // The same languages as in this one, also when they were chosen by hand.
-    const like = (from: Track[], chosen: string | null | undefined, to: Track[]) => { const t = from.find(t => t.id === chosen); return t && (to.find(x => x.label === t.label) ?? to.find(x => x.lang === t.lang))?.id || null }
     const go = () => { openPlayer(titleOf(next), {server: next.server, id: next.id, audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs)}, 0, next).catch(playerFail) }
     let left = 10
     const show = () => $("people").replaceChildren(`Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
@@ -265,7 +267,11 @@ video.addEventListener("ended", async () => {
     upNext = {go, timer: setInterval(() => { if (--left) show(); else go() }, 1000)}
   } catch { toast("The next episode couldn't be found") }
 })
-const playerFail = (e: unknown) => { box.classList.remove("busy"); $("people").textContent = reason(e); wake() }
+const playerFail = async (e: unknown) => {
+  const mine = session, at = whereNow()
+  if (watching && !room && !box.hidden && await nextCopy(watching.item, watching.source, at) || mine !== session) return
+  box.classList.remove("busy"); $("people").textContent = reason(e); wake()
+}
 $("close").onclick = () => room ? backToLobby() : closePlayer()
 addEventListener("pagehide", () => { leaveRoom(); closePlayer() })
 addEventListener("pageshow", e => { if (e.persisted) route() })

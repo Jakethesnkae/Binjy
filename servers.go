@@ -122,6 +122,8 @@ type Card struct {
 	Library    string `json:"library,omitempty"` // known for the rows about one library
 	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
+	// IDs are what public film databases call it, like "tmdb:603". Two servers that agree on one have the same title.
+	IDs []string `json:"ids,omitempty"`
 }
 
 type Library struct {
@@ -495,6 +497,8 @@ type plexItem struct {
 	ParentIndex, Index                                                                                    *int
 	ViewOffset, Duration                                                                                  float64
 	Media                                                                                                 []plexMedia
+	GUID                                                                                                  string                `json:"guid"` // Plex sends both spellings
+	GUIDs                                                                                                 []struct{ ID string } `json:"Guid"`
 	User                                                                                                  struct{ Title string }
 	Player                                                                                                struct{ Product, State string }
 	Chapter                                                                                               []struct {
@@ -588,7 +592,27 @@ func plexCard(m plexItem) Card {
 		c = newCard(m.RatingKey, m.Type, m.Title, year(m.Year), "")
 	}
 	c.Percent, c.Library = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String()
+	for _, g := range append(m.GUIDs, struct{ ID string }{m.GUID}) {
+		if id := publicID(g.ID); id != "" {
+			c.IDs = append(c.IDs, id)
+		}
+	}
 	return c
+}
+
+// publicID reads Plex's way of writing one, today's "tmdb://603" and the older "com.plexapp.agents.themoviedb://603?lang=en".
+func publicID(guid string) string {
+	from, id, _ := strings.Cut(guid, "://")
+	id, _, _ = strings.Cut(id, "?")
+	from = strings.TrimPrefix(from, "com.plexapp.agents.")
+	if old := map[string]string{"themoviedb": "tmdb", "thetvdb": "tvdb"}[from]; old != "" {
+		from = old
+	}
+	// An older episode has its show's number with a season and an episode behind it, which no other server writes.
+	if !slices.Contains([]string{"imdb", "tmdb", "tvdb", "plex"}, from) || id == "" || from != "plex" && strings.Contains(id, "/") {
+		return ""
+	}
+	return from + ":" + id
 }
 
 func plexCards(ms []plexItem) []Card {
@@ -642,7 +666,7 @@ func (p *Plex) Rows([]Library) []RowJob {
 
 // hubs reads the rows Plex shows on its own home page, collections included.
 func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
-	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}})
+	c, err := p.get(ctx, path, "binjy", url.Values{"count": {"20"}, "includeGuids": {"1"}})
 	if errors.Is(err, statusError(404)) { // older Plex versions
 		return nil, nil
 	}
@@ -659,7 +683,7 @@ func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
 }
 
 func (p *Plex) section(ctx context.Context, library, kind, sort string, start, size int) ([]Card, error) {
-	c, err := p.get(ctx, "/library/sections/"+library+"/all", "binjy", url.Values{"type": {kind}, "sort": {sort},
+	c, err := p.get(ctx, "/library/sections/"+library+"/all", "binjy", url.Values{"type": {kind}, "sort": {sort}, "includeGuids": {"1"},
 		"X-Plex-Container-Start": {strconv.Itoa(start)}, "X-Plex-Container-Size": {strconv.Itoa(size)}})
 	return plexCards(c.Metadata), err
 }
@@ -680,7 +704,7 @@ func (p *Plex) Items(ctx context.Context, library, kind string, start, size int)
 }
 
 func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
-	c, err := p.get(ctx, "/hubs/search", "binjy", url.Values{"query": {text}, "limit": {"20"}})
+	c, err := p.get(ctx, "/hubs/search", "binjy", url.Values{"query": {text}, "limit": {"20"}, "includeGuids": {"1"}})
 	var out []Card
 	for _, h := range c.Hub {
 		if h.Type == "movie" || h.Type == "show" {
@@ -1018,6 +1042,7 @@ type embyItem struct {
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
 	UserData                       struct{ PlayedPercentage, PlaybackPositionTicks float64 }
+	ProviderIDs                    map[string]string `json:"ProviderIds"`
 	Chapters                       []struct {
 		Name, MarkerType   string
 		StartPositionTicks float64
@@ -1157,7 +1182,14 @@ func embyCard(i embyItem) Card {
 	case "Episode":
 		c = newCard(i.ID, "episode", i.SeriesName, i.Name, i.SeriesID)
 		c.Code = episodeCode(i.ParentIndexNumber, i.IndexNumber)
-	case "Series":
+	}
+	for from, id := range i.ProviderIDs {
+		if from = strings.ToLower(from); id != "" && (from == "tmdb" || from == "imdb" || from == "tvdb") {
+			c.IDs = append(c.IDs, from+":"+id)
+		}
+	}
+	slices.Sort(c.IDs)
+	if i.Type == "Series" {
 		c.Kind = "show"
 		return c // its percentage counts watched episodes, not a place to resume
 	}
@@ -1196,6 +1228,7 @@ func (e *EmbyFamily) Libraries(ctx context.Context) ([]Library, error) {
 func (e *EmbyFamily) list(ctx context.Context, q url.Values) ([]Card, error) {
 	var page struct{ Items []embyItem }
 	q.Set("Recursive", "true")
+	q.Set("Fields", "ProviderIds")
 	err := e.get(ctx, "/Items", q, &page)
 	return embyCards(page.Items), err
 }
@@ -1211,7 +1244,7 @@ func embyCards(items []embyItem) []Card {
 func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 	resume := func(ctx context.Context) ([]Row, error) {
 		var page struct{ Items []embyItem }
-		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}}, &page)
+		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}, "Fields": {"ProviderIds"}}, &page)
 		return []Row{{Title: "Continue Watching", Items: embyCards(page.Items)}}, err
 	}
 	return append([]RowJob{resume}, recentRows(libraries, func(ctx context.Context, l Library) ([]Card, error) {
@@ -1231,7 +1264,7 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {

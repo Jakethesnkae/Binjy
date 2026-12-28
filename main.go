@@ -307,6 +307,7 @@ func (a *App) routes() http.Handler {
 		item.Server, item.ServerName = on.Conn().ID, on.Conn().Name
 		return item, nil
 	}))
+	mux.Handle("POST /api/watched", a.member(a.watched))
 	mux.Handle("GET /api/pictures", a.member(a.pictures))
 	mux.Handle("GET /poster", a.member(a.poster))
 	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
@@ -411,6 +412,34 @@ func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	// The page may already be closing, so its going away must not cancel this.
 	ctx := context.WithoutCancel(r.Context())
 	return object{}, errors.Join(play.remember(ctx, at, true), play.on.Stop(ctx, play))
+}
+
+// watched tells a person's other servers with the same title where they stopped, so all of them go on from there.
+func (a *App) watched(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	var d struct {
+		Place
+		Also []struct{ Server, ID string }
+	}
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	if d.At < 0 || d.Length <= 0 || len(d.Also) > 20 {
+		return nil, errBadID
+	}
+	var ask []job[any]
+	for _, one := range d.Also {
+		on, err := u.all.find(one.Server, one.ID)
+		if err != nil || one.ID == "" {
+			return nil, errBadID
+		}
+		if on.Conn().Own {
+			ask = append(ask, job[any]{on, func(ctx context.Context) (any, error) {
+				return nil, on.Remember(ctx, &Play{on: on, item: one.ID, Device: "binjy"}, d.Place, "stop")
+			}})
+		}
+	}
+	gather(context.WithoutCancel(r.Context()), ask) // the page may already be closing
+	return object{}, nil
 }
 
 func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, error) {

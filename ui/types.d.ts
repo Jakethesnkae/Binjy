@@ -2,7 +2,8 @@
 
 type Kind = "movie" | "show" | "episode"
 type ServerType = "plex" | "jellyfin" | "emby" | "silo"
-type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, poster: string, library?: string, server: string, serverName: string}
+type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, poster: string, library?: string, server: string, serverName: string,
+  ids?: string[], also?: {server: string, id: string, serverName: string}[]}   // also: the other servers that have it
 type Track = {id: string, lang: string, label: string, default: boolean}
 type Episode = {id: string, season: number | null, episode: number | null, title: string}
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number,
@@ -13,7 +14,7 @@ type Problem = {server: string, error: string, expired?: ServerType, at?: string
 type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
 type Watching = Card & {user: string, device: string, paused: boolean}
 
-type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[],
+type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number}
 type Overview = {watching: number, rooms: number, carried: number, flow: number, most: number, since: number, version: string}
