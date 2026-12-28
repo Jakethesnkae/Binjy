@@ -235,6 +235,10 @@ type Play struct {
 	through                        bool // it has been let through Binjy
 	began                          bool // someone is really watching: its player reported
 	screen                         string
+	kbps                           int       // about how much its video takes
+	from                           string    // "direct" or "home" when the viewer gets it without Binjy
+	last                           Place     // what its player said last
+	heard                          time.Time // and when
 
 	item       string
 	asked      string // what Plex was asked to allow the original, so the viewer's own device can ask it again
@@ -884,7 +888,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		small, why, asked = p.allows(ctx, w)
 	}
 	if w.can("everything") && small {
-		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}, asked: asked}, 0, 0
+		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}, asked: asked, kbps: media.Bitrate}, 0, 0
 		for _, t := range part.Stream {
 			id := t.ID.String()
 			switch {
@@ -974,7 +978,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		}
 	}
 	if original {
-		return &Play{Entry: part.Key, How: "original", Subs: subs, asked: asked}, nil
+		return &Play{Entry: part.Key, How: "original", Subs: subs, asked: asked, kbps: media.Bitrate}, nil
 	}
 	kbps, size, container, codecs := w.Kbps, "1920x1080", "mpegts", "h264"
 	if kbps == 0 {
@@ -1027,7 +1031,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	play := &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why}
+	play := &Play{Entry: plexTranscode + "start.m3u8?" + q.Encode(), Prefix: plexTranscode + "session/" + session + "/", Session: session, HLS: true, How: how, Subs: subs, Why: why, kbps: media.Bitrate}
 	if !playable {
 		play.Cant = media.VideoCodec
 	}
@@ -1505,7 +1509,7 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 		return nil, userError("The server found nothing playable")
 	}
 	source := info.MediaSources[0]
-	play := &Play{Session: info.PlaySessionID}
+	play := &Play{Session: info.PlaySessionID, kbps: source.Bitrate / 1000}
 	for _, t := range source.MediaStreams {
 		if w.can("everything") && t.Type == "Subtitle" && t.Index == sub && !t.IsExternal && w.plain(t.Codec) {
 			return e.Play(ctx, w.page())

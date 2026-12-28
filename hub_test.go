@@ -1035,7 +1035,7 @@ func TestWeek(t *testing.T) {
 	h, file := newHub(), filepath.Join(t.TempDir(), "busy.json")
 	now := time.Now().Unix() / 3600
 	os.WriteFile(file, fmt.Appendf(nil, `[{"at":%d,"peak":9},{"at":%d,"peak":4,"carried":5,"plays":{"on tv":1}},null]`, now-history, now-2), 0o600)
-	p := &Play{How: "convert", screen: "tv", used: time.Now(), on: adapterFor(Connection{Type: "silo"})}
+	p := &Play{How: "convert", screen: "tv", used: time.Now(), on: adapterFor(Connection{Type: "silo"}), kbps: 8000}
 	h.plays["a"], h.plays["asked only"] = p, &Play{used: time.Now()}
 	run := func(h *Hub, meanwhile func()) {
 		ctx, stop := context.WithCancel(t.Context())
@@ -1052,14 +1052,21 @@ func TestWeek(t *testing.T) {
 	}
 	run(h, func() {
 		h.carried.Add(100)
-		h.began(p)
-		h.began(p)
+		h.report(p, Place{At: 100}, "direct", false)
+		later := func(at, seconds float64, over bool) {
+			p.heard = time.Now().Add(-time.Duration(seconds * float64(time.Second)))
+			h.report(p, Place{At: at, Paused: at == 5}, "direct", over)
+		}
+		later(110, 10, false) // ten seconds of 8 Mbps
+		later(5, 0, false)    // skipped back, paused
+		later(900, 10, false) // paused, then skipped
+		later(903, 3, true)
 		h.carried.Add(10)
 	})
 	again := newHub()
 	run(again, func() {})
 	got, _ := json.Marshal(again.hours)
-	if want := fmt.Sprintf(`[{"at":%d,"peak":4,"carried":5,"plays":{"on tv":1}},{"at":%d,"peak":1,"carried":110,"plays":{"from silo":1,"how convert":1,"on tv":1}}]`, now-2, now); string(got) != want {
+	if want := fmt.Sprintf(`[{"at":%d,"peak":4,"carried":5,"straight":{},"plays":{"on tv":1}},{"at":%d,"peak":1,"carried":110,"straight":{"direct silo":13000000},"plays":{"from silo":1,"how convert":1,"on tv":1}}]`, now-2, now); string(got) != want {
 		t.Errorf("%s\nexpected %s", got, want)
 	}
 	t.Setenv("DATA_DIR", ".")

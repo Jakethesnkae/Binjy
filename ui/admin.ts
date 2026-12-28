@@ -16,9 +16,9 @@ function chart(title: string, bars: {when: string, tick?: string, value: number}
   return el("section", {className: "chart", ariaLabel: title}, el("h3", {}, title), said, plot, el("div", {className: "ticks"}, ...bars.map(b => el("small", {}, b.tick ?? ""))))
 }
 /** A few amounts beside each other, the biggest first. */
-function shares(title: string, all: [string, number][], none: string) {
+function shares(title: string, all: [string, number][], none: string, say = (n: number) => n.toLocaleString()) {
   const some = all.filter(([, n]) => n).sort((a, b) => b[1] - a[1]), most = Math.max(...some.map(([, n]) => n))
-  return el("section", {className: "chart", ariaLabel: title}, el("h3", {}, title), ...(some.length ? some.map(([name, n]) => el("div", {className: "share"}, el("span", {}, name), el("i", {style: `--v:${n / most * 100}%`}), el("b", {}, n.toLocaleString()))) : [el("span", {}, none)]))
+  return el("section", {className: "chart", ariaLabel: title}, el("h3", {}, title), ...(some.length ? some.map(([name, n]) => el("div", {className: "share"}, el("span", {}, name), el("i", {style: `--v:${n / most * 100}%`}), el("b", {}, say(n)))) : [el("span", {}, none)]))
 }
 const ON = {web: "Browser", android: "Android", tv: "TV", windows: "Windows", mac: "Mac", linux: "Linux"}
 /** What someone connected themselves, in words. */
@@ -31,15 +31,20 @@ function audience(people: User[]) {
     shares("Servers per person", [["Only one kind", count(has => has.length === 1)], ["More kinds", count(has => has.length > 1)], ["None yet", count(has => !has.length)]], ""),
     chart("New accounts", joined, n => String(n))]
 }
+const total = (all: Record<string, number> = {}) => Object.values(all).reduce((a, b) => a + b, 0)
 /** The last day by the hour, or the last week by the day, in this person's own time. Hours when Binjy was off are empty. */
 function busy({hours}: Overview, week: boolean) {
-  const now = Math.floor(Date.now() / 36e5), known = new Map(hours.map(h => [h.at, h])), part = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString([], o), bars = new Map<string, {when: string, tick: string, peak: number, carried: number}>()
+  const now = Math.floor(Date.now() / 36e5), known = new Map(hours.map(h => [h.at, h])), part = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString([], o), bars = new Map<string, {when: string, tick: string, peak: number, carried: number, straight: number}>()
   for (let at = now - (week ? 167 : 23); at <= now; at++) {
-    const d = new Date(at * 36e5), key = week ? d.toDateString() : String(at), h = known.get(at), one = bars.get(key) ?? {when: part(d, week ? {weekday: "long"} : {weekday: "short", hour: "numeric"}), tick: week ? part(d, {weekday: "short"}) : (now - at) % 6 === 5 ? part(d, {hour: "numeric"}) : "", peak: 0, carried: 0}
-    one.peak = Math.max(one.peak, h?.peak ?? 0); one.carried += h?.carried ?? 0; bars.set(key, one)
+    const d = new Date(at * 36e5), key = week ? d.toDateString() : String(at), h = known.get(at), one = bars.get(key) ?? {when: part(d, week ? {weekday: "long"} : {weekday: "short", hour: "numeric"}), tick: week ? part(d, {weekday: "short"}) : (now - at) % 6 === 5 ? part(d, {hour: "numeric"}) : "", peak: 0, carried: 0, straight: 0}
+    one.peak = Math.max(one.peak, h?.peak ?? 0); one.carried += h?.carried ?? 0; one.straight += total(h?.straight); bars.set(key, one)
   }
-  const all = [...bars.values()].slice(week ? -7 : 0), of = (kind: string, names: Record<string, string>) => Object.entries(names).map(([id, name]): [string, number] => [name, hours.filter(h => week || h.at > now - 24).reduce((n, h) => n + (h.plays[`${kind} ${id}`] ?? 0), 0)])
+  const all = [...bars.values()].slice(week ? -7 : 0), some = hours.filter(h => week || h.at > now - 24), of = (kind: string, names: Record<string, string>) => Object.entries(names).map(([id, name]): [string, number] => [name, some.reduce((n, h) => n + (h.plays[`${kind} ${id}`] ?? 0), 0)])
+  const bytes = (is: (key: string) => boolean) => some.reduce((n, h) => n + total(Object.fromEntries(Object.entries(h.straight).filter(([key]) => is(key)))), 0)
   return [chart("People watching at once", all.map(b => ({...b, value: b.peak})), n => String(n)), chart("Video through Binjy", all.map(b => ({...b, value: b.carried})), size),
+    chart("Video straight from media servers", all.map(b => ({...b, value: b.straight})), size),
+    shares("How video reached people", [["Direct", bytes(k => k.startsWith("direct "))], ["Home network", bytes(k => k.startsWith("home "))], ["Through Binjy", some.reduce((n, h) => n + h.carried, 0)]], "Nothing played yet", size),
+    shares("Straight video by server", Object.entries(KINDS).map(([id, [name]]) => [name, bytes(k => k.endsWith(" " + id))]), "Nothing yet", size),
     shares("How titles played", of("how", HOW), "Nothing played yet"), shares("Watched on", of("on", ON), "Nothing played yet"),
     shares("Played from", of("from", Object.fromEntries(Object.entries(KINDS).map(([id, [name]]) => [id, name]))), "Nothing played yet")]
 }
@@ -68,7 +73,7 @@ Object.assign(pages, {
     const recent = team.people.filter(p => p.seen && +new Date(p.seen) > week).length, fresh = team.people.filter(p => p.joined && +new Date(p.joined) > week).length
     const tiles = el("div", {className: "tiles three"}), computer = el("div", {className: "tiles"}), charts = el("div", {className: "charts"}), spans = el("div", {className: "tabs"})
     const live = (o: Overview) => {
-      tiles.replaceChildren(tile(o.watching, "watching now"), tile(o.rooms, o.rooms === 1 ? "watch party" : "watch parties"), tile(`${o.flow} of ${o.most}`, "Mbps of video through Binjy"), tile(team.people.length, team.people.length === 1 ? "account" : "accounts"), tile(recent, "here this week"), tile(fresh, "new this week"))
+      tiles.replaceChildren(tile(o.watching, "watching now"), tile(o.rooms, o.rooms === 1 ? "watch party" : "watch parties"), tile(team.people.length, `${team.people.length === 1 ? "account" : "accounts"}, ${fresh} new this week`), tile(recent, "here this week"), tile(`${o.flow} of ${o.most}`, "Mbps of video through Binjy"), tile(o.straight, "Mbps straight from media servers"))
       computer.replaceChildren(...machineTiles(o))
     }
     const draw = (week: boolean) => {
@@ -82,7 +87,7 @@ Object.assign(pages, {
           line({lead: pic("activity"), title: "Playing on your servers", sub: "Only the ones you connected yourself", href: "#/activity"})),
         el("h2", {}, "Who uses Binjy"), el("div", {className: "charts"}, ...audience(team.people)),
         el("h2", {}, "How busy it was"), spans, charts,
-        el("p", {className: "lead"}, "Nobody can see here who watched what. Most video goes straight from the media server to the viewer. It only comes through Binjy for shared servers, for people without a login on the server, and when a server can't be reached directly."),
+        el("p", {className: "lead"}, "Nobody can see here who watched what. Most video goes straight from the media server to the viewer. It only comes through Binjy for shared servers, for people without a login on the server, and when a server can't be reached directly. What goes straight is an estimate, from the time watched and the file's bitrate."),
         el("h2", {}, "The computer it runs on"), computer,
         el("h2", {}, "This Binjy"), group(...settingLines(set)))
       live(now); draw(false)

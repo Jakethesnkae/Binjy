@@ -381,7 +381,10 @@ func (a *App) routes() http.Handler {
 }
 
 func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
-	var at Place
+	var at struct {
+		Place
+		From string // how the video reaches them: "direct", "home", or "" for through Binjy
+	}
 	if err := read(w, r, &at); err != nil {
 		return nil, err
 	}
@@ -389,15 +392,18 @@ func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	a.hub.began(play)
+	a.hub.report(play, at.Place, at.From, false)
 	if at.Told {
 		return object{}, nil
 	}
-	return object{}, errors.Join(play.on.Ping(r.Context(), play), play.remember(r.Context(), at, false))
+	return object{}, errors.Join(play.on.Ping(r.Context(), play), play.remember(r.Context(), at.Place, false))
 }
 
 func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
-	var at Place
+	var at struct {
+		Place
+		From string // how the video reaches them: "direct", "home", or "" for through Binjy
+	}
 	if err := read(w, r, &at); err != nil {
 		return nil, err
 	}
@@ -405,6 +411,7 @@ func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.hub.report(play, at.Place, at.From, true)
 	a.hub.mu.Lock()
 	delete(a.hub.plays, r.PathValue("key"))
 	a.hub.mu.Unlock()
@@ -413,7 +420,7 @@ func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	// The page may already be closing, so its going away must not cancel this.
 	ctx := context.WithoutCancel(r.Context())
-	return object{}, errors.Join(play.remember(ctx, at, true), play.on.Stop(ctx, play))
+	return object{}, errors.Join(play.remember(ctx, at.Place, true), play.on.Stop(ctx, play))
 }
 
 // watched tells a person's other servers with the same title where they stopped, so all of them go on from there.

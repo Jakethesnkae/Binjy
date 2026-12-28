@@ -272,6 +272,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 		return nil, nil, err
 	}
 	play.on, play.item, play.Device, play.screen, play.used = a, w.ID, w.Device, cmp.Or(w.On, "web"), time.Now()
+	if limit := cmp.Or(w.Kbps, convertKbps); play.How == "convert" && (play.kbps == 0 || play.kbps > limit) {
+		play.kbps = limit
+	}
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -74,12 +74,12 @@ async function tell() {
   const p = play, at = place()
   if (!p) return
   const told = await tellPlex(p, at.paused ? "paused" : "playing", at)
-  if (play === p) api("/api/ping/" + p.play, {...at, told}).catch(() => {})
+  if (play === p) api("/api/ping/" + p.play, {...at, told, from: p.way}).catch(() => {})
 }
 function forget(p?: Play | null, at?: Where) {
   if (!p) return
   const told = p.told && at && tellPlex(p, "stopped", at)
-  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told})}).catch(() => {})])
+  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told, from: p.way})}).catch(() => {})])
 }
 let said: Promise<unknown> = Promise.resolve()   // what the servers were told last about where someone stopped
 
@@ -138,6 +138,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   const may = await allowed(p)
   if (mine !== session) return drop()
   if (!may) { drop(); roundabout(from); return begin(source, start, plain) }
+  p.way = how === "direct" ? how : how ? "home" : ""
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
   if (p.cant && !toldCant) { toldCant = true; toast(`This browser can't show this film's ${FORMATS[p.cant] ?? p.cant} picture, so your media server converts it.`) }
