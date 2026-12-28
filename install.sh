@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Starts or updates Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
-#   curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Mizly/main/install.sh | sudo bash
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
-SITES=${MIZLY_SITE:-} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and browsers that open another are sent there
-REPO=https://github.com/${MIZLY_REPO:-Jakethesnkae/Binjy} REF=${MIZLY_REF:-main}
+SITES=${MIZLY_SITE:-app.mizly.org app.metadb.net} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and browsers that open another are sent there
+REPO=https://github.com/${MIZLY_REPO:-Jakethesnkae/Mizly} REF=${MIZLY_REF:-main}
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -133,7 +133,7 @@ alone() {
   for site in $SITES; do
     grep -qsF "server_name $site;" /etc/nginx/conf.d/*.conf && continue
     # From the image that was just built, so there is nothing more to download.
-    docker run --rm --entrypoint cat mizly nginx.conf | sed "s/app\.metadb\.net/$site/" >/tmp/mizly.conf && install -m 644 /tmp/mizly.conf "/etc/nginx/conf.d/$site.conf"
+    docker run --rm --entrypoint cat mizly nginx.conf | sed "s/app\.mizly\.org/$site/" >/tmp/mizly.conf && install -m 644 /tmp/mizly.conf "/etc/nginx/conf.d/$site.conf"
   done
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
   [ "${MIZLY_CERT:-1}" != 0 ] || return 0
@@ -143,14 +143,9 @@ alone() {
 main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
-  at() { getent ahostsv4 "$1" | cut -d' ' -f1 | sort -u; }
-  if [ -z "$SITES" ]; then
-    SITES="app.mizly.org app.metadb.net" # app.metadb.net is the address from before
-    [ -n "$(at app.mizly.org)" ] && [ "$(at app.mizly.org)" = "$(at app.metadb.net)" ] || { SITES=app.metadb.net; say "app.mizly.org doesn't point at this server yet, so this stays at app.metadb.net. Run it again once it does"; }
-  fi
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
-  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Jakethesnkae/Binjy}/commits/$REF" || true)
+  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Jakethesnkae/Mizly}/commits/$REF" || true)
   docker build -t mizly --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   # From when it was called Binjy. It goes on running under the new name until the new one takes its place.
   docker rename binjy mizly >/dev/null 2>&1 || true

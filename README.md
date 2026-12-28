@@ -1,29 +1,27 @@
 # Mizly
 
 Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends. Make an account at
-[app.metadb.net](https://app.metadb.net) and connect your own servers.
+[app.mizly.org](https://app.mizly.org) and connect your own servers.
 
 Go serves the site, talks to your media servers and carries the video. The pages are TypeScript. Accounts are handled by
 [Better Auth](https://better-auth.com), a small Node service that the Go program starts and stops itself.
 
 ## Run the site
 
-Point `app.metadb.net` at a Debian or Ubuntu server with Docker, then run this there:
+Point `app.mizly.org` at a Debian or Ubuntu server with Docker, then run this there:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Mizly/main/install.sh | sudo bash
 ```
 
 It builds Mizly, keeps everything in `/home/Mizly`, and puts nginx with https in front. On a server that runs MetaDB, it uses MetaDB's nginx
 instead of a second one, and leaves MetaDB's own settings alone. Certbot accepts the terms of Let's Encrypt for you.
 
-Open `https://app.metadb.net` right away and create the owner account: a new Mizly belongs to whoever opens it first. After an hour without an
+Open `https://app.mizly.org` right away and create the owner account: a new Mizly belongs to whoever opens it first. After an hour without an
 owner it locks until `sudo docker restart mizly`.
 
 To update, run it again. For another address, put it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`. With several, like
 `"watch.example.com old.example.com"`, the first is the main one: browsers that open another are sent there, and installed apps can stay.
-
-`app.mizly.org` joins by itself the first time this runs after it points at the same server as `app.metadb.net`.
 
 Everything else is on the page:
 
@@ -70,7 +68,7 @@ traffic, in rooms too. Shared servers and people without a login on that server 
 
 ## The Android app
 
-The [app for phones and TVs](https://github.com/Jakethesnkae/Binjy-android) plays originals with Google's ExoPlayer, on the device's own video chip. What that can't play, such as DTS sound on most
+The [app for phones and TVs](https://github.com/Jakethesnkae/Mizly-android) plays originals with Google's ExoPlayer, on the device's own video chip. What that can't play, such as DTS sound on most
 phones, the page plays as in a browser.
 
 ## Finding servers at home
@@ -99,18 +97,18 @@ Jellyfin, `32414/udp` for Plex, or host networking. This needs https, which `ins
 
 ## The Windows app
 
-The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with
+The [desktop app](https://github.com/Jakethesnkae/mizly-desktop) plays films on Windows with [mpv](https://mpv.io) instead of the browser: the file goes to it untouched, with
 4K HEVC, HDR, Dolby Vision (sent as HDR10) and every soundtrack and subtitle in it. Its
 picture, sound and subtitle settings are under *Settings, Video playback*, and stay on that computer. The app updates itself; *Settings* shows its version and a button to do it right away.
 
 ## Without a server
 
-The coming apps carry Mizly inside them, so they work without app.metadb.net. With `MIZLY_LOCAL=1` this program runs for one person on their own
+The coming apps carry Mizly inside them, so they work without app.mizly.org. With `MIZLY_LOCAL=1` this program runs for one person on their own
 device: no accounts, only reachable from that device, and only by the app that started it. It prints the address to open, and stops when the app does.
 What it keeps, such as sign-ins to media servers, is locked with the key in `MIZLY_KEY`.
 
-Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Binjy/releases/tag/apps)). GitHub signs them with the secret `UPDATE_KEY`,
-and the apps check that with `updateKey` in `pages.go`. app.metadb.net keeps a copy at `/apps/pages.bin`. An app asks there first and then GitHub, once an hour,
+Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Mizly/releases/tag/apps)). GitHub signs them with the secret `UPDATE_KEY`,
+and the apps check that with `updateKey` in `pages.go`. app.mizly.org keeps a copy at `/apps/pages.bin`. An app asks there first and then GitHub, once an hour,
 and uses newer pages from its next start, or at once when somebody presses **Restart**. If they don't open twice in a row, it goes back to its own.
 Raise `level` in `pages.go` when pages start to need something new from this program: older apps then keep the pages they have.
 
@@ -153,7 +151,7 @@ left off, but watching here doesn't yet update your place on the server.
 
 ## On Android and Android TV
 
-The app is in [Mizly for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
+The app is in [Mizly for Android](https://github.com/Jakethesnkae/Mizly-android). It shows these same pages full screen, and on a TV the arrows of the
 remote move around in them (`ui/remote.ts`).
 
 ## Watching

@@ -1,5 +1,5 @@
 // The settings beyond looks and servers: starting page, player controls, logs, backup and updates.
-const SOURCE = "https://github.com/Jakethesnkae/Binjy"
+const SOURCE = "https://github.com/Jakethesnkae/Mizly"
 const keyName = (k: string) => ({" ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓"} as Record<string, string>)[k] ?? (k.length === 1 ? k.toUpperCase() : k)
 const flip = (name: "arrows" | "stats" | "statsHide" | "debug" | "updates", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
 
@@ -91,7 +91,7 @@ Object.assign(SETTINGS, {
 const aboutLine = () => group(line({lead: pic("about"), title: "About", sub: fresh ? `An update is ready: ${plural(fresh, "change", "changes")}` : "Version, updates and licenses", href: "#/settings/about"}))
 
 /** How many changes GitHub has that this Mizly doesn't, or null when that can't be said. */
-const newer = (version: string) => fetch(`https://api.github.com/repos/Jakethesnkae/Binjy/compare/${version}...main`).then(async r => r.ok ? (await r.json()).ahead_by as number : null).catch(() => null)
+const newer = (version: string) => fetch(`https://api.github.com/repos/Jakethesnkae/Mizly/compare/${version}...main`).then(async r => r.ok ? (await r.json()).ahead_by as number : null).catch(() => null)
 let fresh = 0
 setTimeout(async () => {
   if (me?.role !== "owner" || alone() || prefs.updates === false || Date.now() - Number(store.get("checked")) < 864e5) return
