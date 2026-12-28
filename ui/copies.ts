@@ -118,9 +118,10 @@ async function nextCopy(i: Item, source: Source, at: number) {
 const like = (from: Track[], id: string | null | undefined, to: Track[]) => { const t = from.find(t => t.id === id); return t && (to.find(x => x.label === t.label) ?? to.find(x => x.lang === t.lang))?.id || null }
 
 // ---------- libraries
-/** Libraries with the same name are one, on whichever server they are. Everyone's usual names for movies and shows count as the same. */
-const libraryName = (l: Library) => /^(movies?|films?)$/i.test(l.title) ? "Movies" : /^(tv|tv[ -]?shows?|shows?|(tv )?series)$/i.test(l.title) ? "Shows" : l.title
-const sameName = (all: Library[]) => { const by = new Map<string, Library[]>(); for (const l of all) { const k = l.kind + " " + libraryName(l).toLowerCase(); by.set(k, [...by.get(k) ?? [], l]) } return [...by.values()] }
+/** Libraries with the same name are one, on whichever server they are. The usual names for all movies and all shows count as the same, in any of these languages. */
+const libraryName = (l: Library) => /^(movies?|films?|filme|filmes|pel[ií]culas|cine|filmy|elokuvat|фильмы|映画|电影|電影|영화)$/i.test(l.title.trim()) ? "movies"
+  : /^(tv|tv[ -]?(shows?|series|serier)|shows?|series?|serien|s[ée]ries|serie ?tv|s[ée]ries tv|serier|seriale|sarjat|сериалы|ドラマ|电视剧|電視劇|드라마)$/i.test(l.title.trim()) ? "shows" : l.title.trim().toLowerCase()
+const sameName = (all: Library[]) => { const by = new Map<string, Library[]>(); for (const l of all) { const k = l.kind + " " + libraryName(l); by.set(k, [...by.get(k) ?? [], l]) } return [...by.values()] }
 const byName = new Intl.Collator(undefined, {numeric: true}), sorted = (i: Card) => i.title.replace(/^(the|a|an) /i, "")
 /** Reads several libraries as one, in order of name. Each server sorts its own, so only the next title of each has to be compared. */
 function readLibraries(libraries: Library[]) {

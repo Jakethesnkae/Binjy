@@ -334,10 +334,10 @@ function toast(text: string) {
   shown.append(t); setTimeout(() => t.remove(), 5000)
 }
 const libraryKey = (l: Library) => l.server + "/" + l.id
-// A person's libraries in their own order. Ones they haven't placed yet come last.
+// A person's libraries in their own order, the highest server's first. Ones they haven't placed yet come after that server's others.
 function myLibraries(all?: boolean) {
   const order = prefs.order ?? [], place = (l: Library) => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
-  return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => place(a) - place(b))
+  return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => turnOf(a.server) - turnOf(b.server) || place(a) - place(b))
 }
 /** Who is here and what they like. Quick, because no media server is asked. */
 async function loadMe() {
@@ -473,12 +473,12 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     more.onclick = () => load().catch(fail)
     await load()
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
-      const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g.length > 1 ? libraryName(g[0]) : g[0].title)
+      const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)
       if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head"}, el("h1", {}, mine.length > 1 ? libraryName(lib) : lib.title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
