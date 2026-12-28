@@ -762,17 +762,16 @@ const onOff = (name: "color" | "featured") => el("input", {type: "checkbox", rol
 const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 /** A list people put in their own order. */
-function ordered(rows: () => {key: string, title: string, sub: string, trail?: Node, inside?: Node[]}[], save: (keys: string[]) => void) {
-  const list = el("div", {className: "group"}), open = new Set<string>()
+function ordered(rows: () => {key: string, title: string, sub?: string, trail?: Node}[], save: (keys: string[]) => void) {
+  const list = el("div", {className: "group"})
   const draw = (focus?: [number, number]) => {
     const all = rows()
     const move = (n: number, by: number) => { const keys = all.map(r => r.key); [keys[n], keys[n + by]] = [keys[n + by], keys[n]]; save(keys); draw([n + by, by]) }
-    list.replaceChildren(...all.map(({key, title, sub, trail, inside}, n) => {
+    list.replaceChildren(...all.map(({title, sub, trail}, n) => {
       const up = round("up", `Move ${title} up`, () => move(n, -1)), down = round("down", `Move ${title} down`, () => move(n, 1))
       up.disabled = !n; down.disabled = n === all.length - 1
       if (focus?.[0] === n) queueMicrotask(() => (focus[1] < 0 ? [up, down] : [down, up]).find(b => !b.disabled)?.focus())
-      const row = [el("span", {}, el("b", {}, title), el("small", {}, sub)), up, down, ...(trail ? [trail] : [])]
-      return inside ? el("details", {open: open.has(key), ontoggle: e => { (e.target as HTMLDetailsElement).open ? open.add(key) : open.delete(key) }}, el("summary", {}, icon("next"), ...row), ...inside) : el("div", {}, ...row)
+      return el("div", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), up, down, ...(trail ? [trail] : []))
     }))
   }
   draw()
@@ -805,16 +804,18 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))), ...ownSettings()),
   async libraries() {
     await wantHome()
-    // One row for each tab under Libraries. It opens to the servers that tab is made of.
-    const shown = (l: Library) => !(prefs.hidden ?? []).includes(libraryKey(l)), groups = () => sameName(myLibraries(true))
-    const turn = (which: Library[], on: boolean) => { const keys = which.map(libraryKey); setPref("hidden", [...(prefs.hidden ?? []).filter(k => !keys.includes(k)), ...(on ? [] : keys)]) }
-    const toggle = (label: string, checked: boolean, onchange: (on: boolean) => void) => el("input", {type: "checkbox", role: "switch", ariaLabel: label, checked, onchange: e => onchange(e.target.checked)})
-    const list = ordered(() => groups().map(g => {
-      const title = g.length > 1 ? libraryName(g[0]) : g[0].title, each = g.map(l => toggle(`Show ${title} from ${l.serverName}`, shown(l), on => { turn([l], on); all.checked = g.some(shown) }))
-      const all = toggle(`Show ${title}`, g.some(shown), on => { turn(g, on); for (const e of each) e.checked = on })
-      return {key: libraryKey(g[0]), title, sub: g.map(l => l.serverName).join(", "), trail: all, inside: g.length > 1 ? g.map((l, n) => el("label", {}, el("span", {}, el("b", {}, l.serverName), ...(l.title === title ? [] : [el("small", {}, l.title)])), each[n])) : undefined}
-    }), keys => { const by = new Map(groups().map(g => [libraryKey(g[0]), g])); setPref("order", keys.flatMap(k => by.get(k)!.map(libraryKey))) })
-    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, home!.libraries.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(home!.libraries.length ? [list] : []))
+    const hidden = () => prefs.hidden ?? [], names = new Map(home!.libraries.map(l => [l.server, l.serverName])), servers = allServers().sort((a, b) => turnOf(a) - turnOf(b))
+    const of = (server: string) => myLibraries(true).filter(l => l.server === server), place = el("div")
+    // The highest server's order counts first, and the others only add what it doesn't have.
+    const list_ = (server: string) => {
+      for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.server === server)
+      place.replaceChildren(ordered(() => of(server).map(l => ({key: libraryKey(l), title: l.title, trail:
+        el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden().includes(libraryKey(l)), onchange: e => setPref("hidden", [...hidden().filter(k => k !== libraryKey(l)), ...(e.target.checked ? [] : [libraryKey(l)])])})})),
+        keys => setPref("order", servers.flatMap(s => s === server ? keys : of(s).map(libraryKey)))))
+    }
+    const tabs = el("div", {className: "tabs"}, ...servers.map(s => { const b = el("button", {type: "button", onclick: () => list_(s)}, names.get(s)!); b.dataset.server = s; return b }))
+    if (servers.length) list_(servers[0])
+    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, servers.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(servers.length > 1 ? [tabs] : []), place)
   },
   async servers() {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
