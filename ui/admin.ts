@@ -20,7 +20,7 @@ function shares(title: string, all: [string, number][], none: string, say = (n: 
   const some = all.filter(([, n]) => n).sort((a, b) => b[1] - a[1]), most = Math.max(...some.map(([, n]) => n))
   return el("section", {className: "chart", ariaLabel: title}, el("h3", {}, title), ...(some.length ? some.map(([name, n]) => el("div", {className: "share"}, el("span", {}, name), el("i", {style: `--v:${n / most * 100}%`}), el("b", {}, say(n)))) : [el("span", {}, none)]))
 }
-const ON = {web: "Browser", android: "Android", tv: "TV", windows: "Windows", mac: "Mac", linux: "Linux"}
+const ON = {web: "Browser", android: "Android", ios: "iPhone and iPad", tv: "TV", windows: "Windows", mac: "Mac", linux: "Linux"}
 /** What someone connected themselves, in words. */
 const kindsOf = (p: User) => (p.kinds ?? "").split(",").filter(Boolean) as ServerType[], uses = (p: User) => kindsOf(p).map(k => KINDS[k][0]).join(", ")
 /** Who this Mizly is for: what people connected, and how many come. */

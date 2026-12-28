@@ -35,7 +35,7 @@ type Want struct {
 }
 
 // screens is what a media server's own dashboard calls each of Mizly's apps.
-var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "linux": "Linux app", "android": "Android app", "tv": "Android TV app", "web": "Website"}
+var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "linux": "Linux app", "android": "Android app", "ios": "iPhone app", "tv": "Android TV app", "web": "Website"}
 
 // screenOf tells them apart by what they call themselves.
 func screenOf(r *http.Request) string {
@@ -50,6 +50,8 @@ func screenOf(r *http.Request) string {
 		return "linux"
 	case has(" MizlyApp/") && strings.HasSuffix(agent, " TV"):
 		return "tv"
+	case has(" MizlyApp/") && strings.HasSuffix(agent, " iOS"):
+		return "ios"
 	case has(" MizlyApp/"):
 		return "android"
 	}

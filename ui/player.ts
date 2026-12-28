@@ -12,8 +12,8 @@ const CAN = (() => {
   return [...Object.keys(picture).filter(k => both(`video/mp4; codecs="${picture[k]}"`)), ...Object.keys(sound).filter(k => both(`audio/mp4; codecs="${sound[k]}"`)),
     ...Object.keys(mkv).filter(k => video.canPlayType(`video/x-matroska; codecs="${mkv[k]}"`) === "probably").map(k => "mkv:" + k)]
 })()
-// iPhones show only the bare video in full screen, so subtitles have to be part of the picture there.
-const DRAWS = !!document.fullscreenEnabled && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
+// iPhones show only the bare video in full screen, so subtitles have to be part of the picture there. Not in the app, which has its own full screen.
+const DRAWS = (APP || !!document.fullscreenEnabled) && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does

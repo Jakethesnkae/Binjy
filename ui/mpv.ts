@@ -1,6 +1,7 @@
 // The Windows app brings a player of its own, mpv, which shows the untouched file: 4K HEVC, HDR, and Dolby or DTS sound as it is.
 // The Android app brings Google's ExoPlayer, which uses the device's own video chip for the same. What it can't play, the page still does.
-// Both draw behind this page. Here they take the place of the browser's video, so everything else works without knowing.
+// The iPhone app does the same with AetherEngine, and speaks the same language as Android's.
+// They all draw behind this page. Here they take the place of the browser's video, so everything else works without knowing.
 type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
 type AppNews = {version: string, state: "same" | "looking" | "loading" | "ready" | "failed", next?: string, percent?: number}
 type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
@@ -148,7 +149,7 @@ if (OWN) {
       ["Performance", [["Render FPS", info["estimated-vf-fps"]?.toFixed(2)], ["Screen", screen && `${Math.round(screen)} Hz`], ["A/V sync", typeof info.avsync === "number" && `${(info.avsync * 1000).toFixed(0)} ms`],
         ["Dropped", `${(info["frame-drop-count"] ?? 0) + (info["decoder-frame-drop-count"] ?? 0)}`]]],
       ["Buffer", [["Ahead", `${Math.max(0, s.loaded - now()).toFixed(0)} s`], ["Speed", rate((info["cache-speed"] ?? 0) * 8)]]],
-      ["App", [["Player", EXO ? "ExoPlayer" : "mpv"]]],
+      ["App", [["Player", EXO ? / iOS$/.test(navigator.userAgent) ? "AetherEngine" : "ExoPlayer" : "mpv"]]],
     ]
   }
 }

@@ -33,7 +33,7 @@ const (
 
 var (
 	homeID     = regexp.MustCompile(`^[\w-]{6,80}$`) // the apps check for the same
-	errNotHome = userError("This server only answers inside its own home. Open Mizly there, in the app for Windows or Android or in Chrome or Edge")
+	errNotHome = userError("This server only answers inside its own home. Open Mizly there, in one of its apps or in Chrome or Edge")
 	helpers    = relays{open: map[string][]*helper{}, asked: map[string]question{}}
 )
 

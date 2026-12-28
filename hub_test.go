@@ -1527,6 +1527,7 @@ func TestScreens(t *testing.T) {
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36":                       {"Chrome", "Website"},
 		"Mozilla/5.0 (Linux; Android 16; SM-S938U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36 MizlyApp/0.4.0": {"Chrome", "Android app"},
 		"Mozilla/5.0 (Linux; Android 14; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 MizlyApp/0.4.0 TV":           {"Chrome", "Android TV app"},
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) MizlyApp/0.1.0+exo+home iOS":           {"Chrome", "iPhone app"},
 	} {
 		r := httptest.NewRequest("POST", "/api/play", nil)
 		r.Header.Set("User-Agent", agent)
