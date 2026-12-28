@@ -68,8 +68,7 @@ const misses: Record<string, number> = {}   // posters that didn't come from a s
 async function findPictures() {
   const {pictures: all, homes: found} = await api<{pictures: typeof pictures, homes: typeof homes}>("/api/pictures" + (HOME ? "?home" : "")).catch(() => ({pictures: {}, homes: {}}))
   pictures = {}; homes = found
-  // Looks ahead, so nobody waits for it when a film starts. A browser puts a question on the screen first, so there only when they do seem to be at home.
-  mayLook().then(may => { for (const h of Object.values(homes)) if (may || h.here) HOME?.home(h) })
+  mayLook().then(may => { if (may) for (const h of Object.values(homes)) HOME?.home(h) })   // looks ahead, so nobody waits for it when a film starts
   await Promise.all(Object.entries(all).map(async ([server, sizes]) => { if (await reachable(sizes[""])) pictures[server] = sizes }))
 }
 let picturesOf = "", finding: Promise<void> | null = null
@@ -122,14 +121,15 @@ function lookHere(errors: Problem[]) {
       says.textContent = state === "app" ? `${e.server} isn't answering. Check that it's on and that this device is on the same network`
         : state === "denied" ? `This browser blocks Binjy from ${e.server}. To allow it, click the icon left of the address and turn on local network access`
         : state === "granted" ? `This browser may look on your network, but ${e.server} didn't answer it. ${app}`
-        : state === "prompt" ? `This browser hasn't allowed Binjy to look for ${e.server}. Refresh the page and choose Allow` : `This browser can't open servers at home. Use Chrome, Edge or the Binjy app for ${e.server}. ${app}`
+        : state === "prompt" ? `This browser hasn't allowed Binjy to look for ${e.server}. Refresh the page and try again` : `This browser can't open servers at home. Use Chrome, Edge or the Binjy app for ${e.server}. ${app}`
     }
-    if (looked.has(e.at!)) lost()
-    else {
+    const look = () => {
       looked.add(e.at!); says.textContent = `Looking for ${e.server} on this network. If your browser asks, choose Allow`
       const looking = e.type === "plex" ? Promise.resolve(null) : HOME.who(e.at!).catch(() => null)   // a page can't read what Plex answers
       looking.then(found => { if (!found) return lost(); if (says.isConnected) { forgetHome(); route() } })
     }
+    if (looked.has(e.at!)) lost()
+    else mayLook().then(may => may ? look() : says.replaceChildren(`${e.server} only answers at home. `, el("button", {type: "button", onclick: () => { store.set("home-ok", "1"); look() }}, "Look on this network")))
     return says
   })
 }
@@ -798,10 +798,13 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
     option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
-  playback: () => () => show(bar("Video playback", "#/settings"), group(
+  async playback() {
+    const home = await homeOption()
+    return () => show(bar("Video playback", "#/settings"), group(
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
-    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)]))), ...ownSettings()),
+    option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])), ...home), ...ownSettings())
+  },
   async libraries() {
     await wantHome()
     const hidden = () => prefs.hidden ?? [], names = new Map(home!.libraries.map(l => [l.server, l.serverName])), servers = allServers().sort((a, b) => turnOf(a) - turnOf(b))

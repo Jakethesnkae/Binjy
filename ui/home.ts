@@ -9,12 +9,11 @@ const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.pro
     if (!PRIVATE.test(at)) return null
     const {Id, ServerName} = await get(at + INFO, wait).then(r => r.json()).catch(() => ({}))
     if (typeof Id !== "string" || !Id) return null
-    store.set("home-asked", "1")
     return {id: Id, name: String(ServerName ?? "")}
   }
   const lately = new Map<string, {at: number, found: Promise<string>}>()
   // A Plex server has a certificate for its address at home, which no other server can show. So an answer there is enough, and no page may read more.
-  const plexHome = (tried: string[], wait: number) => Promise.any(tried.filter(a => PLEX.test(a)).slice(0, 8).map(a => get(a + "/identity", wait, {mode: "no-cors"}).then(() => { store.set("home-asked", "1"); return a }))).catch(() => "")
+  const plexHome = (tried: string[], wait: number) => Promise.any(tried.filter(a => PLEX.test(a)).slice(0, 8).map(a => get(a + "/identity", wait, {mode: "no-cors"}).then(() => a))).catch(() => "")
   const home = ({type, id, tried, here}: Omit<Homely, "type"> & {type?: ServerType}) => {
     const key = [id, ...tried].join(" "), known = lately.get(key)
     if (known && performance.now() - known.at < 60000) return known.found
@@ -46,11 +45,32 @@ async function lookState() {
   for (const name of ["local-network", "local-network-access"]) try { return (await navigator.permissions.query({name: name as PermissionName})).state } catch {}   // each browser knows one name or none
   return ""
 }
-/** Whether this page may look on this network without the browser putting a question on the screen. */
+/** Whether this page may look on this network. A browser would put a question on the screen, so it's only done after someone turned it on, or allowed it before. */
 async function mayLook() {
   if (!HOME || OWN) return !!HOME
   const state = await lookState()
-  return state ? state === "granted" : !!store.get("home-asked")
+  return state ? state === "granted" : !!store.get("home-ok")   // a browser that says nothing may ask again on every visit
+}
+
+/** Someone wants this browser to use their home network. Only now may it ask them. Gives whether a server answered. */
+async function useHome() {
+  store.set("home-ok", "1")
+  const all = Object.values(homes), found = await Promise.all(all.map(h => HOME!.home({...h, here: true}).catch(() => "")))
+  return found.some(at => at)
+}
+/** The switch for that, in browsers that can do it. The apps never have to ask. */
+async function homeOption() {
+  if (!HOME || OWN) return []
+  const state = await lookState(), on = await mayLook(), sub = el("small", {}), box = el("input", {type: "checkbox", role: "switch", checked: on, disabled: state === "denied" || state === "granted"})
+  sub.textContent = state === "denied" ? "This browser blocks it. Click the icon left of the address to allow it"
+    : state === "granted" ? "Films come straight from servers in the same home. To turn it off, click the icon left of the address" : "Films start faster from servers in the same home. Your browser asks for permission once, so choose Allow and let it remember"
+  box.onchange = async () => {
+    if (!box.checked) return store.set("home-ok", "")
+    sub.textContent = "Looking. If your browser asks, choose Allow"
+    const found = await useHome()
+    sub.textContent = found ? "It works. Films from that server now come over your home network" : "No server at home answered. This works for Plex when you're in the same home, and for others you added with their home address"
+  }
+  return [el("label", {}, el("span", {}, el("b", {}, "Use my home network"), sub), box)]
 }
 
 // ---------- servers that only answer in this home
