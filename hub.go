@@ -370,9 +370,9 @@ func (p *Play) signed() string {
 // alsoPublic lists hosts that count as public in tests.
 var alsoPublic string
 
-// direct is where the person's own browser can get this play without Binjy in between, or "".
+// direct is where the person's own browser can get this play without Mizly in between, or "".
 // Only for their own sign-in, because the address holds it. A server on a private network is left out:
-// Binjy is then on that network too, and a browser would ask people for permission to look around in theirs.
+// Mizly is then on that network too, and a browser would ask people for permission to look around in theirs.
 func (p *Play) direct(ctx context.Context) string {
 	c := p.on.Conn()
 	if !c.public(ctx) {

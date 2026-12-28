@@ -1,4 +1,4 @@
-// Your own screens. Each open Binjy says what it plays; any of them can start, stop and steer the others.
+// Your own screens. Each open Mizly says what it plays; any of them can start, stop and steer the others.
 // Screens that play the same thing form a group: play, pause and skipping reach all of them, and they keep in step.
 type Kind_ = "tv" | "phone" | "tablet" | "computer"
 type Playing = {server: string, id: string, title: string, poster: string, at: number, length: number, paused: boolean, rate: number, volume: number, quality: number,
@@ -169,7 +169,7 @@ function devicesMenu() {
 }
 let redrawMenu: (() => void) | null = null
 
-// ---------- Binjy Control: a remote for what plays elsewhere
+// ---------- Mizly Control: a remote for what plays elsewhere
 let remote: {device: string, box: HTMLDialogElement, fresh(): void} | null = null
 const elsewhere = () => others().filter(d => d.state)
 function drawDevices() {
@@ -181,7 +181,7 @@ function drawDevices() {
   redrawMenu?.(); remote?.fresh()
 }
 function openRemote(first?: string) {
-  const body = el("div", {className: "remote"}), sheet_ = sheet("Binjy Control", body)
+  const body = el("div", {className: "remote"}), sheet_ = sheet("Mizly Control", body)
   sheet_.classList.add("wide")
   let id = first ?? elsewhere()[0]?.id, drawn = "", update = () => {}
   const now = () => elsewhere().find(d => d.id === id) ?? elsewhere()[0]

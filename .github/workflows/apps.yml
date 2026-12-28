@@ -40,5 +40,5 @@ jobs:
           cat signature out/pages.zip > out/pages.bin && ls -l signature out/pages.bin
         env: {UPDATE_KEY: "${{secrets.UPDATE_KEY}}"}
       - run: |
-          gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Binjy apps fetch by themselves. There is nothing here to install."
+          gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Mizly apps fetch by themselves. There is nothing here to install."
           gh release upload apps out/* --clobber

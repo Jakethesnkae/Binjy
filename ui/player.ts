@@ -22,7 +22,7 @@ const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 
 // ---------- straight from the media server
-// Video comes from the person's own Plex, Jellyfin, Emby or Silo when this browser can get to it, and otherwise through Binjy.
+// Video comes from the person's own Plex, Jellyfin, Emby or Silo when this browser can get to it, and otherwise through Mizly.
 const reached = new Map<string, Promise<boolean>>()
 // Something in between can be wrong for a moment, so a server that couldn't be used directly gets another chance later.
 const roundabout = (address: string) => { const {origin} = new URL(address), no = Promise.resolve(false); reached.set(origin, no); setTimeout(() => { if (reached.get(origin) === no) reached.delete(origin) }, 600000) }
@@ -60,7 +60,7 @@ async function toPlex(p: Play, path?: string): Promise<string | null> {
   if (!p.base || !p.direct || !await reachable(p.direct, byApp(p))) return null
   return fetch(p.base + path, {mode: "no-cors", credentials: "omit", cache: "no-store", keepalive: true, signal: AbortSignal.timeout(8000)}).then(() => "", () => null)
 }
-/** Says where someone is in the film. What Plex doesn't hear from here, it hears from Binjy. */
+/** Says where someone is in the film. What Plex doesn't hear from here, it hears from Mizly. */
 async function tellPlex(p: Play, state: string, at: Where) {
   if (!p.plex || !(at.length > 0)) return false
   const ms = (s: number) => String(Math.round(s * 1000)), [said] = await Promise.all([toPlex(p, p.plex.timeline + "&" + new URLSearchParams({state, time: ms(at.at), duration: ms(at.length)})), toPlex(p, state === "stopped" ? p.plex.stop : p.plex.ping)])
@@ -132,9 +132,9 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   const {from, how} = await whereFrom(p), direct = !!how
   const drop = () => forget(p)
   if (mine !== session) return drop()
-  // Only for video that has to come through Binjy: when that's busy it gets smaller, and when it's full nobody new can start.
-  if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work") }
-  if (!direct && p.left === "low" && !source.small && !(prefs.quality && prefs.quality <= 4000)) { drop(); toast("Binjy is busy, so this plays in 720p"); source.small = true; return begin(source, start, plain) }
+  // Only for video that has to come through Mizly: when that's busy it gets smaller, and when it's full nobody new can start.
+  if (!direct && p.left === "full") { drop(); throw Error("Too many people are watching through Mizly right now. Try again in a few minutes. Servers this device can reach directly still work") }
+  if (!direct && p.left === "low" && !source.small && !(prefs.quality && prefs.quality <= 4000)) { drop(); toast("Mizly is busy, so this plays in 720p"); source.small = true; return begin(source, start, plain) }
   const may = await allowed(p)
   if (mine !== session) return drop()
   if (!may) { drop(); roundabout(from); return begin(source, start, plain) }
@@ -432,7 +432,7 @@ function measure() {
   const stats = $("stats"), on = !!prefs.stats && !box.hidden && !!play
   stats.hidden = !on; stats.classList.toggle("fades", prefs.statsHide !== false)
   if (!on) return
-  const p = play!, [way, ...rest] = ($("how").textContent ?? "").split(", "), about: Stats[number][1] = [["Play method", way], ["Start", rest.find(t => t.endsWith("to start"))?.replace(" to start", "")], ["Comes from", rest.find(t => !t.endsWith("to start"))?.replace(/^from /, "") ?? (way && "through Binjy")], ["Server", watching?.item.serverName]]
+  const p = play!, [way, ...rest] = ($("how").textContent ?? "").split(", "), about: Stats[number][1] = [["Play method", way], ["Start", rest.find(t => t.endsWith("to start"))?.replace(" to start", "")], ["Comes from", rest.find(t => !t.endsWith("to start"))?.replace(/^from /, "") ?? (way && "through Mizly")], ["Server", watching?.item.serverName]]
   const draw = (all: Stats) => stats.replaceChildren(...all.map(([name, rows]): Stats[number] => [name, [...rows, ...(name === "App" ? about : [])].filter(([, v]) => v || v === 0)]).filter(([, rows]) => rows.length)
     .map(([name, rows]) => el("section", {}, el("b", {}, name), ...rows.map(([label, v]) => el("p", {}, el("span", {}, label + ": "), String(v))))))
   if (own) return draw(aboutOwn())

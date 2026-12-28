@@ -10,7 +10,7 @@ type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "spe
   settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
 type Near = {type: ServerType, address: string, id?: string, name?: string}
 type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   // here: this device shares its internet connection with the server
-type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Binjy asks of a server that only answers at home
+type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Mizly asks of a server that only answers at home
 type Fetched = {status: number, type?: string, location?: string, range?: string, data?: Uint8Array<ArrayBuffer> | string}   // status 0: no such server here; text is base64
 type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}
 const EXO = / BinjyApp\/\S+\+exo/.test(navigator.userAgent)
@@ -43,8 +43,8 @@ let appNews = OWN?.settings?.update
 function appLine() {
   const n = appNews
   if (!n) return []
-  const says = {same: "This is the newest version", looking: "Looking for a new version…", loading: `Getting version ${n.next}… ${n.percent ?? 0}%`, ready: `Version ${n.next} is ready. It also installs when you close Binjy`, failed: "Couldn't look for a new version. Binjy tries again later"}
-  const row = group(line({lead: pic("again"), title: n.state === "ready" ? "Restart to update" : `Binjy for Windows ${n.version}`, sub: says[n.state], onclick: n.state === "ready" ? () => OWN!.update?.("install") : n.state === "same" || n.state === "failed" ? () => OWN!.update?.("look") : null}))
+  const says = {same: "This is the newest version", looking: "Looking for a new version…", loading: `Getting version ${n.next}… ${n.percent ?? 0}%`, ready: `Version ${n.next} is ready. It also installs when you close Mizly`, failed: "Couldn't look for a new version. Mizly tries again later"}
+  const row = group(line({lead: pic("again"), title: n.state === "ready" ? "Restart to update" : `Mizly for Windows ${n.version}`, sub: says[n.state], onclick: n.state === "ready" ? () => OWN!.update?.("install") : n.state === "same" || n.state === "failed" ? () => OWN!.update?.("look") : null}))
   row.id = "app"
   return [row]
 }
@@ -111,7 +111,7 @@ if (OWN) {
   }
   OWN.on(h => {
     if (h.name === "update") {
-      if (h.data.state === "ready" && appNews?.state !== "ready" && !document.body.classList.contains("watching")) toast(`Binjy ${h.data.next} is ready. It installs when you close the app.`)
+      if (h.data.state === "ready" && appNews?.state !== "ready" && !document.body.classList.contains("watching")) toast(`Mizly ${h.data.next} is ready. It installs when you close the app.`)
       appNews = h.data
       return document.getElementById("app")?.replaceWith(...appLine())
     }

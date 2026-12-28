@@ -58,13 +58,13 @@ function itemLink(i: {server: string, id: string, also?: Card["also"]}) {
   return `#/item/${i.server}/${encodeURIComponent(i.id)}`
 }
 const facts = (...list: (string | false | undefined)[]) => el("p", {className: "facts"}, ...list.filter((t): t is string => !!t).map(t => el("span", {}, t)))
-/** How to get each server's pictures without Binjy in between, by size. Binjy only says it for someone's own servers. */
+/** How to get each server's pictures without Mizly in between, by size. Mizly only says it for someone's own servers. */
 let pictures: Record<string, Record<string, string>> = {}
 /** Someone's own Plex servers, and where in the same home each may be. Only for the apps. */
 let homes: Record<string, Homely> = {}
 const fine = new Set<string>()   // servers that gave a picture before, so one that's missing there is really missing
 const misses: Record<string, number> = {}   // posters that didn't come from a server. Some titles have none, so one says little
-/** Finds out which servers this browser gets pictures from by itself. Nothing waits long for it: until it's known, they come through Binjy. */
+/** Finds out which servers this browser gets pictures from by itself. Nothing waits long for it: until it's known, they come through Mizly. */
 async function findPictures() {
   const {pictures: all, homes: found} = await api<{pictures: typeof pictures, homes: typeof homes}>("/api/pictures" + (HOME ? "?home" : "")).catch(() => ({pictures: {}, homes: {}}))
   pictures = {}; homes = found
@@ -117,11 +117,11 @@ function lookHere(errors: Problem[]) {
   return errors.filter((e, n) => e.at && errors.findIndex(x => x.at === e.at) === n).map(e => {
     const says = el("p", {className: "dim", role: "status"})
     const lost = async () => {
-      const state = OWN ? "app" : await lookState(), app = `It shows up here while the Binjy app is open at home`
+      const state = OWN ? "app" : await lookState(), app = `It shows up here while the Mizly app is open at home`
       says.textContent = state === "app" ? `${e.server} isn't answering. Check that it's on and that this device is on the same network`
-        : state === "denied" ? `This browser blocks Binjy from ${e.server}. To allow it, click the icon left of the address and turn on local network access`
+        : state === "denied" ? `This browser blocks Mizly from ${e.server}. To allow it, click the icon left of the address and turn on local network access`
         : state === "granted" ? `This browser may look on your network, but ${e.server} didn't answer it. ${app}`
-        : state === "prompt" ? `This browser hasn't allowed Binjy to look for ${e.server}. Refresh the page and try again` : `This browser can't open servers at home. Use Chrome, Edge or the Binjy app for ${e.server}. ${app}`
+        : state === "prompt" ? `This browser hasn't allowed Mizly to look for ${e.server}. Refresh the page and try again` : `This browser can't open servers at home. Use Chrome, Edge or the Mizly app for ${e.server}. ${app}`
     }
     const look = () => {
       looked.add(e.at!); says.textContent = `Looking for ${e.server} on this network. If your browser asks, choose Allow`
@@ -158,7 +158,7 @@ function tint(img?: HTMLImageElement) {
 // The artwork behind a title, loaded: wide if there is one, otherwise the poster out of focus.
 async function scene(i: Card) {
   for (const size of ["wide", ""]) {
-    const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})   // through Binjy: a page may only read the colors of its own pictures
+    const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})   // through Mizly: a page may only read the colors of its own pictures
     try { await img.decode(); return img } catch {}
   }
 }
@@ -312,7 +312,7 @@ function field(label: string, props: Props<HTMLInputElement>, hint?: string): Fi
 
 // ---------- pages
 let home: Home | null = null, me: User | undefined
-/** This Binjy runs inside the app: nobody else is on it, so there are no accounts, rooms or other screens. */
+/** This Mizly runs inside the app: nobody else is on it, so there are no accounts, rooms or other screens. */
 const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
@@ -387,7 +387,7 @@ async function homePage({page, top}: Kept) {
     if (!page.servers && alone()) {
       frame(false)
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
-      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Binjy"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest))
+      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest))
     }
     if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
@@ -464,7 +464,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     freshHome().then(async now => {
       const paint = JSON.stringify(now) !== was && await homePage(now)
       if (paint && mine === visit && !used && $("player").hidden) paint()
-    }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Binjy isn't answering, so this may be out of date") })
+    }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Mizly isn't answering, so this may be out of date") })
     return homePage(old)
   },
   async lib(server, id) {
@@ -550,7 +550,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))), nearby())
   },
   join() {
-    welcome("Welcome to Binjy", "Make an account, then connect your own Plex, Jellyfin, Emby or Silo.", (error, back) => {
+    welcome("Welcome to Mizly", "Make an account, then connect your own Plex, Jellyfin, Emby or Silo.", (error, back) => {
       const [name, email, password] = accountFields()
       gate("Create your account", [el("p", {}, "Then connect your own Plex, Jellyfin, Emby or Silo."), name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
     })
@@ -558,16 +558,16 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async invite(token) {
     try { await api("/api/auth/invite", {token}) }
     catch (e) { frame(false); return show(el("div", {className: "gate"}, el("h1", {}, reason(e)), el("p", {}, "Ask for a new link, or sign in if you already have an account."), el("a", {href: "#/", className: "main"}, "Sign in"))) }
-    welcome("Join Binjy", "You're invited. Choose how to sign in from now on.", (error, back) => {
+    welcome("Join Mizly", "You're invited. Choose how to sign in from now on.", (error, back) => {
       const [name, email, password] = accountFields()
-      gate("Join Binjy", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
+      gate("Join Mizly", [name, email, password, el("button", {className: "main"}, "Create account"), ...back], () => signUp(name, email, password)).textContent = error
     })
   },
   forgot() {
     const email = field("Email", {type: "email", autocomplete: "email"})
     gate("Reset your password", [email, el("button", {className: "main"}, "Send reset link"), el("a", {href: "#/", className: "quiet"}, "Back to sign in")], async () => {
       await api("/api/auth/request-password-reset", {email: email.input.value})
-      show(el("div", {className: "gate"}, el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Binjy to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in")))
+      show(el("div", {className: "gate"}, el("h1", {}, "Check your email"), el("p", {}, "If that address has an account, a reset link is on its way. Nothing arrived? Ask the owner of this Mizly to make you a reset link."), el("a", {href: "#/", className: "main"}, "Back to sign in")))
     })
   },
   reset(token) {
@@ -583,7 +583,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     // A tap is needed anyway: browsers refuse to start video with sound without one.
     const name = field("Your name", {maxLength: 30, value: store.get("name") ?? me?.name ?? "", autocomplete: "nickname"})
     gate("Watch together", [name, el("button", {className: "main"}, "Join the room"),
-      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "binjy:" + location.href}, "Open in the Binjy app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
+      ...(!APP && /Android/.test(navigator.userAgent) ? [el("a", {className: "quiet", href: "binjy:" + location.href}, "Open in the Mizly app")] : [])], async () => { store.set("name", name.input.value); joinRoom(id, name.input.value) })
   },
 }
 
@@ -627,9 +627,9 @@ function socialError() {
   return code === "access_denied" ? "Sign-in was cancelled." : "That didn't work. If you're new here and have an invite link, open it first, then try again."
 }
 async function setup(state: string) {
-  if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Binjy can only be claimed in its first hour. Restart it, then open this page again.")))
+  if (state === "closed") return show(el("div", {className: "gate"}, logo(), el("h1", {}, "Restart to set up"), el("p", {}, "For safety, a new Mizly can only be claimed in its first hour. Restart it, then open this page again.")))
   const [name, email, password] = accountFields()
-  gate("Set up Binjy", [el("p", {}, "This account will own this Binjy. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
+  gate("Set up Mizly", [el("p", {}, "This account will own this Mizly. You'll add your servers next."), name, email, password, el("button", {className: "main"}, "Create owner account")], async () => {
     await api("/api/auth/setup", {address: location.origin})
     await signUp(name, email, password)
   })
@@ -643,7 +643,7 @@ async function signUp(name: Field, email: Field, password: Field) {
 }
 function login() {
   if (location.hash.startsWith("#/room/")) try { sessionStorage.setItem("invited", location.hash) } catch {}   // making an account or signing in with Google leaves this page
-  return welcome("Binjy", "Sign in to start watching.", (error, back) => {
+  return welcome("Mizly", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
     gate("Sign in", [who, password, el("button", {className: "main"}, "Sign in"), ...back, el("a", {href: "#/forgot", className: "quiet"}, "Forgot your password?")], async () => {
       const id = who.input.value.trim(), kind = id.includes("@") ? "email" : "username"
@@ -665,7 +665,7 @@ const personLine = (p: User) => {
   return line({lead: avatar(p.name), title: p.name, sub: [ROLES[p.role] ?? "", p.email, uses(p) || "no server yet"].filter(Boolean).join(", "), onclick: change ? () => {
     const reset: HTMLButtonElement = el("button", {type: "button", onclick: async () => { const d = await api<{reset: string}>("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
     const box = sheet(p.name, el("p", {}, p.email), el("p", {}, [`Joined ${ago(p.joined)}`, p.seen && `last here ${ago(p.seen)}`, plural(p.servers ?? 0, "server", "servers") + " connected"].filter(Boolean).join(", ")),
-      ...(me!.role === "owner" ? [group(option("Admin", "Can see how busy Binjy is, invite, and look after members", el("input", {type: "checkbox", role: "switch", checked: p.role === "admin", onchange: e => { const on = e.target.checked; api("/api/people", {id: p.id, admin: on}).then(() => { p.role = on ? "admin" : "member" }).catch(fail) }})))] : []),
+      ...(me!.role === "owner" ? [group(option("Admin", "Can see how busy Mizly is, invite, and look after members", el("input", {type: "checkbox", role: "switch", checked: p.role === "admin", onchange: e => { const on = e.target.checked; api("/api/people", {id: p.id, admin: on}).then(() => { p.role = on ? "admin" : "member" }).catch(fail) }})))] : []),
       reset, sureButton(`Remove ${p.name}`, "Tap again to remove them", () => api("/api/people", {remove: p.id}).then(() => refresh(box))))
     box.addEventListener("close", () => route())
   } : null})
@@ -677,7 +677,7 @@ function inviteSheet() {
 }
 
 // ---------- media servers
-const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Binjy on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
+const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Mizly on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
   emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
 function serverLine(c: Server, everyone?: User[]) {
   const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
@@ -698,7 +698,7 @@ function serverSheet(c: Server, everyone?: User[]) {
     draw()
   }
   draw()
-  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Binjy app for Windows or Android is open in the same home") : "", ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
+  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Mizly app for Windows or Android is open in the same home") : "", ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
@@ -717,22 +717,22 @@ function nearby(kind?: ServerType) {
 }
 function connectForm(kind: ServerType, at = "") {
   const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : HOME ? `The address you use at home works too${OWN ? "" : ". If your browser asks to look on your network, choose Allow"}` : "The address you open it at in a browser")
-  const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Binjy doesn't keep it.")
+  const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Mizly doesn't keep it.")
   show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
-    const there = await HOME?.who(address.input.value).catch(() => null)   // Binjy itself may be somewhere else
+    const there = await HOME?.who(address.input.value).catch(() => null)   // Mizly itself may be somewhere else
     await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
   }), ...(at ? [] : [nearby(kind)]))
   if (at) who.input.focus()
 }
 async function startPlex() {
-  // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Binjy does.
-  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Binjy", "X-Plex-Client-Identifier": "binjy-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+  // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
+  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "binjy-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
   history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
-  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Binjy", forwardUrl: back})
+  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", forwardUrl: back})
 }
 async function pickPlex(key: string) {
   type Found = {id: string, name: string, owned: boolean}
@@ -743,7 +743,7 @@ async function pickPlex(key: string) {
     await new Promise(r => setTimeout(r, 1000))
   }
   const sorry = (title: string, text: string) => () => show(el("div", {className: "empty"}, el("h1", {}, title), el("p", {}, text), el("a", {href: "#/connect/plex", className: "main"}, "Try again")))
-  if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Binjy.")
+  if (!d.approved) return sorry("Plex didn't approve", "Sign in on Plex's site and allow Mizly.")
   if (!d.servers.length) return sorry("No Plex servers", "That Plex account has no servers of its own and none shared with it.")
   const note = el("p", {role: "status"}), several = d.servers.length > 1
   const rows = d.servers.map(s => {
@@ -815,7 +815,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
       ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : []))]),
+        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "binjy:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
@@ -865,8 +865,8 @@ function settingLines(all: Settings) {
   return [signUps,
     line({lead: pic("link"), title: "Main address", sub: s.address, onclick: () => {
       const here = location.origin
-      const box: HTMLDialogElement = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Binjy at the new address and come back here."),
-        ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Binjy runs.")]
+      const box: HTMLDialogElement = sheet("Main address", el("code", {}, s.address), el("p", {}, "Used in invite links and for Google. To change it, open Mizly at the new address and come back here."),
+        ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Mizly runs.")]
           : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
     }}),
     line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {

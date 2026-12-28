@@ -1,6 +1,6 @@
 package main
 
-// Binjy inside an app: one person, on their own device, without accounts. It stands in for the sign-in service.
+// Mizly inside an app: one person, on their own device, without accounts. It stands in for the sign-in service.
 // The app starts this program, and the program stops when the app does.
 
 import (
@@ -38,7 +38,7 @@ type local struct {
 	mu   sync.Mutex
 	file string
 	lock cipher.AEAD
-	key  string // the app's page shows this, so nothing else on the device can use this Binjy
+	key  string // the app's page shows this, so nothing else on the device can use this Mizly
 	has  struct {
 		ID          string          `json:"id"` // Plex knows this device by it
 		Connections []*kept         `json:"connections"`
@@ -186,7 +186,7 @@ func (l *local) answer(what, cookie string, body []byte) (any, error) {
 		}
 		return object{"connections": all}, nil
 	}
-	return nil, userError("This isn't there without a Binjy server")
+	return nil, userError("This isn't there without a Mizly server")
 }
 
 // settle picks the best address of each server that has several, because a laptop or phone isn't always at home.

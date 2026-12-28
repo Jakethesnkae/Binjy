@@ -1,6 +1,6 @@
 package main
 
-// A media server at home that Binjy can't reach from where it runs. The person's own apps, open in that home, fetch from it instead.
+// A media server at home that Mizly can't reach from where it runs. The person's own apps, open in that home, fetch from it instead.
 // Such a server's address looks like http://192-168-1-20-8096.its-id.home.binjy. The apps look there first, and then for the id,
 // so it stays right when the server gets another number on the network.
 // Menus and pictures come this way. Films go straight from the server to whoever is in that home, and only come this way for the rest, in pieces.
@@ -33,7 +33,7 @@ const (
 
 var (
 	homeID     = regexp.MustCompile(`^[\w-]{6,80}$`) // the apps check for the same
-	errNotHome = userError("This server only answers inside its own home. Open Binjy there, in the app for Windows or Android or in Chrome or Edge")
+	errNotHome = userError("This server only answers inside its own home. Open Mizly there, in the app for Windows or Android or in Chrome or Edge")
 	helpers    = relays{open: map[string][]*helper{}, asked: map[string]question{}}
 )
 

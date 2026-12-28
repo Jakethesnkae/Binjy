@@ -100,7 +100,7 @@ func (s *newPages) save() { // call with mu held
 // open checks who signed the pages before it looks at anything in them. The signature comes first, then a zip file.
 func (s *newPages) open(data []byte) (fs.FS, made, error) {
 	if len(data) < ed25519.SignatureSize || !ed25519.Verify(s.signer, data[ed25519.SignatureSize:], data[:ed25519.SignatureSize]) {
-		return nil, made{}, errors.New("these pages aren't signed by Binjy")
+		return nil, made{}, errors.New("these pages aren't signed by Mizly")
 	}
 	data = data[ed25519.SignatureSize:]
 	pages, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))

@@ -33,7 +33,7 @@ Done when: each of these plays a whole film without help.
 ## 2. H.265 and big films in the browser
 
 - [ ] Say what would make this film direct on this very browser: Microsoft's extension, another browser, or the app
-- [ ] "Open in Binjy": the same film at the same second in the Windows or Android app
+- [ ] "Open in Mizly": the same film at the same second in the Windows or Android app
 - [ ] TrueHD, DTS and Dolby Digital decoded in the page, so the server doesn't have to touch the file
 - [ ] MKV read by the page where the browser can't open it
 - [ ] HDR colors done on the graphics card where the browser gets them wrong
@@ -70,5 +70,5 @@ Done when: strangers can sign up without it getting slow or anyone seeing what i
 ## Not planned
 
 - An H.265 decoder that runs on the processor in the page: it was too heavy and is out
-- Storing media on Binjy's server
+- Storing media on Mizly's server
 - Live TV, music and downloads

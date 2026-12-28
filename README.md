@@ -1,4 +1,4 @@
-# Binjy
+# Mizly
 
 Browse, search and play Plex, Jellyfin, Emby and Silo in one place, and watch in sync with friends. Make an account at
 [app.metadb.net](https://app.metadb.net) and connect your own servers.
@@ -14,10 +14,10 @@ Point `app.metadb.net` at a Debian or Ubuntu server with Docker, then run this t
 curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/install.sh | sudo bash
 ```
 
-It builds Binjy, keeps everything in `/home/Binjy`, and puts nginx with https in front. On a server that runs MetaDB, it uses MetaDB's nginx
+It builds Mizly, keeps everything in `/home/Mizly`, and puts nginx with https in front. On a server that runs MetaDB, it uses MetaDB's nginx
 instead of a second one, and leaves MetaDB's own settings alone. Certbot accepts the terms of Let's Encrypt for you.
 
-Open `https://app.metadb.net` right away and create the owner account: a new Binjy belongs to whoever opens it first. After an hour without an
+Open `https://app.metadb.net` right away and create the owner account: a new Mizly belongs to whoever opens it first. After an hour without an
 owner it locks until `sudo docker restart binjy`.
 
 To update, run it again. For another address, put it in front of `bash`: `sudo BINJY_SITE=watch.example.com bash`.
@@ -26,11 +26,11 @@ Everything else is on the page:
 
 - **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
-- **Admin:** how many people use Plex, Jellyfin, Emby and Silo, how busy Binjy is now and was in the last 7 days, how titles play and on which screens, how much video went through it or straight from the media servers (an estimate), how the computer is doing, and *Anyone can create an account*, which is on at first. When it's off, people need an invite.
+- **Admin:** how many people use Plex, Jellyfin, Emby and Silo, how busy Mizly is now and was in the last 7 days, how titles play and on which screens, how much video went through it or straight from the media servers (an estimate), how the computer is doing, and *Anyone can create an account*, which is on at first. When it's off, people need an invite.
 - **Admin, People:** invites that work once for 7 days, password reset links, removing people, and who else is an admin.
-- **Admin, This Binjy:** the main address, Google sign-in and email, only for the owner.
+- **Admin, This Mizly:** the main address, Google sign-in and email, only for the owner.
 
-`/home/Binjy` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
+`/home/Mizly` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
 
 Each person also has their own theme, starting page, playback quality, languages, shortcuts and library order under Settings, saved to their account.
 They can be exported to a file and imported again. Settings, About shows the version and, for the owner, whether GitHub has a newer one.
@@ -47,23 +47,23 @@ Everyone else can only add servers on the public internet. When sign-ups are off
 
 Check that `PUBLIC_URL` (`sudo docker inspect binjy`) is exactly the address you open. It overrides the saved main address. Forgotten owner password: use **Forgot your password?**, then find the link in `docker logs binjy` if email isn't set up.
 
-`TRUST_PROXY=1` counts sign-in attempts per visitor, from the `X-Forwarded-For` that nginx sets. Leave it out if nothing is in front of Binjy.
+`TRUST_PROXY=1` counts sign-in attempts per visitor, from the `X-Forwarded-For` that nginx sets. Leave it out if nothing is in front of Mizly.
 `PORT` and `DATA_DIR` can also be changed.
 
 ## Where to run it
 
-Binjy handles sign-in, browsing and rooms. Video goes straight from your media server to the viewer, or through Binjy where that can't be done:
+Mizly handles sign-in, browsing and rooms. Video goes straight from your media server to the viewer, or through Mizly where that can't be done:
 
 | Who is watching | Where the video comes from |
 |---|---|
-| Someone who connected the media server with their own login | Straight from it, if it has a public address (`https`, when Binjy has that too) |
-| The same person, but their browser can't reach the server | Through Binjy, by itself |
+| Someone who connected the media server with their own login | Straight from it, if it has a public address (`https`, when Mizly has that too) |
+| The same person, but their browser can't reach the server | Through Mizly, by itself |
 | Someone in a watch-together room who has their own login to that server | Straight from it too. The room only carries the remote |
-| Someone a server is shared with, or someone in a room without a login of their own on that server | Through Binjy, because going straight there would hand them the owner's login |
-| Any server on a private network | Through Binjy, which then runs on that network too |
+| Someone a server is shared with, or someone in a room without a login of their own on that server | Through Mizly, because going straight there would hand them the owner's login |
+| Any server on a private network | Through Mizly, which then runs on that network too |
 
-So with a public Plex, Jellyfin, Emby or Silo, Binjy can run on a small host elsewhere, and friends who connect with their own logins cost it no video
-traffic, in rooms too. Shared servers and people without a login on that server do. The player says "direct" next to the time when Binjy isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Binjy.
+So with a public Plex, Jellyfin, Emby or Silo, Mizly can run on a small host elsewhere, and friends who connect with their own logins cost it no video
+traffic, in rooms too. Shared servers and people without a login on that server do. The player says "direct" next to the time when Mizly isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Mizly.
 
 ## The Android app
 
@@ -76,20 +76,20 @@ The Windows and Android apps look for Emby, Jellyfin and Silo on the same networ
 
 ## Playing from home
 
-When you're home, films come straight from the server on your own network and don't leave the house. If it doesn't answer there, Binjy uses its outside address.
+When you're home, films come straight from the server on your own network and don't leave the house. If it doesn't answer there, Mizly uses its outside address.
 
 - The Windows and Android apps find the server by themselves. This works for Plex, Jellyfin, Emby and Silo.
 - In Chrome and Edge, add the server with its home address, like `192.168.1.20:8096`, and choose *Allow* when the browser asks to look on your network. This works for Jellyfin, Emby and Silo.
 - Safari doesn't allow this, and Firefox may not either.
 - A browser never asks for this by itself. To play Plex over your home network in a browser, turn on *Use my home network* under Settings, Video playback. Tick that the browser should remember it.
   Until then, films come over the server's internet address.
-- Plex works from home in any browser that can open its `plex.direct` address. Binjy keeps that address when you sign in with Plex, so servers added before December 27, 2026 have to be added once more.
+- Plex works from home in any browser that can open its `plex.direct` address. Mizly keeps that address when you sign in with Plex, so servers added before December 27, 2026 have to be added once more.
 
-Plex shows whoever plays it as local or remote by who talks to it. So the playing device asks Plex for the film and reports progress itself, for someone's own server that it can reach. Otherwise Binjy does,
-and Plex shows Binjy's address.
+Plex shows whoever plays it as local or remote by who talks to it. So the playing device asks Plex for the film and reports progress itself, for someone's own server that it can reach. Otherwise Mizly does,
+and Plex shows Mizly's address.
 
-A server without an outside address works too. Binjy then reaches it by way of one of your own screens in that home: the app, or Binjy in Chrome or Edge. While one is open there, the server also
-works in every other browser and away from home. Films then go through Binjy, so they need its bandwidth and your home's upload.
+A server without an outside address works too. Mizly then reaches it by way of one of your own screens in that home: the app, or Mizly in Chrome or Edge. While one is open there, the server also
+works in every other browser and away from home. Films then go through Mizly, so they need its bandwidth and your home's upload.
 
 A home address is only used after a server with the right id has answered there. In Docker, the apps can only find a server by themselves if its search port is open too: `7359/udp` for Emby and
 Jellyfin, `32414/udp` for Plex, or host networking. This needs https, which `install.sh` sets up.
@@ -102,7 +102,7 @@ picture, sound and subtitle settings are under *Settings, Video playback*, and s
 
 ## Without a server
 
-The coming apps carry Binjy inside them, so they work without app.metadb.net. With `BINJY_LOCAL=1` this program runs for one person on their own
+The coming apps carry Mizly inside them, so they work without app.metadb.net. With `BINJY_LOCAL=1` this program runs for one person on their own
 device: no accounts, only reachable from that device, and only by the app that started it. It prints the address to open, and stops when the app does.
 What it keeps, such as sign-ins to media servers, is locked with the key in `BINJY_KEY`.
 
@@ -113,14 +113,14 @@ Raise `level` in `pages.go` when pages start to need something new from this pro
 
 ## Your other screens
 
-Open Binjy on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same
+Open Mizly on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same
 spot: TVs and computers start by themselves, phones and tablets ask first. Several screens can play at once, saved as a group if you like, and play,
-pause and skipping reach all of them. While something plays elsewhere, a bar at the bottom opens **Binjy Control**, a remote with position,
-volume, speed, quality, audio and subtitles. A screen has to have Binjy open to be listed. Its name is under Settings, General.
+pause and skipping reach all of them. While something plays elsewhere, a bar at the bottom opens **Mizly Control**, a remote with position,
+volume, speed, quality, audio and subtitles. A screen has to have Mizly open to be listed. Its name is under Settings, General.
 
 ## Home page
 
-A title that several of your servers have shows up once. Binjy knows it by its TMDB, IMDb or TVDB number, or by name and year if there is none. It plays from
+A title that several of your servers have shows up once. Mizly knows it by its TMDB, IMDb or TVDB number, or by name and year if there is none. It plays from
 the server that's highest under Settings, Media servers. If that one doesn't work, the next one takes over, and your place is kept the same on all of them.
 A show also lists the episodes that only another server has. Under Libraries, the ones with the same name on several
 servers are one, sorted together. Any other name, like Anime, keeps its own tab.
@@ -130,7 +130,7 @@ continue watching and recently added for each library.
 
 ## Playback
 
-Binjy asks each browser what it can play, then picks the quickest way that works:
+Mizly asks each browser what it can play, then picks the quickest way that works:
 
 1. **Original:** the file is sent as it is. This includes MKV in browsers that open it, such as current Chrome.
 2. **Copied:** the server copies the video and only repackages it, or changes the sound.
@@ -140,7 +140,7 @@ The player shows which one it used and how long it took to start, next to the ti
 the player switches to a converted version by itself.
 
 Text subtitles (SRT, ASS, WebVTT) are drawn by the browser over the video, with the styling, positions and fonts from the file, so they don't
-force a conversion. For a Plex file with built-in subtitles, Binjy reads through the file once to collect them. That is quick
+force a conversion. For a Plex file with built-in subtitles, Mizly reads through the file once to collect them. That is quick
 when it runs on the same network as Plex, and lines appear as they are found. Picture subtitles (PGS, VobSub) still have to be converted into the video,
 as do all subtitles on iPhones.
 
@@ -150,7 +150,7 @@ left off, but watching here doesn't yet update your place on the server.
 
 ## On Android and Android TV
 
-The app is in [Binjy for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
+The app is in [Mizly for Android](https://github.com/Jakethesnkae/Binjy-android). It shows these same pages full screen, and on a TV the arrows of the
 remote move around in them (`ui/remote.ts`).
 
 ## Watching
@@ -167,7 +167,7 @@ remote move around in them (`ui/remote.ts`).
 
 ## Watch together
 
-Open a title, press **Watch together**, then **Invite**. Everyone in it needs an account on this Binjy: who opens the link without one signs in or makes an account first. They only see what the room is watching, also when they don't have that server.
+Open a title, press **Watch together**, then **Invite**. Everyone in it needs an account on this Mizly: who opens the link without one signs in or makes an account first. They only see what the room is watching, also when they don't have that server.
 
 - **Lobby:** everyone gathers and says when they're ready. The host starts, or picks something else without needing a new link.
 - **Same moment:** the video starts once everyone has it loaded, and skipping waits for everyone again. If someone's connection runs dry, the room pauses
@@ -175,7 +175,7 @@ Open a title, press **Watch together**, then **Invite**. Everyone in it needs an
 - **The remote:** everyone can play, pause and skip, unless the host turns that off.
 - **Next episode:** when an episode ends, the next one starts by itself after 10 seconds, as long as the host is there. The host can press **Stay here**.
 
-Rooms end 12 hours after the last person leaves, or when Binjy restarts.
+Rooms end 12 hours after the last person leaves, or when Mizly restarts.
 
 ## Security
 
@@ -186,7 +186,7 @@ Rooms end 12 hours after the last person leaves, or when Binjy restarts.
   Nobody else's ever is.
 - While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
 - At most 500 Mbps of video goes through this server at once. Above 60% of that, new viewers get 720p, and when it's full nobody new can start; whoever is watching stays in. Films that play straight from a media server don't count. To change it, run `install.sh` with `BINJY_VIDEO_MBPS` set.
-- Binjy remembers who's signed in for up to 30 seconds. Signing out counts at once, but someone who changed their password elsewhere can stay in that long.
+- Mizly remembers who's signed in for up to 30 seconds. Signing out counts at once, but someone who changed their password elsewhere can stay in that long.
 - The owner is the first account. They can make others admins, who can invite, remove and reset members, and open or close sign-ups. Admins can't
   change the owner or each other, share the owner's servers, or see the mail and Google settings.
 

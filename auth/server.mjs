@@ -1,4 +1,4 @@
-// Binjy's accounts, saved servers and settings. Better Auth handles signing in.
+// Mizly's accounts, saved servers and settings. Better Auth handles signing in.
 // The Go server starts this and is the only thing that can reach it.
 import {createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual} from "node:crypto"
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs"
@@ -65,7 +65,7 @@ function invite(note, role, hours) {
 const cookie = (headers, name) => (headers?.get("cookie") ?? "").split("; ").find(c => c.startsWith(name + "="))?.slice(name.length + 1) ?? ""
 const inviteCookie = token => ({"Set-Cookie": `invite=${token}; Path=/api/auth; Max-Age=3600; HttpOnly; SameSite=Lax${address().startsWith("https:") ? "; Secure" : ""}`})
 
-// A new Binjy belongs to whoever opens it first, so that only works for an hour after starting.
+// A new Mizly belongs to whoever opens it first, so that only works for an hour after starting.
 const setupEnds = Date.now() + 3600e3
 const isNew = () => !one("SELECT 1 FROM user")
 
@@ -76,7 +76,7 @@ const wanted = new Map()   // reset links the owner asked for, by email address
 async function sendReset({user, token}) {
   const link = `${address()}/#/reset/${token}`, give = wanted.get(user.email), m = setting("mail")
   if (give) return give(link)
-  if (m) await transport(m).sendMail({from: m.from, to: user.email, subject: "Reset your Binjy password",
+  if (m) await transport(m).sendMail({from: m.from, to: user.email, subject: "Reset your Mizly password",
     text: `Choose a new password here: ${link}\nIf you didn't ask for this, ignore it.`})
   else console.log(`Email isn't set up, so pass this on yourself.\nPassword reset for ${user.email}: ${link}`)
 }
@@ -87,7 +87,7 @@ let better
 async function build() {
   const google = setting("google"), base = address()
   auth = betterAuth({
-    appName: "Binjy",
+    appName: "Mizly",
     baseURL: base,
     secret,
     database: db,
@@ -253,7 +253,7 @@ export const server = createServer(async (req, res) => {
     if (path === "/api/auth/options") return send(res, 200, {google: !!setting("google"), open: open(), setup: isNew() && (Date.now() < setupEnds ? "open" : "closed")})
     const json = req.method === "POST" && req.headers["content-type"]?.startsWith("application/json")
     if (path === "/api/auth/setup" && json) {
-      if (!isNew() || Date.now() > setupEnds) return send(res, 403, {message: "Binjy is already set up"})
+      if (!isNew() || Date.now() > setupEnds) return send(res, 403, {message: "Mizly is already set up"})
       const origin = new URL(text((await read(req)).address)).origin
       if (new URL(origin).host !== req.headers["x-site-host"]) return send(res, 400, {message: "Bad request"})
       set("address", origin)

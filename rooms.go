@@ -185,7 +185,7 @@ func (h *Hub) roomTitle(key string) (roomTitle, error) {
 }
 
 // JoinPlay starts the room's title for one member. Someone with their own sign-in to the same media server gets
-// the video straight from it, so the room itself only carries the remote. Everyone else gets it through Binjy.
+// the video straight from it, so the room itself only carries the remote. Everyone else gets it through Mizly.
 func (h *Hub) JoinPlay(ctx context.Context, room string, w Want, mine sources) (any, error) {
 	t, err := h.roomTitle(room)
 	if err != nil {

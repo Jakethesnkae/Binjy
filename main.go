@@ -1,4 +1,4 @@
-// Binjy: browse, play and watch together across Plex, Jellyfin, Emby and Silo.
+// Mizly: browse, play and watch together across Plex, Jellyfin, Emby and Silo.
 package main
 
 import (
@@ -194,7 +194,7 @@ func (a *App) passOn(path string) userHandler {
 			}
 			if address, given := body["address"]; given { // only ever the one they are using right now, so it can't lock anyone out
 				if at, err := url.Parse(fmt.Sprint(address)); err != nil || at.Host != r.Host || !isHTTP(at.String()) {
-					return nil, userError("Open Binjy at that address first")
+					return nil, userError("Open Mizly at that address first")
 				}
 			}
 			delete(body, "add") // servers are added through /api/connect, which checks them
@@ -399,7 +399,7 @@ func (a *App) routes() http.Handler {
 func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 	var at struct {
 		Place
-		From string // how the video reaches them: "direct", "home", or "" for through Binjy
+		From string // how the video reaches them: "direct", "home", or "" for through Mizly
 	}
 	if err := read(w, r, &at); err != nil {
 		return nil, err
@@ -418,7 +418,7 @@ func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 	var at struct {
 		Place
-		From string // how the video reaches them: "direct", "home", or "" for through Binjy
+		From string // how the video reaches them: "direct", "home", or "" for through Mizly
 	}
 	if err := read(w, r, &at); err != nil {
 		return nil, err
@@ -491,7 +491,7 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 		}
 	}
 	if len(ask) == 0 {
-		return nil, userError("Someone shares this server with you in Binjy, so only they can change this")
+		return nil, userError("Someone shares this server with you in Mizly, so only they can change this")
 	}
 	if _, failed := gather(r.Context(), ask); len(failed) == len(ask) {
 		return nil, userError(failed[0].Server + ": " + failed[0].Error)
@@ -629,7 +629,7 @@ func main() {
 	app := &App{hub: newHub(), pins: map[string]*plexPin{}, trustProxy: os.Getenv("TRUST_PROXY") == "1"}
 	on, err := app.start(ctx, stop)
 	if err != nil {
-		log.Fatal("Binjy couldn't start: ", err)
+		log.Fatal("Mizly couldn't start: ", err)
 	}
 	web := &http.Server{Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -683,6 +683,6 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 	a.pages = newPagesIn(env("DATA_DIR", "data"), env("BINJY_PAGES", githubPages))
 	a.pages.copies = true
 	go a.pages.keepLooking(ctx, 10*time.Minute)
-	log.Print("Binjy on port ", env("PORT", "8000"))
+	log.Print("Mizly on port ", env("PORT", "8000"))
 	return net.Listen("tcp", ":"+env("PORT", "8000"))
 }

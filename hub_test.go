@@ -866,7 +866,7 @@ func TestDirect(t *testing.T) {
 		return play.direct(t.Context())
 	}
 	if got := link(c, 0); got != "" {
-		t.Error("a server on a private network must go through Binjy: ", got)
+		t.Error("a server on a private network must go through Mizly: ", got)
 	}
 	alsoPublic = strings.TrimPrefix(at, "http://")
 	defer func() { alsoPublic = "" }()
@@ -1434,7 +1434,7 @@ func TestDevices(t *testing.T) {
 	until("two screens still", again, func(n news) bool { return len(n.Devices) == 2 })
 }
 
-// An app hears servers on its network. Only those that Binjy can use too are shown, each once, and invited people can't look around in the owner's home.
+// An app hears servers on its network. Only those that Mizly can use too are shown, each once, and invited people can't look around in the owner's home.
 func TestNear(t *testing.T) {
 	w := newWorld(t)
 	says := func(what string) string {
@@ -1537,7 +1537,7 @@ func TestScreens(t *testing.T) {
 	}
 }
 
-// A server at home that Binjy can't reach is asked by way of the person's own app, and by nobody else's.
+// A server at home that Mizly can't reach is asked by way of the person's own app, and by nobody else's.
 func TestRelay(t *testing.T) {
 	w := newWorld(t)
 	old := answerTime

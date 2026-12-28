@@ -121,7 +121,7 @@ func addresses(typed string) ([]string, error) {
 	return tries, nil
 }
 
-// near keeps the servers that Binjy can use, of those an app says it heard on its own network: the ones Binjy reaches by itself,
+// near keeps the servers that Mizly can use, of those an app says it heard on its own network: the ones Mizly reaches by itself,
 // and those that the app will have to fetch from.
 func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	type server struct {
@@ -217,10 +217,10 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	if err != nil {
 		if p, _ := url.Parse(tries[0]); p != nil {
 			if ip, no := netip.ParseAddr(p.Hostname()); no == nil && !publicAddress(ip) {
-				return nil, userError("Binjy couldn't reach that home address. If your browser asks to look on your network, choose Allow. If it doesn't ask, add the server in Chrome, Edge or the Binjy app while you're home")
+				return nil, userError("Mizly couldn't reach that home address. If your browser asks to look on your network, choose Allow. If it doesn't ask, add the server in Chrome, Edge or the Mizly app while you're home")
 			}
 		}
-		return nil, userError("No media server answered at that address. Check it, and that Binjy can reach it")
+		return nil, userError("No media server answered at that address. Check it, and that Mizly can reach it")
 	}
 	if c.Name == "" {
 		c.Name = strings.ToUpper(kind[:1]) + kind[1:]
@@ -234,7 +234,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	}
 	// A device of its own per connection, so signing in here never signs another connection out.
 	h := http.Header{}
-	who := `MediaBrowser Client="Binjy", Device="Binjy", DeviceId="` + rand.Text() + `", Version="3.0"`
+	who := `MediaBrowser Client="Mizly", Device="Mizly", DeviceId="` + rand.Text() + `", Version="3.0"`
 	h.Set("Authorization", who)
 	h.Set("X-Emby-Authorization", who)
 	err = fetch(ctx, c.client(), "POST", c.URL+"/Users/AuthenticateByName", h, object{"Username": username, "Pw": password}, &in)
@@ -251,11 +251,11 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	return a.save(ctx, u, c, in.User.Name)
 }
 
-// ---------- Plex: the person approves Binjy on Plex's own site
+// ---------- Plex: the person approves Mizly on Plex's own site
 
 func plexHeaders(client, token string) http.Header {
 	h := http.Header{}
-	h.Set("X-Plex-Product", "Binjy")
+	h.Set("X-Plex-Product", "Mizly")
 	h.Set("X-Plex-Client-Identifier", client)
 	if token != "" {
 		h.Set("X-Plex-Token", token)
@@ -264,7 +264,7 @@ func plexHeaders(client, token string) http.Header {
 }
 
 func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
-	var answer struct { // Plex shows people who asked for a sign-in, so their browser does that. If it couldn't, Binjy does
+	var answer struct { // Plex shows people who asked for a sign-in, so their browser does that. If it couldn't, Mizly does
 		ID   int
 		Code string
 	}
@@ -415,7 +415,7 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 	s := servers[at]
 	home := s.atHome()
 	address, err := a.lookFor(u, pin, s)()
-	for _, at := range home { // Binjy can't get there, but the person's own app may be in the same home
+	for _, at := range home { // Mizly can't get there, but the person's own app may be in the same home
 		p, bad := url.Parse(at)
 		if err == nil || bad != nil || p.Scheme != "http" || len(helpers.of(u.ID)) == 0 {
 			continue
@@ -511,7 +511,7 @@ func findPlex(u *User, client string, s plexServer) (string, error) {
 	return "", userError(unreached(s, direct, relay))
 }
 
-// unreached says why none of a server's addresses worked, as far as Binjy can tell. It never names an address.
+// unreached says why none of a server's addresses worked, as far as Mizly can tell. It never names an address.
 func unreached(s plexServer, direct, relay error) string {
 	who := "Its owner needs to"
 	if s.Owned {
@@ -545,5 +545,5 @@ func unreached(s plexServer, direct, relay error) string {
 	case errors.Is(why, syscall.ENETUNREACH), errors.Is(why, syscall.EHOSTUNREACH):
 		reason = "there's no route to its address"
 	}
-	return s.Name + " is online, but Binjy's server couldn't connect: " + reason + ". " + who + " check Remote Access in Plex, or the domain there under Network, Custom server access URLs"
+	return s.Name + " is online, but Mizly's server couldn't connect: " + reason + ". " + who + " check Remote Access in Plex, or the domain there under Network, Custom server access URLs"
 }

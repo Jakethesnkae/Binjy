@@ -17,15 +17,16 @@ jobs:
           sudo ss -ltnp "( sport = :80 or sport = :443 )"
           [ ${{ matrix.where }} = alone ] || sudo sh test/beside.sh
           run() { sudo --preserve-env=BINJY_REPO,BINJY_REF,BINJY_CERT bash < install.sh; }
-          run; first=$SECONDS; run
+          sudo mkdir /home/Binjy; sudo touch /home/Binjy/kept   # someone who had it when it was called Binjy
+          run; first=$SECONDS; run; sudo test -e /home/Mizly/kept -a ! -e /home/Binjy
           if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve app.metadb.net:80:127.0.0.1 "http://app.metadb.net$1"; }
           else site() { curl -fsk --resolve app.metadb.net:443:127.0.0.1 "https://app.metadb.net$1"; }; fi
           site /api/auth/options; site /player.js | grep -q openPlayer
-          sudo ls /home/Binjy | grep binjy.db
+          sudo ls /home/Mizly | grep binjy.db
           if [ ${{ matrix.where }} = beside ]; then
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
             other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
-            sudo docker rm -f binjy; sudo docker restart metadb-nginx-1; sleep 3; other   # Binjy being off must not take the other site down
+            sudo docker rm -f binjy; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
           echo "::notice::${{ matrix.where }}: first time $first s"
       - if: failure()

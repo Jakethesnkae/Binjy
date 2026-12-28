@@ -1,6 +1,6 @@
 package main
 
-// How busy Binjy has been this week, for the admin page. It says how many, never who or what.
+// How busy Mizly has been this week, for the admin page. It says how many, never who or what.
 
 import (
 	"context"
@@ -19,8 +19,8 @@ const history = 7 * 24 // hours
 type hour struct {
 	At      int64 `json:"at"`      // hours since 1970
 	Peak    int   `json:"peak"`    // the most people watching at once
-	Carried int64 `json:"carried"` // bytes of video through Binjy
-	// Straight is about how many bytes went from media servers to viewers without Binjy, by way and kind of server ("direct plex").
+	Carried int64 `json:"carried"` // bytes of video through Mizly
+	// Straight is about how many bytes went from media servers to viewers without Mizly, by way and kind of server ("direct plex").
 	Straight map[string]int64 `json:"straight"`
 	Plays    map[string]int   `json:"plays"` // by how they play, on which screen and from which kind of server
 }
@@ -47,7 +47,7 @@ func (h *Hub) watching() int { // call with mu held
 	return n
 }
 
-// report counts a play once, when its player reports for the first time, and what it got without Binjy since the last time.
+// report counts a play once, when its player reports for the first time, and what it got without Mizly since the last time.
 // Nobody but the viewer and the media server sees that video, so it is worked out from the time watched and the file's bitrate.
 func (h *Hub) report(p *Play, at Place, from string, over bool) {
 	h.mu.Lock()
@@ -112,7 +112,7 @@ func (h *Hub) remember(ctx context.Context, file string) {
 	}
 }
 
-// overview is how busy this Binjy is and was.
+// overview is how busy this Mizly is and was.
 func (h *Hub) overview() any {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -134,7 +134,7 @@ func (h *Hub) overview() any {
 		"hours": json.RawMessage(hours), "machine": machine(env("DATA_DIR", "data"))}
 }
 
-// machine is how the computer Binjy runs on is doing. What can't be read stays out.
+// machine is how the computer Mizly runs on is doing. What can't be read stays out.
 func machine(folder string) object {
 	out := object{"cores": runtime.NumCPU()}
 	if raw, err := os.ReadFile("/proc/loadavg"); err == nil {

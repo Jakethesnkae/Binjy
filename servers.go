@@ -31,10 +31,10 @@ type Want struct {
 	Kbps                   int      // 0 for the original, whatever its size
 	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
 	Draw                   bool     // the browser draws text subtitles itself
-	On                     string   // which of Binjy's apps asks: a key of screens
+	On                     string   // which of Mizly's apps asks: a key of screens
 }
 
-// screens is what a media server's own dashboard calls each of Binjy's apps.
+// screens is what a media server's own dashboard calls each of Mizly's apps.
 var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "linux": "Linux app", "android": "Android app", "tv": "Android TV app", "web": "Website"}
 
 // screenOf tells them apart by what they call themselves.
@@ -232,11 +232,11 @@ type Play struct {
 	Pick                           *Pick  // set for a player that opens everything itself
 	on                             Adapter
 	used                           time.Time
-	through                        bool // it has been let through Binjy
+	through                        bool // it has been let through Mizly
 	began                          bool // someone is really watching: its player reported
 	screen                         string
 	kbps                           int       // about how much its video takes
-	from                           string    // "direct" or "home" when the viewer gets it without Binjy
+	from                           string    // "direct" or "home" when the viewer gets it without Mizly
 	last                           Place     // what its player said last
 	heard                          time.Time // and when
 
@@ -327,7 +327,7 @@ func newClient(dialer *net.Dialer) *http.Client {
 
 var (
 	anywhere = newClient(&net.Dialer{Timeout: 10 * time.Second})
-	// outside is for servers that invited people add. Without it, a made-up "server" could make Binjy
+	// outside is for servers that invited people add. Without it, a made-up "server" could make Mizly
 	// read pages from the owner's home network.
 	outside = newClient(&net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ip, err := netip.ParseAddrPort(address)
@@ -412,7 +412,7 @@ func send(ctx context.Context, client *http.Client, method, address string, h ht
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Binjy") // Go's own name is often turned away as a bot
+	req.Header.Set("User-Agent", "Mizly") // Go's own name is often turned away as a bot
 	for k, v := range h {
 		req.Header[k] = v
 	}
@@ -598,7 +598,7 @@ func (p *Plex) Headers(device string) http.Header {
 	h.Set("X-Plex-Token", p.Token)
 	h.Set("X-Plex-Client-Identifier", who)
 	h.Set("X-Plex-Session-Identifier", play) // without it Plex loses track of who reads the file, and stops them after five minutes
-	h.Set("X-Plex-Product", "Binjy")
+	h.Set("X-Plex-Product", "Mizly")
 	on, name := screenName(device)
 	h.Set("X-Plex-Device-Name", name)
 	h.Set("X-Plex-Platform", "Chrome") // Plex converts for what this names, and picks the picture on its dashboard by it
@@ -1242,7 +1242,7 @@ func (e *EmbyFamily) bitrate(w Want) int {
 func (e *EmbyFamily) Headers(device string) http.Header {
 	_, name := screenName(device)
 	id, _ := whoAndPlay(device)
-	who := fmt.Sprintf(`MediaBrowser Client="Binjy", Device="%s", DeviceId="%s", Version="3.0"`, name, id)
+	who := fmt.Sprintf(`MediaBrowser Client="Mizly", Device="%s", DeviceId="%s", Version="3.0"`, name, id)
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
 	if e.Type == "emby" {

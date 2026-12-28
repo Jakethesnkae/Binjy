@@ -1,7 +1,7 @@
 package main
 
-// A person's own screens: each open Binjy tells what it plays, and any of them can tell another what to do.
-// Binjy only passes this on between screens signed in to the same account, and keeps nothing.
+// A person's own screens: each open Mizly tells what it plays, and any of them can tell another what to do.
+// Mizly only passes this on between screens signed in to the same account, and keeps nothing.
 
 import (
 	"encoding/json"

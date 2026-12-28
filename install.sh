@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Starts or updates Binjy on this server (Debian or Ubuntu) and puts it on its address with https:
+# Starts or updates Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
 #   curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Binjy/main/install.sh | sudo bash
-# Everything Binjy keeps is in /home/Binjy. If MetaDB runs here too, its nginx and Certbot serve both.
+# Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
-SITE=${BINJY_SITE:-app.metadb.net} FOLDER=/home/Binjy
+SITE=${BINJY_SITE:-app.metadb.net} FOLDER=/home/Mizly
 REPO=https://github.com/${BINJY_REPO:-Jakethesnkae/Binjy} REF=${BINJY_REF:-main}
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -12,15 +12,15 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
 start_binjy() { # with extra options for docker run
   docker rm -f binjy binjy-https >/dev/null 2>&1 || true
-  [ -e $FOLDER ] || [ ! -e /opt/binjy ] || mv /opt/binjy $FOLDER # where it was kept at first
+  for old in /home/Binjy /opt/binjy; do [ -e $FOLDER ] || [ ! -e $old ] || mv $old $FOLDER; done # from when it was called Binjy
   install -d -o 1000 -g 1000 $FOLDER
   docker run -d --name binjy --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://$SITE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${BINJY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" binjy >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
-  die "Binjy didn't start. See: sudo docker logs binjy"
+  die "Mizly didn't start. See: sudo docker logs binjy"
 }
 
 # ---------- next to MetaDB
-# Binjy is looked up when used, so MetaDB's nginx starts and runs whether or not Binjy does.
+# Mizly is looked up when used, so MetaDB's nginx starts and runs whether or not Mizly does.
 site_config() { # http, or https once there is a certificate
   local pass='        resolver 127.0.0.11 valid=10s ipv6=off;
         set $binjy http://binjy:8000;
@@ -32,7 +32,7 @@ site_config() { # http, or https once there is a certificate
         client_max_body_size 20m;
         proxy_read_timeout 120s;'
   cat <<EOF
-# Binjy, written by its install.sh.
+# Mizly, written by its install.sh.
 server {
     listen 80;
     listen [::]:80;
@@ -65,7 +65,7 @@ beside_metadb() {
   cd $METADB
   exec 9>/run/lock/metadb-update.lock; flock -w 600 9 || die "MetaDB is still updating. Try again in a few minutes"
   local extra=docker-compose.override.yml compose="docker compose" inside="docker compose exec -T nginx"
-  ! [ -e $extra ] || grep -q "written by Binjy's install.sh" $extra || die "$METADB/$extra already exists. Add Binjy to it by hand"
+  ! [ -e $extra ] || grep -Eq "written by (Mizly|Binjy)'s install.sh" $extra || die "$METADB/$extra already exists. Add Mizly to it by hand"
   has_cert() { $inside test -f "/etc/letsencrypt/live/$SITE/fullchain.pem"; }
 
   say "Connecting $SITE to MetaDB's nginx"
@@ -75,7 +75,7 @@ beside_metadb() {
     docker compose cp binjy.conf nginx:/etc/nginx/conf.d/binjy.conf >/dev/null 2>&1
     $inside nginx -t || { $inside rm -f /etc/nginx/conf.d/binjy.conf; rm binjy.conf; die "MetaDB's nginx didn't accept the settings. Nothing was changed"; }
     cat >$extra <<EOF
-# Binjy at $SITE, next to MetaDB. This file was written by Binjy's install.sh.
+# Mizly at $SITE, next to MetaDB. This file was written by Mizly's install.sh.
 services:
   nginx:
     volumes:
@@ -84,7 +84,7 @@ services:
     environment:
       ANALYTICS_DOMAIN: \${ANALYTICS_DOMAIN:-} $SITE
 EOF
-    $compose up -d --no-deps nginx certbot || { rm -f $extra binjy.conf; $compose up -d --no-deps nginx certbot; die "MetaDB's nginx didn't come back with Binjy, so it was put back as it was"; }
+    $compose up -d --no-deps nginx certbot || { rm -f $extra binjy.conf; $compose up -d --no-deps nginx certbot; die "MetaDB's nginx didn't come back with Mizly, so it was put back as it was"; }
   fi
 
   if ! has_cert; then
@@ -105,7 +105,7 @@ EOF
 # ---------- on its own
 alone() {
   say "Setting up nginx"
-  if [ -n "$(ss -Hltn 'sport = :80')" ] && ! systemctl -q is-active nginx; then die "something else already uses port 80, so nginx can't. Binjy itself is running on port 8842"; fi
+  if [ -n "$(ss -Hltn 'sport = :80')" ] && ! systemctl -q is-active nginx; then die "something else already uses port 80, so nginx can't. Mizly itself is running on port 8842"; fi
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q && apt-get install -y -q nginx certbot python3-certbot-nginx curl
   if [ ! -s /etc/nginx/conf.d/binjy.conf ]; then
@@ -119,8 +119,8 @@ alone() {
 main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
-  say "Building Binjy. The first time takes a few minutes"
-  local commit # for the version under Settings, About; Binjy works without it
+  say "Building Mizly. The first time takes a few minutes"
+  local commit # for the version under Settings, About; Mizly works without it
   commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${BINJY_REPO:-Jakethesnkae/Binjy}/commits/$REF" || true)
   docker build -t binjy --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then start_binjy --network metadb_default; beside_metadb

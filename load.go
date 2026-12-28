@@ -1,6 +1,6 @@
 package main
 
-// What keeps Binjy quick and standing with thousands of people on it.
+// What keeps Mizly quick and standing with thousands of people on it.
 
 import (
 	"context"
@@ -98,7 +98,7 @@ func (v *visitors) leave(cookie string) {
 	delete(v.known, sha256.Sum256([]byte(cookie)))
 }
 
-// ---------- video that has to come through Binjy
+// ---------- video that has to come through Mizly
 
 // meter knows how much video went through here in the last half minute. A film loads ahead in bursts, so a shorter time says little.
 type meter struct {
@@ -127,7 +127,7 @@ func (m *meter) add(now time.Time, n int64) int64 { // call with 0 to only look;
 	return total * 8 / int64(len(m.sums)) / 1e6
 }
 
-// videoMost is how many megabits a second of video may go through Binjy, so it never fills the connection that everyone's pages need.
+// videoMost is how many megabits a second of video may go through Mizly, so it never fills the connection that everyone's pages need.
 var videoMost = func() int64 {
 	if n, err := strconv.ParseInt(os.Getenv("VIDEO_MBPS"), 10, 64); err == nil && n > 0 {
 		return n
@@ -135,7 +135,7 @@ var videoMost = func() int64 {
 	return 500
 }()
 
-const errFull = userError("Too many people are watching through Binjy right now. Try again in a few minutes. Servers this device can reach directly still work")
+const errFull = userError("Too many people are watching through Mizly right now. Try again in a few minutes. Servers this device can reach directly still work")
 
 // room says how much is left: "" for enough, "low" for only smaller video, "full" for none for anyone new.
 func (h *Hub) room() string {
@@ -148,7 +148,7 @@ func (h *Hub) room() string {
 	return ""
 }
 
-// admit lets a play go on through Binjy. Whoever is already watching always may.
+// admit lets a play go on through Mizly. Whoever is already watching always may.
 func (h *Hub) admit(p *Play) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

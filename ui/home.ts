@@ -2,7 +2,7 @@
 // Chrome and Edge do since version 142, and then let a secure page open an address at home. Where a browser refuses, an app at home does it instead.
 type Homeward = Required<Pick<OwnPlayer, "home" | "who" | "carry">>
 const HOME: Homeward | null = OWN?.carry ? OWN as Homeward : OWN || location.protocol !== "https:" ? null : (() => {
-  const PRIVATE = /^http:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?$/, PLEX = /^https:\/\/(10-\d+|192-168|172-(1[6-9]|2\d|3[01]))-\d+-\d+\.[0-9a-f]+\.plex\.direct(:\d+)?$/, INFO = "/System/Info/Public", MOST = 16 << 20   // Binjy takes no more
+  const PRIVATE = /^http:\/\/(10|192\.168|172\.(1[6-9]|2\d|3[01]))(\.\d+)+(:\d+)?$/, PLEX = /^https:\/\/(10-\d+|192-168|172-(1[6-9]|2\d|3[01]))-\d+-\d+\.[0-9a-f]+\.plex\.direct(:\d+)?$/, INFO = "/System/Info/Public", MOST = 16 << 20   // Mizly takes no more
   const get = (url: string, wait: number, more: RequestInit = {}) => fetch(url, {cache: "no-store", credentials: "omit", ...more, signal: AbortSignal.timeout(wait)})
   const who = async (address: string, wait = 60000) => {   // long, because the browser's question waits for an answer
     const typed = address.trim().replace(/\/+$/, ""), at = typed.includes("://") ? typed : "http://" + typed
@@ -74,8 +74,8 @@ async function homeOption() {
 }
 
 // ---------- servers that only answer in this home
-// Binjy may run somewhere else. It then sends what it wants to ask such a server here, this app or page asks it, and the answer goes back.
-// shortcut: only over https. Plain http allows 6 connections at once, and waiting pictures would take them all. Such a Binjy usually runs at home anyway.
+// Mizly may run somewhere else. It then sends what it wants to ask such a server here, this app or page asks it, and the answer goes back.
+// shortcut: only over https. Plain http allows 6 connections at once, and waiting pictures would take them all. Such a Mizly usually runs at home anyway.
 if (HOME && location.protocol === "https:") {
   let line: Promise<void> | null = null, hurry = () => {}
   const run = async (a: Errand) => {
@@ -88,11 +88,11 @@ if (HOME && location.protocol === "https:") {
     for (let wait = 1000; ; wait = Math.min(wait * 2, 30000)) {
       const quiet = new AbortController()
       let timer: number | undefined
-      const awake = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), 50000) }   // Binjy says something every 20 seconds
+      const awake = () => { clearTimeout(timer); timer = setTimeout(() => quiet.abort(), 50000) }   // Mizly says something every 20 seconds
       try {
         awake()
         const answer = await fetch("/api/relay", {method: "POST", signal: quiet.signal, headers: {"Content-Type": "application/json"}, body: "{}"})
-        if (answer.status === 401 || answer.status === 404) { line = null; ready(); if (answer.status === 404) helpHome = () => Promise.resolve(); return }   // signed out, or an older Binjy
+        if (answer.status === 401 || answer.status === 404) { line = null; ready(); if (answer.status === 404) helpHome = () => Promise.resolve(); return }   // signed out, or an older Mizly
         if (!answer.ok) throw Error("HTTP " + answer.status)
         const lines = answer.body!.pipeThrough(new TextDecoderStream()).getReader()
         for (let text = ""; ;) {
