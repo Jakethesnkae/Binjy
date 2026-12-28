@@ -39,7 +39,7 @@ var screens = map[string]string{"windows": "Windows app", "mac": "Mac app", "lin
 
 // screenOf tells them apart by what they call themselves.
 func screenOf(r *http.Request) string {
-	agent := strings.Replace(r.UserAgent(), " Binjy", " Mizly", 1) // apps from before the new name
+	agent := r.UserAgent()
 	has := func(s string) bool { return strings.Contains(agent, s) }
 	switch {
 	case has(" MizlyDesktop/") && has("Windows"):

@@ -21,7 +21,7 @@ Open `https://app.mizly.org` right away and create the owner account: a new Mizl
 owner it locks until `sudo docker restart mizly`.
 
 To update, run it again. For another address, put it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`. With several, like
-`"watch.example.com old.example.com"`, the first is the main one: browsers that open another are sent there, and installed apps can stay.
+`"watch.example.com old.example.com"`, the first is the main one, and the others send people there.
 
 Everything else is on the page:
 

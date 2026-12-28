@@ -4,7 +4,7 @@
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
-SITES=${MIZLY_SITE:-app.mizly.org app.metadb.net} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and browsers that open another are sent there
+SITES=${MIZLY_SITE:-app.mizly.org app.metadb.net} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and the others send people there
 REPO=https://github.com/${MIZLY_REPO:-Jakethesnkae/Mizly} REF=${MIZLY_REF:-main}
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
@@ -12,7 +12,6 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
 start_mizly() { # with extra options for docker run
   docker rm -f mizly >/dev/null 2>&1 || true
-  [ -e $FOLDER ] || [ ! -e /home/Binjy ] || mv /home/Binjy $FOLDER
   install -d -o 1000 -g 1000 $FOLDER
   docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
@@ -56,15 +55,8 @@ server {
     server_tokens off;
     access_log off;
     location / {
-$pass
+$([ $SITE != $first ] && has_cert $first && echo "        return 302 https://$first\$request_uri;" || echo "$pass")
     }
-$([ $SITE = $first ] || ! has_cert $first || cat <<EOT
-    location = / { # installed apps stay here, because people are signed in there
-        if (\$http_user_agent !~ Binjy|Mizly) { return 302 https://$first/; }
-$pass
-    }
-EOT
-)
 }
 EOF
 }
@@ -74,8 +66,7 @@ beside_metadb() {
   cd $METADB
   exec 9>/run/lock/metadb-update.lock; flock -w 600 9 || die "MetaDB is still updating. Try again in a few minutes"
   local extra=docker-compose.override.yml compose="docker compose" inside="docker compose exec -T nginx"
-  ! [ -e $extra ] || grep -Eq "written by (Mizly|Binjy)'s install.sh" $extra || die "$METADB/$extra already exists. Add Mizly to it by hand"
-  if [ -e binjy.conf ]; then mv binjy.conf mizly.conf; sed -i 's/binjy/mizly/g' $extra; fi # nginx has the old file until it's started again below
+  ! [ -e $extra ] || grep -q "written by Mizly's install.sh" $extra || die "$METADB/$extra already exists. Add Mizly to it by hand"
   has_cert() { $inside test -f "/etc/letsencrypt/live/$1/fullchain.pem"; }
   put() { # Written into the same file, because the container holds on to the one it was given.
     cp mizly.conf mizly.conf.old; every_site >mizly.conf.new; cat mizly.conf.new >mizly.conf; rm mizly.conf.new
@@ -147,12 +138,8 @@ main() {
   local commit # for the version under Settings, About; Mizly works without it
   commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Jakethesnkae/Mizly}/commits/$REF" || true)
   docker build -t mizly --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
-  # From when it was called Binjy. It goes on running under the new name until the new one takes its place.
-  docker rename binjy mizly >/dev/null 2>&1 || true
-  if [ -e /etc/nginx/conf.d/binjy.conf ]; then mv /etc/nginx/conf.d/binjy.conf /etc/nginx/conf.d/mizly.conf; sed -i 's/Binjy/Mizly/' /etc/nginx/conf.d/mizly.conf; fi
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi
-  docker rmi binjy >/dev/null 2>&1 || true
   docker image prune -f >/dev/null
   say "Done. Open https://${SITES%% *} now and create the owner account: whoever opens it first gets it."
 }

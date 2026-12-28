@@ -8,11 +8,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<HTMLElem
 const show = (...kids: Kid[]) => main.replaceChildren(...kids)
 const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
 
-// Apps from before December 28, 2026 still call themselves Binjy.
-const AGENT = navigator.userAgent.replace(" Binjy", " Mizly"), SCHEME = AGENT === navigator.userAgent ? "mizly:" : "binjy:"
 // The Android app adds its name to the browser's, and on a TV also that. It handles mizly: links itself.
-const APP = / MizlyApp\//.test(AGENT), TV = / MizlyApp\/\S+ TV/.test(AGENT), DESKTOP = / MizlyDesktop\//.test(AGENT)
-if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = SCHEME + "share?" + encodeURIComponent(url ?? "") }
+const APP = / MizlyApp\//.test(navigator.userAgent), TV = / MizlyApp\/\S+ TV/.test(navigator.userAgent), DESKTOP = / MizlyDesktop\//.test(navigator.userAgent)
+if (APP && !TV) navigator.share = async ({url} = {}) => { location.href = "mizly:share?" + encodeURIComponent(url ?? "") }
 if (APP) document.documentElement.dataset.app = ""
 if (TV) document.documentElement.dataset.tv = ""
 
@@ -817,7 +815,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
       ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: SCHEME + "servers"})] : []))]),
+        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(

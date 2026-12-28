@@ -13,15 +13,15 @@ type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   
 type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Mizly asks of a server that only answers at home
 type Fetched = {status: number, type?: string, location?: string, range?: string, data?: Uint8Array<ArrayBuffer> | string}   // status 0: no such server here; text is base64
 type OwnSetting = {name: string, group: string, title: string, sub: string, value: boolean | number | string, choices?: [boolean | number | string, string][], range?: [number, number], unit?: string}
-const EXO = / MizlyApp\/\S+\+exo/.test(AGENT)
-const OWN = EXO ? exoPlayer() : ((w: {mizlyPlayer?: OwnPlayer, binjyPlayer?: OwnPlayer}) => w.mizlyPlayer ?? w.binjyPlayer)(window as {})
+const EXO = / MizlyApp\/\S+\+exo/.test(navigator.userAgent)
+const OWN = EXO ? exoPlayer() : (window as {mizlyPlayer?: OwnPlayer}).mizlyPlayer
 function exoPlayer(): OwnPlayer {
   const {ReactNativeWebView: app} = window as unknown as {ReactNativeWebView: {postMessage(what: string): void}}, say = (o: object) => app.postMessage("own?" + JSON.stringify(o))
   let heard = (_: Near[]) => {}
   const waits = new Map<number, (got: any) => void>()
   let asks = 0
   const ask = <T>(what: string, o: object, none: T) => new Promise<T>(ok => { const n = ++asks, done = (got: T) => { waits.delete(n); ok(got) }; waits.set(n, done); say({...o, do: what, ask: n}); setTimeout(done, 30000, none) })
-  return {...(/\+home/.test(navigator.userAgent) && {home: (o: object) => ask("home", o, ""), who: (address: string) => ask("who", {address}, null), carry: (o: object) => ask<Fetched>("carry", o, {status: 0})}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { const hear = (h: Heard | {name: "near", data: Near[]} | {name: "answer", data: {ask: number, got: unknown}}) => h.name === "near" ? heard(h.data) : h.name === "answer" ? waits.get(h.data.ask)?.(h.data.got) : tell(h); Object.assign(window, {mizlyHear: hear, binjyHear: hear}) }}
+  return {...(/\+home/.test(navigator.userAgent) && {home: (o: object) => ask("home", o, ""), who: (address: string) => ask("who", {address}, null), carry: (o: object) => ask<Fetched>("carry", o, {status: 0})}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { const hear = (h: Heard | {name: "near", data: Near[]} | {name: "answer", data: {ask: number, got: unknown}}) => h.name === "near" ? heard(h.data) : h.name === "answer" ? waits.get(h.data.ask)?.(h.data.got) : tell(h); Object.assign(window, {mizlyHear: hear}) }}
 }
 
 /** The player's own settings, as the app lists them. They belong to this computer, not to the account. */
