@@ -100,6 +100,16 @@ The [desktop app](https://github.com/Jakethesnkae/binjy-desktop) plays films on 
 4K HEVC, HDR, Dolby Vision (sent as HDR10) and every soundtrack and subtitle in it. Its
 picture, sound and subtitle settings are under *Settings, Video playback*, and stay on that computer. The app updates itself; *Settings* shows its version and a button to do it right away.
 
+## Without a server
+
+The coming apps carry Binjy inside them, so they work without app.metadb.net. With `BINJY_LOCAL=1` this program runs for one person on their own
+device: no accounts, only reachable from that device, and only by the app that started it. It prints the address to open, and stops when the app does.
+What it keeps, such as sign-ins to media servers, is locked with the key in `BINJY_KEY`.
+
+Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Jakethesnkae/Binjy/releases/tag/apps)). An app fetches them quietly and uses
+them from its next start. If they don't open twice in a row, it goes back to its own. Raise `level` in `pages.go` when pages start to need something
+new from this program: older apps then keep the pages they have.
+
 ## Your other screens
 
 Open Binjy on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same
@@ -193,3 +203,7 @@ Includes the [Host Grotesk](https://github.com/Element-Type/HostGrotesk) typefac
 
 Includes [JASSUB](https://github.com/ThaUnknown/jassub) 2.5.39, which draws subtitles with libass. It is bundled from the published npm package with
 esbuild, and its parts are under several licenses, including LGPL-2.1-or-later. Its files in `web/lib/jassub-2.5.39` can be replaced with your own build.
+
+## License
+
+[MIT](LICENSE). The libraries in `web/lib` have their own licenses next to them.

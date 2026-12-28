@@ -3,12 +3,17 @@ package main
 // Runs the real routes against fake media servers and a fake sign-in service.
 
 import (
+	"archive/zip"
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +28,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -1073,6 +1079,143 @@ func TestWeek(t *testing.T) {
 	if o := h.overview().(object); o["watching"] != 1 || o["machine"].(object)["left"] == nil {
 		t.Error(o)
 	}
+}
+
+// Inside an app there are no accounts: whoever has the app's key is in, and nobody else.
+func TestLocal(t *testing.T) {
+	folder := t.TempDir()
+	answers := ""
+	at := func(name string) string {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if !strings.Contains(answers, name) {
+				w.WriteHeader(502)
+				return
+			}
+			io.WriteString(w, `{"MediaContainer":{"machineIdentifier":"m1"}}`)
+		}))
+		t.Cleanup(s.Close)
+		return s.URL
+	}
+	home, away := at("home"), at("away")
+	open := func(key string) (*local, func(who string, status int, path string, body any) string) {
+		l, err := openLocal(folder, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := httptest.NewServer((&App{hub: newHub(), pins: map[string]*plexPin{}, local: l}).routes())
+		t.Cleanup(s.Close)
+		w := &world{t: t, base: s.URL}
+		return l, func(who string, status int, path string, body any) string {
+			return string(w.call("", status, path, body, "Cookie", "a=b; binjy="+who))
+		}
+	}
+	l, call := open("")
+	for _, path := range []string{"/api/home", "/api/connections", "/api/auth/get-session"} {
+		call("guess", 401, path, nil)
+	}
+	call("", 404, "/open/guess", nil)
+	call("", 200, "/open/"+l.key, nil)
+	if got := call(l.key, 200, "/api/auth/get-session", nil); !strings.Contains(got, `"local":true`) {
+		t.Error(got)
+	}
+	call(l.key, 200, "/api/prefs", object{"theme": "black"})
+	call(l.key, 400, "/api/people", nil)
+	if err := l.ask("POST", "connections?user=x", "", object{"add": object{"type": "plex", "name": "Den", "url": away, "token": token, "ways": []string{home, away}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(l.file)
+	if bytes.Contains(raw, []byte(token)) || bytes.Contains(raw, []byte("Den")) {
+		t.Error("what the device keeps must be locked")
+	}
+
+	l, call = open("") // the next start
+	if got := call(l.key, 200, "/api/prefs", nil); got != `{"theme":"black"}`+"\n" {
+		t.Error(got)
+	}
+	url := func() string {
+		var u User
+		l.has.Connections[0].checked = time.Time{}
+		if err := l.ask("GET", "session", "binjy="+l.key, nil, &u); err != nil || len(u.Connections) != 1 || !u.Connections[0].Trusted || u.Connections[0].Token != token {
+			t.Error(u, err)
+		}
+		return u.Connections[0].URL
+	}
+	for _, x := range []struct{ up, want string }{{"home away", home}, {"away", away}, {"", away}, {"home", home}} {
+		if answers = x.up; url() != x.want {
+			t.Errorf("with %q up: %s", x.up, url())
+		}
+	}
+	id := l.has.Connections[0].ID
+	if got := call(l.key, 200, "/api/connections", object{"remove": id}); strings.Contains(got, "Den") {
+		t.Error(got)
+	}
+	if l, _ = open(base64.StdEncoding.EncodeToString(make([]byte, 32))); len(l.has.Connections) != 0 { // another key: starts over instead of failing
+		t.Error("opened with the wrong key")
+	}
+}
+
+// Newer pages come from outside, are used from the next start on, and go away again if they don't open.
+func TestPages(t *testing.T) {
+	pages := func(at int64, needs int) []byte {
+		var out bytes.Buffer
+		z := zip.NewWriter(&out)
+		for name, text := range map[string]string{"index.html": fmt.Sprint("page ", at), "made.json": fmt.Sprintf(`{"at":%d,"needs":%d}`, at, needs)} {
+			f, _ := z.Create(name)
+			io.WriteString(f, text)
+		}
+		z.Close()
+		return out.Bytes()
+	}
+	now, times := pages(20, level), 0
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tag := fmt.Sprintf(`"%x"`, sha256.Sum256(now))
+		if w.Header().Set("ETag", tag); r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(304)
+			return
+		}
+		times++
+		w.Write(now)
+	}))
+	defer s.Close()
+	inside := fstest.MapFS{"index.html": {Data: []byte("page 10")}, "made.json": {Data: []byte(`{"at":10,"needs":1}`)}}
+	folder := t.TempDir()
+	start := func(want string) *newPages {
+		t.Helper()
+		one := &newPages{folder: folder, from: s.URL}
+		if got, _ := fs.ReadFile(one.pick(inside), "index.html"); string(got) != want {
+			t.Errorf("%s, expected %s", got, want)
+		}
+		return one
+	}
+	a := start("page 10")
+	if err := errors.Join(a.look(t.Context()), a.look(t.Context())); err != nil || times != 1 {
+		t.Error(err, times)
+	}
+	start("page 20").opened()
+	start("page 20")
+	now = pages(30, level) // these never open
+	if err := start("page 20").look(t.Context()); err != nil {
+		t.Error(err)
+	}
+	start("page 30")
+	start("page 30")
+	start("page 10")
+	if start("page 10").look(t.Context()); times != 2 {
+		t.Error("fetched what doesn't work again", times)
+	}
+	for _, bad := range [][]byte{pages(40, level+1), []byte("not a zip"), pages(5, level)} {
+		now = bad
+		start("page 10").look(t.Context())
+		start("page 10")
+	}
+	now = pages(50, level)
+	start("page 10").look(t.Context())
+	start("page 50").opened()
+	s.Close()
+	if start("page 50").look(t.Context()) == nil {
+		t.Error("nobody answered")
+	}
+	start("page 50")
 }
 
 func TestSlow(t *testing.T) {

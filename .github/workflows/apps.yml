@@ -1,0 +1,34 @@
+# Makes what the apps carry inside: this program for each kind of device, and its pages, which apps also fetch by themselves later.
+name: Apps
+on:
+  push: {branches: [main]}
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: apps, cancel-in-progress: false}
+jobs:
+  make:
+    runs-on: ubuntu-24.04
+    permissions: {contents: write}
+    env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}", CGO_ENABLED: "0"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 24}
+      - uses: actions/setup-go@v7
+        with: {go-version: stable, cache: false}
+      - run: |
+          npm ci --prefix ui && npm run build --prefix ui
+          echo "{\"at\": $(git log -1 --format=%ct), \"needs\": $(grep -oP '^const level = \K\d+' pages.go)}" | tee web/made.json
+          go vet ./... && go test ./...
+          mkdir out && (cd web && zip -qr9 ../out/pages.zip .)
+          flags="-s -w -X main.version=$GITHUB_SHA"
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/binjy-windows-x64.exe .
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/binjy-linux-x64 .
+          # On Android names can only be looked up through the system, which takes its own compiler.
+          tools=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
+          android() { CGO_ENABLED=1 GOOS=android GOARCH=$1 CC="$tools/$2-clang" go build -trimpath -ldflags="$flags -extldflags=-Wl,-z,max-page-size=16384" -o "out/binjy-android-$1" .; }
+          android arm64 aarch64-linux-android26; android arm armv7a-linux-androideabi26; android amd64 x86_64-linux-android26; android 386 i686-linux-android26
+          (cd out && sha256sum binjy-* > sums.txt && ls -l)
+      - run: |
+          gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Binjy apps fetch by themselves. There is nothing here to install."
+          gh release upload apps out/* --clobber

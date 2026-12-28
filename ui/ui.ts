@@ -256,8 +256,8 @@ function controls(i: Item, chooseTracks?: boolean) {
     const {audio, sub} = choice()
     try { await together(i, {audio, sub}) } catch (e) { fail(e) }
   }
-  if (!chooseTracks) return [el("div", {className: "acts"}, play, party)]
-  const {row, dress} = titleTools(i, party)
+  if (!chooseTracks) return [el("div", {className: "acts"}, play, ...(alone() ? [] : [party]))]
+  const {row, dress} = titleTools(i, ...(alone() ? [] : [party]))
   onWatched = (id, where) => { if (id === i.id) stopped(where) }
   onMarked = (id, seen) => { if (id === i.id) { i.seen = seen; dress(); stopped(0) } }
   return [el("div", {className: "acts"}, play, again), row, specs(i, audio, sub)]
@@ -312,7 +312,9 @@ function field(label: string, props: Props<HTMLInputElement>, hint?: string): Fi
 
 // ---------- pages
 let home: Home | null = null, me: User | undefined
-const isAdmin = () => me?.role === "owner" || me?.role === "admin"
+/** This Binjy runs inside the app: nobody else is on it, so there are no accounts, rooms or other screens. */
+const alone = () => !!me?.local
+const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
 const THEMES: Record<string, string> = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
@@ -382,6 +384,11 @@ async function homePage({page, top}: Kept) {
   const many = new Set(page.rows.map(r => r.serverName)).size > 1
   return () => {
     show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
+    if (!page.servers && alone()) {
+      frame(false)
+      const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
+      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Binjy"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest))
+    }
     if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
@@ -807,8 +814,8 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
-      el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : [])),
+      ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
+        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Binjy", sub: location.host, href: "binjy:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
@@ -835,7 +842,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       ...(servers.length > 1 ? servers.map(s => el("details", {className: "drop"}, el("summary", {}, el("span", {}, el("b", {}, names.get(s)!), el("small", {}, plural(of(s).length, "library", "libraries"))), icon("next")), list(s))) : servers.map(list)))
   },
   async servers() {
-    const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
+    const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), isAdmin() && me!.role === "owner" ? api<Team>("/api/people") : null])
     const order = () => servers.connections.map(c => ({key: c.id, title: c.name, sub: KINDS[c.type][0]})).sort((a, b) => turnOf(a.key) - turnOf(b.key))
     return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()),
       ...(servers.connections.length > 1 ? [el("h2", {}, "Which one plays first"), el("p", {className: "lead"}, "A title that's on more than one server plays from the highest one. If that doesn't work, the next one takes over."), ordered(order, keys => { setPref("servers", keys); forgetHome() })] : []))
@@ -886,7 +893,7 @@ function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name)
   for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
-let visit = 0
+let visit = 0, opened = false
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
@@ -911,6 +918,7 @@ async function route() {
       document.body.dataset.page = name
       mark()
       scrollTo(0, 0)
+      if (alone() && !opened) { opened = true; api("/api/opened", {}).catch(() => {}) }   // so the app knows that these pages work
     }
     "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint) : paint()
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }

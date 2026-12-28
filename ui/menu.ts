@@ -25,7 +25,7 @@ function titleMenu(i: Card, {done, whole, resumable}: {done?(what: Deed): void, 
   const resume = act("play", i.percent ? "Resume" : "Play", play())
   const list = group(
     ...(whole ? [] : i.kind === "show" ? [act("show", "See episodes", () => { location.hash = itemLink(i) })]
-      : [resume, ...(i.percent ? [act("again", "Restart", play(0))] : []), act("people", hosting ? "Pick for the room" : "Watch together", using(w => together(w, usualTracks(w))))]),
+      : [resume, ...(i.percent ? [act("again", "Restart", play(0))] : []), ...(alone() ? [] : [act("people", hosting ? "Pick for the room" : "Watch together", using(w => together(w, usualTracks(w))))])]),
     ...(i.kind === "episode" && !location.hash.startsWith(show) ? [act("show", "Go to show", () => { location.hash = show }), ...(season ? [act("library", "Go to season " + season, () => { location.hash = show + "/" + season })] : [])] : []),
     ...(resumable ? [deed("close", "Remove from Continue Watching", "forget")] : []),
     deed("check", `Mark ${it}as watched`, "watched"), deed("unseen", `Mark ${it}as unwatched`, "unwatched"))

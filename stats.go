@@ -7,12 +7,10 @@ import (
 	"encoding/json"
 	"log"
 	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -63,7 +61,7 @@ func (h *Hub) report(p *Play, at Place, from string, over bool) {
 				watched = 0
 			}
 		}
-		h.tally().Straight[p.from+" "+p.on.Conn().Type] += int64(watched * float64(p.kbps) * 125)
+		h.tally().Straight[p.from+" "+p.on.Conn().Type] += int64(watched*float64(p.kbps)) * 125
 	}
 	if over {
 		return
@@ -105,11 +103,7 @@ func (h *Hub) remember(ctx context.Context, file string) {
 		h.tally()
 		raw, _ := json.Marshal(h.hours)
 		h.mu.Unlock()
-		err := os.WriteFile(file+".new", raw, 0o600)
-		if err == nil {
-			err = os.Rename(file+".new", file)
-		}
-		if err != nil {
+		if err := replaceFile(file, raw); err != nil {
 			log.Print("couldn't keep the statistics: ", err)
 		}
 		if ctx.Err() != nil {
@@ -155,9 +149,8 @@ func machine(folder string) object {
 			out[map[string]string{"MemTotal:": "memory", "MemAvailable:": "free"}[f[0]]] = kb * 1024
 		}
 	}
-	var disk syscall.Statfs_t
-	if at, err := filepath.Abs(folder); err == nil && syscall.Statfs(at, &disk) == nil {
-		out["disk"], out["left"] = int64(disk.Blocks)*int64(disk.Bsize), int64(disk.Bavail)*int64(disk.Bsize)
+	if size, free, ok := disk(folder); ok {
+		out["disk"], out["left"] = size, free
 	}
 	return out
 }

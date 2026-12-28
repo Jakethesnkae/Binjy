@@ -68,8 +68,8 @@ func (u *User) trusts(address string) bool {
 	return u.Role == "owner" || slices.Contains(u.OwnerURLs, address)
 }
 
-func (a *App) save(ctx context.Context, u *User, c Connection, account string) (any, error) {
-	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account, "home": c.Home}
+func (a *App) save(ctx context.Context, u *User, c Connection, account string, ways ...string) (any, error) {
+	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account, "home": c.Home, "ways": ways}
 	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, nil)
 	if u.Role == "owner" { // others may use the owner's addresses
 		a.visitors.forget("")
@@ -431,7 +431,7 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		a.mu.Unlock()
 		return err
 	}
-	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken, Home: home}, "")
+	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken, Home: home}, "", s.ways()...)
 	return err
 }
 
@@ -448,8 +448,7 @@ func (a *App) lookFor(u *User, pin *plexPin, s plexServer) func() (string, error
 	return pin.found[s.ClientIdentifier]
 }
 
-// findPlex tries every address Plex lists for a server and takes the best that answers: home network, direct (secure first), relay.
-func findPlex(u *User, client string, s plexServer) (string, error) {
+func (s plexServer) ranked() []plexAddress {
 	all := slices.Concat(s.Connections, ownDomains(s.Connections))
 	rank := func(c plexAddress) int {
 		switch {
@@ -463,6 +462,21 @@ func findPlex(u *User, client string, s plexServer) (string, error) {
 		return 2
 	}
 	slices.SortStableFunc(all, func(x, y plexAddress) int { return rank(x) - rank(y) })
+	return all
+}
+
+// ways are all its addresses, for an app that isn't always at home.
+func (s plexServer) ways() []string {
+	var all []string
+	for _, c := range s.ranked() {
+		all = append(all, strings.TrimRight(c.URI, "/"))
+	}
+	return all
+}
+
+// findPlex tries every address Plex lists for a server and takes the best that answers: home network, direct (secure first), relay.
+func findPlex(u *User, client string, s plexServer) (string, error) {
+	all := s.ranked()
 	probe, cancel := context.WithTimeout(context.Background(), answerTime)
 	defer cancel()
 	best, errs := first(len(all), func(i int) time.Duration {

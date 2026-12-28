@@ -77,7 +77,7 @@ Object.assign(SETTINGS, {
       ...(text ? [el("button", {onclick: async e => { try { await navigator.clipboard.writeText(text); e.target.textContent = "Copied" } catch { getSelection()?.selectAllChildren(document.querySelector(".logs")!) } }}, "Copy")] : []))
   },
   async about() {
-    const {version} = await api<{version: string}>("/api/version"), owner = me!.role === "owner", app = navigator.userAgent.match(/Binjy(?:App|Desktop)\/(\S+)/)?.[1]
+    const {version} = await api<{version: string}>("/api/version"), owner = isAdmin() && me!.role === "owner", app = navigator.userAgent.match(/Binjy(?:App|Desktop)\/(\S+)/)?.[1]
     const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run the install line again on your server.` : "You have the newest version" }
     return () => show(bar("About", "#/settings"), group(
         el("div", {}, pic("about"), el("span", {}, el("b", {}, "Binjy"), el("small", {}, [version ? "Version " + version.slice(0, 7) : "Built by hand", app && `app ${app}`].filter(Boolean).join(", ")))),
@@ -94,7 +94,7 @@ const aboutLine = () => group(line({lead: pic("about"), title: "About", sub: fre
 const newer = (version: string) => fetch(`https://api.github.com/repos/Jakethesnkae/Binjy/compare/${version}...main`).then(async r => r.ok ? (await r.json()).ahead_by as number : null).catch(() => null)
 let fresh = 0
 setTimeout(async () => {
-  if (me?.role !== "owner" || prefs.updates === false || Date.now() - Number(store.get("checked")) < 864e5) return
+  if (me?.role !== "owner" || alone() || prefs.updates === false || Date.now() - Number(store.get("checked")) < 864e5) return
   const {version} = await api<{version: string}>("/api/version").catch(() => ({version: ""})), n = version ? await newer(version) : null
   if (n === null) return
   store.set("checked", String(Date.now())); fresh = n

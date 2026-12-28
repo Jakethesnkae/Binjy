@@ -60,12 +60,17 @@ type App struct {
 	mu         sync.Mutex
 	pins       map[string]*plexPin
 	visitors   visitors
+	local      *local    // inside an app: instead of the sign-in service
+	pages      *newPages // inside an app: newer pages than its own
 }
 
 // ---------- signing in
 
 // ask calls the sign-in service's own routes, which the outside can't reach.
 func (a *App) ask(ctx context.Context, method, path, cookie string, body, out any) error {
+	if a.local != nil {
+		return a.local.ask(method, path, cookie, body, out)
+	}
 	h := http.Header{"X-Internal-Key": {a.key}}
 	if cookie != "" {
 		h.Set("Cookie", cookie)
@@ -250,9 +255,20 @@ func (d playRequest) want(r *http.Request) Want {
 func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	web, _ := fs.Sub(webFiles, "web")
+	if a.pages != nil {
+		web = a.pages.pick(web)
+		mux.Handle("POST /api/opened", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
+			a.pages.opened()
+			return object{}, nil
+		}))
+	}
 	mux.Handle("/", website(web))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
-	mux.Handle("/api/auth/", a.authProxy())
+	if a.local != nil {
+		a.local.routes(mux)
+	} else {
+		mux.Handle("/api/auth/", a.authProxy())
+	}
 	// These are opened by video players, which send no sign-in, so they check the key. Only members are given one.
 	mux.HandleFunc("GET /play/{key}/{rest...}", a.stream)
 	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
@@ -610,23 +626,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	key := rand.Text()
-	authPort := env("AUTH_PORT", "3001")
-	auth := exec.CommandContext(ctx, "node", "--disable-warning=ExperimentalWarning", env("AUTH_SCRIPT", "auth/server.mjs"))
-	auth.Env = append(os.Environ(), "AUTH_PORT="+authPort, "INTERNAL_KEY="+key)
-	auth.Stdout, auth.Stderr = os.Stdout, os.Stderr
-	auth.Cancel = func() error { return auth.Process.Signal(syscall.SIGTERM) }
-	if err := auth.Start(); err != nil {
-		log.Fatal("Couldn't start the sign-in service: ", err)
+	app := &App{hub: newHub(), pins: map[string]*plexPin{}, trustProxy: os.Getenv("TRUST_PROXY") == "1"}
+	on, err := app.start(ctx, stop)
+	if err != nil {
+		log.Fatal("Binjy couldn't start: ", err)
 	}
-
-	app := &App{hub: newHub(), key: key, pins: map[string]*plexPin{}, auth: &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}, trustProxy: os.Getenv("TRUST_PROXY") == "1"}
-	web := &http.Server{Addr: ":" + env("PORT", "8000"), Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		if err := auth.Wait(); ctx.Err() == nil {
-			log.Fatal("The sign-in service stopped: ", err)
-		}
-	}()
+	web := &http.Server{Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
 		web.Close()
@@ -636,11 +641,45 @@ func main() {
 		app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
 		close(kept)
 	}()
-	log.Print("Binjy on port ", env("PORT", "8000"))
-	if err := web.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	if err := web.Serve(on); !errors.Is(err, http.ErrServerClosed) {
 		log.Print(err)
 		stop()
 	}
 	<-kept
 	time.Sleep(300 * time.Millisecond) // lets the sign-in service close its database
+}
+
+// start gets who people are from the sign-in service, or inside an app from this device, and gives where to listen.
+func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
+	if os.Getenv("BINJY_LOCAL") == "1" {
+		var err error
+		if a.local, err = openLocal(env("DATA_DIR", "data"), os.Getenv("BINJY_KEY")); err != nil {
+			return nil, err
+		}
+		a.pages = &newPages{folder: env("DATA_DIR", "data"), from: env("BINJY_PAGES", "https://github.com/Jakethesnkae/Binjy/releases/download/apps/pages.zip")}
+		go a.pages.keepLooking(ctx)
+		videoMost = 1e9 // it never leaves this device
+		go func() {     // the app holds the other end, so this ends with it, however it ends
+			io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+		return listenLocal(a.local.key)
+	}
+	a.key = rand.Text()
+	authPort := env("AUTH_PORT", "3001")
+	a.auth = &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}
+	auth := exec.CommandContext(ctx, "node", "--disable-warning=ExperimentalWarning", env("AUTH_SCRIPT", "auth/server.mjs"))
+	auth.Env = append(os.Environ(), "AUTH_PORT="+authPort, "INTERNAL_KEY="+a.key)
+	auth.Stdout, auth.Stderr = os.Stdout, os.Stderr
+	auth.Cancel = func() error { return auth.Process.Signal(syscall.SIGTERM) }
+	if err := auth.Start(); err != nil {
+		return nil, fmt.Errorf("the sign-in service: %w", err)
+	}
+	go func() {
+		if err := auth.Wait(); ctx.Err() == nil {
+			log.Fatal("The sign-in service stopped: ", err)
+		}
+	}()
+	log.Print("Binjy on port ", env("PORT", "8000"))
+	return net.Listen("tcp", ":"+env("PORT", "8000"))
 }

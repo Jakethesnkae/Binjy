@@ -34,7 +34,7 @@ let settled = 0   // until then the others may still be on their way to the same
 
 // ---------- staying in touch
 async function connectDevices() {
-  if (line_ || !me) return
+  if (line_ || !me || alone()) return
   const mine = line_ = new AbortController()
   for (let wait = 1000; mine === line_; wait = Math.min(wait * 2, 30000)) {
     try {
