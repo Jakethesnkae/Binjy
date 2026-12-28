@@ -23,7 +23,7 @@ owner it locks until `sudo docker restart binjy`.
 To update, run it again. For another address, put it in front of `bash`: `sudo BINJY_SITE=watch.example.com bash`. With several, like
 `"watch.example.com old.example.com"`, the first is the main one: browsers that open another are sent there, and installed apps can stay.
 
-`mizly.org` joins by itself the first time this runs after it points at the same server as `app.metadb.net`.
+`app.mizly.org` joins by itself the first time this runs after it points at the same server as `app.metadb.net`.
 
 Everything else is on the page:
 

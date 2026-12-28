@@ -18,18 +18,18 @@ jobs:
           [ ${{ matrix.where }} = alone ] || sudo sh test/beside.sh
           run() { sudo --preserve-env=BINJY_REPO,BINJY_REF,BINJY_CERT,BINJY_SITE bash < install.sh; }
           sudo mkdir /home/Binjy; sudo touch /home/Binjy/kept   # someone who had it when it was called Binjy
-          export BINJY_SITE=app.metadb.net; run; first=$SECONDS; export BINJY_SITE="mizly.org app.metadb.net"; run   # the second time it gets a new main address
+          export BINJY_SITE=app.metadb.net; run; first=$SECONDS; export BINJY_SITE="app.mizly.org app.metadb.net"; run   # the second time it gets a new main address
           sudo test -e /home/Mizly/kept -a ! -e /home/Binjy; sleep 2   # nginx takes a moment to read its new settings
           if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve $on:80:127.0.0.1 "http://$on$1"; }
           else site() { curl -fsk --resolve $on:443:127.0.0.1 "https://$on$1"; }; fi
           for on in $BINJY_SITE; do site /api/auth/options; site /player.js | grep -q openPlayer; done
-          sudo docker inspect binjy | grep PUBLIC_URL=https://mizly.org
+          sudo docker inspect binjy | grep PUBLIC_URL=https://app.mizly.org
           sudo ls /home/Mizly | grep binjy.db
           if [ ${{ matrix.where }} = beside ]; then
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
             other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
             old() { curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/ -A "$1" | tr -d '\r'; }
-            old Firefox | grep -x "location: https://mizly.org/"; old "Chrome BinjyApp/0.6.1" | grep "<title>Mizly"
+            old Firefox | grep -x "location: https://app.mizly.org/"; old "Chrome BinjyApp/0.6.1" | grep "<title>Mizly"
             sudo docker rm -f binjy; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
           echo "::notice::${{ matrix.where }}: first time $first s"

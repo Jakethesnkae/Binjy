@@ -60,7 +60,7 @@ $pass
     }
 $([ $SITE = $first ] || ! has_cert $first || cat <<EOT
     location = / { # installed apps stay here, because people are signed in there
-        if (\$http_user_agent !~ Binjy) { return 301 https://$first/; }
+        if (\$http_user_agent !~ Binjy) { return 302 https://$first/; }
 $pass
     }
 EOT
@@ -142,8 +142,8 @@ main() {
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   at() { getent ahostsv4 "$1" | cut -d' ' -f1 | sort -u; }
   if [ -z "$SITES" ]; then
-    SITES="mizly.org app.metadb.net" # app.metadb.net is the address from before
-    [ -n "$(at mizly.org)" ] && [ "$(at mizly.org)" = "$(at app.metadb.net)" ] || { SITES=app.metadb.net; say "mizly.org doesn't point at this server yet, so this stays at app.metadb.net. Run it again once it does"; }
+    SITES="app.mizly.org app.metadb.net" # app.metadb.net is the address from before
+    [ -n "$(at app.mizly.org)" ] && [ "$(at app.mizly.org)" = "$(at app.metadb.net)" ] || { SITES=app.metadb.net; say "app.mizly.org doesn't point at this server yet, so this stays at app.metadb.net. Run it again once it does"; }
   fi
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
