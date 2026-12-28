@@ -104,6 +104,7 @@ test("servers are private until the owner shares them, and tokens are stored loc
   const hers = (await call(`/internal/connections?user=${her.id}`)).data.connections[0]
   assert.match((await call(`/internal/connections?user=${her.id}`, {share: hers.id, with: ["*"]})).data.error, /owner/)
   for (const f of ["binjy.db", "binjy.db-wal"]) assert.ok(!readFileSync(join(process.env.DATA_DIR, f)).includes("tok-secret"))
+  assert.equal((await call(`/internal/people?user=${bossId}`)).data.people.find(p => p.id === boss.id)?.kinds ?? null, mine.type, "the admin page counts who uses what")
   await call(`/internal/people?user=${bossId}`, {remove: her.id})
   assert.equal((await servers(owner)).length, 1)
 })

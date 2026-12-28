@@ -17,8 +17,11 @@ type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
-type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number}
-type Overview = {watching: number, rooms: number, carried: number, flow: number, most: number, since: number, version: string}
+type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null}
+// Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex").
+type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>}
+type Machine = {cores: number, load?: number, memory?: number, free?: number, disk?: number, left?: number}
+type Overview = {watching: number, rooms: number, flow: number, most: number, since: number, version: string, hours: Hour[], machine: Machine}
 type Invited = {id: string, note: string}
 type Team = {people: User[], invites: Invited[]}
 type Server = {id: string, type: ServerType, name: string, url: string, account: string, mine: boolean, open: boolean, shared: string[]}

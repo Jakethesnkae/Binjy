@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -1026,6 +1027,44 @@ func TestAbout(t *testing.T) {
 		if strings.Contains(string(got), "secret") || kind != "plex" && strings.Contains(string(got), "rating\"") {
 			t.Errorf("%s says too much: %s", kind, got)
 		}
+	}
+}
+
+// The week for the admin page: a play counts once somebody really watches it, and a restart keeps what was there.
+func TestWeek(t *testing.T) {
+	h, file := newHub(), filepath.Join(t.TempDir(), "busy.json")
+	now := time.Now().Unix() / 3600
+	os.WriteFile(file, fmt.Appendf(nil, `[{"at":%d,"peak":9},{"at":%d,"peak":4,"carried":5,"plays":{"on tv":1}},null]`, now-history, now-2), 0o600)
+	p := &Play{How: "convert", screen: "tv", used: time.Now(), on: adapterFor(Connection{Type: "silo"})}
+	h.plays["a"], h.plays["asked only"] = p, &Play{used: time.Now()}
+	run := func(h *Hub, meanwhile func()) {
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { h.remember(ctx, file); close(done) }()
+		for ready := false; !ready; time.Sleep(time.Millisecond) {
+			h.mu.Lock()
+			ready = len(h.hours) > 0
+			h.mu.Unlock()
+		}
+		meanwhile()
+		stop()
+		<-done
+	}
+	run(h, func() {
+		h.carried.Add(100)
+		h.began(p)
+		h.began(p)
+		h.carried.Add(10)
+	})
+	again := newHub()
+	run(again, func() {})
+	got, _ := json.Marshal(again.hours)
+	if want := fmt.Sprintf(`[{"at":%d,"peak":4,"carried":5,"plays":{"on tv":1}},{"at":%d,"peak":1,"carried":110,"plays":{"from silo":1,"how convert":1,"on tv":1}}]`, now-2, now); string(got) != want {
+		t.Errorf("%s\nexpected %s", got, want)
+	}
+	t.Setenv("DATA_DIR", ".")
+	if o := h.overview().(object); o["watching"] != 1 || o["machine"].(object)["left"] == nil {
+		t.Error(o)
 	}
 }
 

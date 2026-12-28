@@ -52,6 +52,8 @@ type Hub struct {
 	homes   map[string][]*device // everyone's own screens, by account
 	flow    meter
 	carried atomic.Int64 // bytes of video that went through here instead of straight to the viewer
+	counted int64        // how much of that is in hours
+	hours   []*hour      // the last week, oldest first
 }
 
 func newHub() *Hub {
@@ -269,7 +271,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if err != nil {
 		return nil, nil, err
 	}
-	play.on, play.item, play.Device, play.used = a, w.ID, w.Device, time.Now()
+	play.on, play.item, play.Device, play.screen, play.used = a, w.ID, w.Device, cmp.Or(w.On, "web"), time.Now()
 	key := rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -382,24 +384,6 @@ func onInternet(ctx context.Context, server *url.URL) bool {
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", server.Hostname())
 	return err == nil && len(ips) > 0 && !slices.ContainsFunc(ips, func(ip netip.Addr) bool { return !publicAddress(ip.Unmap()) })
-}
-
-// overview is how busy this Binjy is. It says how many, never who or what.
-func (h *Hub) overview() any {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	watching, rooms := 0, 0
-	for _, p := range h.plays {
-		if time.Since(p.used) < 25*time.Second { // a player reports every 10 seconds
-			watching++
-		}
-	}
-	for _, r := range h.rooms {
-		if slices.ContainsFunc(r.members, func(m *member) bool { return m.streams > 0 }) {
-			rooms++
-		}
-	}
-	return object{"watching": watching, "rooms": rooms, "carried": h.carried.Load(), "flow": h.flow.add(time.Now(), 0), "most": videoMost, "since": h.started.UnixMilli(), "version": version}
 }
 
 func (h *Hub) play(key string) (*Play, error) {

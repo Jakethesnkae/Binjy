@@ -655,7 +655,7 @@ const ROLES: Record<string, string> = {owner: "Owner", admin: "Admin"}
 const ago = (when?: string | null) => { if (!when) return ""; const d = Math.floor((Date.now() - +new Date(when)) / 864e5); return d < 1 ? "today" : d < 2 ? "yesterday" : d < 60 ? `${d} days ago` : new Date(when).toLocaleDateString() }
 const personLine = (p: User) => {
   const change = p.role !== "owner" && (me!.role === "owner" || p.role === "member")
-  return line({lead: avatar(p.name), title: p.name, sub: [ROLES[p.role] ?? "", p.email].filter(Boolean).join(", "), onclick: change ? () => {
+  return line({lead: avatar(p.name), title: p.name, sub: [ROLES[p.role] ?? "", p.email, uses(p) || "no server yet"].filter(Boolean).join(", "), onclick: change ? () => {
     const reset: HTMLButtonElement = el("button", {type: "button", onclick: async () => { const d = await api<{reset: string}>("/api/people", {reset: p.id}); reset.replaceWith(...linkBox(`Send this to ${p.name}. It lets them choose a new password, for 1 hour.`, d.reset)) }}, "Make a password reset link")
     const box = sheet(p.name, el("p", {}, p.email), el("p", {}, [`Joined ${ago(p.joined)}`, p.seen && `last here ${ago(p.seen)}`, plural(p.servers ?? 0, "server", "servers") + " connected"].filter(Boolean).join(", ")),
       ...(me!.role === "owner" ? [group(option("Admin", "Can see how busy Binjy is, invite, and look after members", el("input", {type: "checkbox", role: "switch", checked: p.role === "admin", onchange: e => { const on = e.target.checked; api("/api/people", {id: p.id, admin: on}).then(() => { p.role = on ? "admin" : "member" }).catch(fail) }})))] : []),

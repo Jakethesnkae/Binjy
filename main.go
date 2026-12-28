@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -388,6 +389,7 @@ func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.hub.began(play)
 	if at.Told {
 		return object{}, nil
 	}
@@ -622,10 +624,16 @@ func main() {
 		<-ctx.Done()
 		web.Close()
 	}()
+	kept := make(chan struct{})
+	go func() {
+		app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
+		close(kept)
+	}()
 	log.Print("Binjy on port ", env("PORT", "8000"))
 	if err := web.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Print(err)
 		stop()
 	}
+	<-kept
 	time.Sleep(300 * time.Millisecond) // lets the sign-in service close its database
 }

@@ -233,6 +233,8 @@ type Play struct {
 	on                             Adapter
 	used                           time.Time
 	through                        bool // it has been let through Binjy
+	began                          bool // someone is really watching: its player reported
+	screen                         string
 
 	item       string
 	asked      string // what Plex was asked to allow the original, so the viewer's own device can ask it again
