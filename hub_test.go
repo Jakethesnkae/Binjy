@@ -1859,3 +1859,33 @@ func TestPlexFromHome(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// The page about Mizly has an address of its own, and the app isn't there.
+func TestHomepage(t *testing.T) {
+	files := t.TempDir()
+	os.WriteFile(filepath.Join(files, "index.html"), []byte("one shelf"), 0o600)
+	t.Setenv("HOMEPAGE", "mizly.test")
+	t.Setenv("HOMEPAGE_FILES", files)
+	page := httptest.NewServer((&App{}).routes())
+	defer page.Close()
+	get := func(host, path string) (int, string) {
+		r, _ := http.NewRequest("GET", page.URL+path, nil)
+		r.Host = host
+		w, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer w.Body.Close()
+		b, _ := io.ReadAll(w.Body)
+		return w.StatusCode, string(b)
+	}
+	for _, c := range []struct {
+		host, path string
+		status     int
+		has        string
+	}{{"mizly.test", "/", 200, "one shelf"}, {"mizly.test", "/ui.js", 404, ""}, {"app.mizly.test", "/", 200, "/ui.js"}} {
+		if status, body := get(c.host, c.path); status != c.status || !strings.Contains(body, c.has) {
+			t.Errorf("%s%s gave %d: %.80s", c.host, c.path, status, body)
+		}
+	}
+}

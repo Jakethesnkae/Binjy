@@ -16,17 +16,18 @@ jobs:
           exec > >(tee -a /tmp/said) 2>&1; set -x
           sudo ss -ltnp "( sport = :80 or sport = :443 )"
           [ ${{ matrix.where }} = alone ] || sudo sh test/beside.sh
-          run() { sudo --preserve-env=MIZLY_REPO,MIZLY_REF,MIZLY_CERT,MIZLY_SITE bash < install.sh; }
+          run() { sudo --preserve-env=MIZLY_REPO,MIZLY_REF,MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE bash < install.sh; }
           export MIZLY_SITE=app.metadb.net; run   # then an update, with an account in it and a new main address
           api() { curl -fs localhost:8842/api/auth/$1 -H "Content-Type: application/json" -H "Origin: http://localhost:8842" -b /tmp/me "${@:2}"; }
           api setup -c /tmp/me -d '{"address":"http://localhost:8842"}'
           api sign-up/email -c /tmp/me -d '{"name":"sam","username":"sam","email":"sam@example.com","password":"a long password"}'
-          first=$SECONDS; export MIZLY_SITE="app.mizly.org app.metadb.net"; run
+          first=$SECONDS; export MIZLY_SITE="app.mizly.org app.metadb.net" MIZLY_HOMEPAGE=mizly.org; run
           sudo test -e /home/Mizly/mizly.db; sleep 2   # nginx takes a moment to read its new settings
           api sign-in/email -c /tmp/me -d '{"email":"sam@example.com","password":"a long password"}' | grep sam@example.com
           if [ ${{ matrix.where }} = alone ]; then site() { curl -fs --resolve $on:80:127.0.0.1 "http://$on$1"; }
-          else site() { curl -fskL --resolve app.mizly.org:443:127.0.0.1 --resolve app.metadb.net:443:127.0.0.1 "https://$on$1"; }; fi
+          else site() { curl -fskL --resolve app.mizly.org:443:127.0.0.1 --resolve app.metadb.net:443:127.0.0.1 --resolve mizly.org:443:127.0.0.1 "https://$on$1"; }; fi
           for on in $MIZLY_SITE; do site /api/auth/options; site /player.js | grep -q openPlayer; done
+          on=mizly.org; site / | grep "on one shelf"; site /computer.webp | wc -c; site /icon.svg | grep -q svg
           sudo docker inspect mizly | grep PUBLIC_URL=https://app.mizly.org
           if [ ${{ matrix.where }} = beside ]; then
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }

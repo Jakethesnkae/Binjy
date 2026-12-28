@@ -30,7 +30,7 @@ const level = 2
 
 const (
 	cloudPages  = "https://app.mizly.org/apps/pages.bin"
-	githubPages = "https://github.com/Jakethesnkae/Mizly/releases/download/apps/pages.bin"
+	githubPages = "https://github.com/Mizlytv/Mizly/releases/download/apps/pages.bin"
 	// updateKey checks who signed. The other half is only in GitHub's secret UPDATE_KEY and with the owner.
 	updateKey = "MCowBQYDK2VwAyEAH0kIr0Vj0Rg55QYJT5t1QnBRbZEIWWdmb9KQlCdRowE="
 )

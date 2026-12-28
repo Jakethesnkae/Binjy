@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Starts or updates Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
-#   curl -fsSL https://raw.githubusercontent.com/Jakethesnkae/Mizly/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/Mizlytv/Mizly/main/install.sh | sudo bash
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
 SITES=${MIZLY_SITE:-app.mizly.org app.metadb.net} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and the others send people there
-REPO=https://github.com/${MIZLY_REPO:-Jakethesnkae/Mizly} REF=${MIZLY_REF:-main}
+HOMEPAGE=${MIZLY_HOMEPAGE-$([ -n "${MIZLY_SITE:-}" ] || echo mizly.org)} # shows the page about Mizly
+REPO=https://github.com/${MIZLY_REPO:-Mizlytv/Mizly} REF=${MIZLY_REF:-main}
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -13,7 +14,7 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 start_mizly() { # with extra options for docker run
   docker rm -f mizly >/dev/null 2>&1 || true
   install -d -o 1000 -g 1000 $FOLDER
-  docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
+  docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
   die "Mizly didn't start. See: sudo docker logs mizly"
 }
@@ -55,12 +56,12 @@ server {
     server_tokens off;
     access_log off;
     location / {
-$([ $SITE != $first ] && has_cert $first && echo "        return 302 https://$first\$request_uri;" || echo "$pass")
+$([ $SITE != $first ] && [ $SITE != "$HOMEPAGE" ] && has_cert $first && echo "        return 302 https://$first\$request_uri;" || echo "$pass")
     }
 }
 EOF
 }
-every_site() { local n; for n in $SITES; do site_config $n; done; }
+every_site() { local n; for n in $SITES $HOMEPAGE; do site_config $n; done; }
 
 beside_metadb() {
   cd $METADB
@@ -75,18 +76,18 @@ beside_metadb() {
   }
   extras() {
     cat <<EOF
-# Mizly at $SITES, next to MetaDB. This file was written by Mizly's install.sh.
+# Mizly at $SITES $HOMEPAGE, next to MetaDB. This file was written by Mizly's install.sh.
 services:
   nginx:
     volumes:
       - ./mizly.conf:/etc/nginx/conf.d/mizly.conf:ro
   certbot: # gets and renews a certificate for every name in this list
     environment:
-      ANALYTICS_DOMAIN: \${ANALYTICS_DOMAIN:-} $SITES
+      ANALYTICS_DOMAIN: \${ANALYTICS_DOMAIN:-} $SITES $HOMEPAGE
 EOF
   }
 
-  say "Connecting $SITES to MetaDB's nginx"
+  say "Connecting $SITES $HOMEPAGE to MetaDB's nginx"
   if [ ! -e $extra ]; then
     every_site >mizly.conf
     # Tried in the running nginx first: a mistake here would take MetaDB down as well.
@@ -101,7 +102,7 @@ EOF
   fi
 
   local site
-  for site in $SITES; do
+  for site in $SITES $HOMEPAGE; do
     has_cert $site && continue
     say "Getting the https certificate for $site"
     for try in 1 2 3; do
@@ -121,14 +122,14 @@ alone() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q && apt-get install -y -q nginx certbot python3-certbot-nginx curl
   local site
-  for site in $SITES; do
+  for site in $SITES $HOMEPAGE; do
     grep -qsF "server_name $site;" /etc/nginx/conf.d/*.conf && continue
     # From the image that was just built, so there is nothing more to download.
     docker run --rm --entrypoint cat mizly nginx.conf | sed "s/app\.mizly\.org/$site/" >/tmp/mizly.conf && install -m 644 /tmp/mizly.conf "/etc/nginx/conf.d/$site.conf"
   done
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
   [ "${MIZLY_CERT:-1}" != 0 ] || return 0
-  for site in $SITES; do certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$site"; done
+  for site in $SITES $HOMEPAGE; do certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$site"; done
 }
 
 main() {
@@ -136,7 +137,7 @@ main() {
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
-  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Jakethesnkae/Mizly}/commits/$REF" || true)
+  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
   docker build -t mizly --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi

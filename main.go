@@ -263,6 +263,9 @@ func (a *App) routes() http.Handler {
 	if a.local == nil && a.pages != nil {
 		mux.HandleFunc("GET /apps/pages.bin", a.pages.hand)
 	}
+	if at := os.Getenv("HOMEPAGE"); at != "" { // such as mizly.org, with the page about Mizly
+		mux.Handle(at+"/", website(os.DirFS(env("HOMEPAGE_FILES", "home"))))
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
 	if a.local != nil {
 		a.local.routes(mux)
