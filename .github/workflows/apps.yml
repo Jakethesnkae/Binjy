@@ -32,8 +32,9 @@ jobs:
           (cd out && sha256sum binjy-* > sums.txt && ls -l)
       # The signature comes first in the file. Nothing that others wrote runs in this step, because it has the key.
       - run: |
-          (umask 077; printf '%s\n' "$UPDATE_KEY" > key); trap 'rm -f key' EXIT
-          openssl pkeyutl -sign -rawin -inkey key -in out/pages.zip -out signature
+          # The key may be pasted with or without its BEGIN and END lines.
+          (umask 077; sed 's/-----[A-Z ]*-----//g' <<< "$UPDATE_KEY" | tr -d '[:space:]' | base64 -d > key) || { echo "::error::UPDATE_KEY isn't a key"; exit 1; }; trap 'rm -f key' EXIT
+          openssl pkeyutl -sign -rawin -keyform DER -inkey key -in out/pages.zip -out signature
           grep -oP 'updateKey = "\K[^"]+' pages.go | base64 -d > public
           openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey public -in out/pages.zip -sigfile signature || { echo "::error::UPDATE_KEY doesn't belong to updateKey in pages.go"; exit 1; }
           cat signature out/pages.zip > out/pages.bin && ls -l signature out/pages.bin
