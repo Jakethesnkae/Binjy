@@ -22,7 +22,7 @@ function steer([x, y]: Way) {
   const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side")
   if (rail(from) && x < 0) return
   let best: HTMLElement | undefined, least = Infinity
-  for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select")) {
+  for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select, summary")) {
     if (n === from || n === seek || n.disabled || !n.checkVisibility()) continue
     const b = n.getBoundingClientRect()
     const along = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom

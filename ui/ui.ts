@@ -673,7 +673,7 @@ function serverSheet(c: Server, everyone?: User[]) {
     draw()
   }
   draw()
-  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Binjy app for Windows or Android is open in the same home") : el("code", {}, c.url), ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
+  const box = sheet(c.name, el("p", {}, [KINDS[c.type][0], c.account && `signed in as ${c.account}`].filter(Boolean).join(", ")), c.url.endsWith(".home.binjy") ? el("p", {className: "dim"}, "Only works while a Binjy app for Windows or Android is open in the same home") : "", ...(everyone ? [el("h3", {}, "Who else can watch from it"), toggles] : []), note,
     sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: c.id}).then(() => { forgetHome(); refresh(box) })))
   box.addEventListener("close", () => route())
 }
@@ -685,7 +685,7 @@ function nearby(kind?: ServerType) {
     OWN.near().then(async found => {
       const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
       const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.binjy`))))
-      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: n.address, onclick: () => connectForm(n.type, n.address)})))] : []))
+      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => connectForm(n.type, n.address)})))] : []))
     }).catch(() => box.replaceChildren())
   }
   return box
@@ -805,17 +805,13 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async libraries() {
     await wantHome()
     const hidden = () => prefs.hidden ?? [], names = new Map(home!.libraries.map(l => [l.server, l.serverName])), servers = allServers().sort((a, b) => turnOf(a) - turnOf(b))
-    const of = (server: string) => myLibraries(true).filter(l => l.server === server), place = el("div")
+    const of = (server: string) => myLibraries(true).filter(l => l.server === server)
     // The highest server's order counts first, and the others only add what it doesn't have.
-    const list_ = (server: string) => {
-      for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.server === server)
-      place.replaceChildren(ordered(() => of(server).map(l => ({key: libraryKey(l), title: l.title, trail:
-        el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden().includes(libraryKey(l)), onchange: e => setPref("hidden", [...hidden().filter(k => k !== libraryKey(l)), ...(e.target.checked ? [] : [libraryKey(l)])])})})),
-        keys => setPref("order", servers.flatMap(s => s === server ? keys : of(s).map(libraryKey)))))
-    }
-    const tabs = el("div", {className: "tabs"}, ...servers.map(s => { const b = el("button", {type: "button", onclick: () => list_(s)}, names.get(s)!); b.dataset.server = s; return b }))
-    if (servers.length) list_(servers[0])
-    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, servers.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."), ...(servers.length > 1 ? [tabs] : []), place)
+    const list = (server: string) => ordered(() => of(server).map(l => ({key: libraryKey(l), title: l.title, trail:
+      el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden().includes(libraryKey(l)), onchange: e => setPref("hidden", [...hidden().filter(k => k !== libraryKey(l)), ...(e.target.checked ? [] : [libraryKey(l)])])})})),
+      keys => setPref("order", servers.flatMap(s => s === server ? keys : of(s).map(libraryKey))))
+    return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, servers.length ? "Hidden ones stay out of Libraries and the rows on Home. Search still finds what's in them." : "Add a server first."),
+      ...(servers.length > 1 ? servers.map(s => el("details", {className: "drop"}, el("summary", {}, el("span", {}, el("b", {}, names.get(s)!), el("small", {}, plural(of(s).length, "library", "libraries"))), icon("next")), list(s))) : servers.map(list)))
   },
   async servers() {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), me!.role === "owner" ? api<Team>("/api/people") : null])
