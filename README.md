@@ -180,6 +180,11 @@ Open a title, press **Watch together**, then **Invite**. Everyone in it needs an
 
 Rooms end 12 hours after the last person leaves, or when Mizly restarts.
 
+**With a room code:** the apps that need no account have no Mizly server to hold a room, so there **Watch together** makes one with a code, such as K7M-Q2X. A friend enters it under
+*Settings, Join with a code*. On a Mizly with accounts, **Use a room code** in the lobby does the same, and it happens by itself when Mizly can't make a room. Everyone plays the title from their own
+server, so everyone needs to have it. These rooms run on [Open Watch Party](https://openwatch.party), which other apps such as Plezy use too. Its relay sees the names, the title and where everyone is in it, and never
+a media server or a sign-in.
+
 ## Security
 
 - Use HTTPS for anything beyond your home network. Sign-in and video are readable on plain HTTP.
