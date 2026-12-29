@@ -108,7 +108,12 @@ func (l *local) save() error { // call with mu held
 
 // replaceFile writes a file so that the old one stays whole until the new one is.
 func replaceFile(name string, data []byte) error {
-	if err := os.WriteFile(name+".new", data, 0o600); err != nil {
+	f, err := os.OpenFile(name+".new", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil { // on the disk first: people pull the plug on a TV
 		return err
 	}
 	return os.Rename(name+".new", name)

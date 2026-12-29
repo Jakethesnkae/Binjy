@@ -931,7 +931,7 @@ async function route() {
       scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
-    "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint) : paint()
+    "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 

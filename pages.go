@@ -56,6 +56,7 @@ type newPages struct {
 		Tries int               `json:"tries"` // times the newest were started without getting as far as showing them
 		Good  int64             `json:"good"`  // the newest that did
 		Bad   int64             `json:"bad"`   // the newest that never will
+		Level int               `json:"level"` // of the program that looked
 	}
 }
 
@@ -72,8 +73,8 @@ func newPagesIn(folder string, from ...string) *newPages {
 	if raw, err := os.ReadFile(s.path("pages.json")); err == nil {
 		_ = json.Unmarshal(raw, &s.kept)
 	}
-	if s.kept.Tags == nil {
-		s.kept.Tags = map[string]string{}
+	if s.kept.Tags == nil || s.kept.Level != level { // a newer program may take the pages that the one before couldn't use
+		s.kept.Tags, s.kept.Level = map[string]string{}, level
 	}
 	if _, err := os.Stat(s.path("pages.bin")); err != nil { // so it's fetched again
 		s.kept.Have, s.kept.Tags = 0, map[string]string{}

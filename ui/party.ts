@@ -70,7 +70,7 @@ async function startClub(name: string) {
   await openClub(name)
   setHosting({room: club!.room.me.room, host: "", club: true, name})
   club!.party.setControl("everyone")   // as in Mizly's own rooms
-  await clubPick(item, tracks)
+  await pickFor(item, tracks)   // also remembers which episode it is, so the next one follows
   wanted = null
   location.hash = "#/party/" + club!.room.me.room
 }
