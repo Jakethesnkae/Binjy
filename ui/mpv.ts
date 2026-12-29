@@ -8,7 +8,7 @@ type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"
   | {name: "eof-reached" | "paused-for-cache" | "pause", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
 type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
-  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, conf?(): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
 type Near = {type: ServerType, address: string, id?: string, name?: string}
 type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   // here: this device shares its internet connection with the server
 type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Mizly asks of a server that only answers at home
@@ -36,7 +36,8 @@ function ownSettings() {
     const [min, max] = s.range ?? [0, 100], says = () => `${s.value}${s.unit ? (s.unit === "%" ? "" : " ") + s.unit : ""}`, shown = el("output", {}, says())
     return el("div", {className: "slide"}, el("input", {type: "range", min, max, value: s.value, oninput: e => { set(s, +e.target.value); shown.textContent = says() }}), shown)
   }
-  return [...new Set(ownList.map(s => s.group))].flatMap(g => [el("h2", {}, g), group(...ownList.filter(s => s.group === g).map(s => option(s.title, s.sub, control(s))))])
+  return [...[...new Set(ownList.map(s => s.group))].flatMap(g => [el("h2", {}, g), group(...ownList.filter(s => s.group === g).map(s => option(s.title, s.sub, control(s))))]),
+    ...(OWN?.conf ? [el("h2", {}, "Advanced"), group(line({lead: pic("log"), title: "Your own mpv.conf", sub: "Opens the file with your own settings for the player. They win over the ones above, from the next film", onclick: () => OWN.conf!()}))] : [])]
 }
 
 /** The app's own version, and its button to get a newer one. */
