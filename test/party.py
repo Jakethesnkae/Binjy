@@ -3,7 +3,9 @@
 import subprocess,tempfile,time,re,os,threading,sys
 from playwright.sync_api import sync_playwright
 import websockets.sync.client as wsc
-from playwright._impl import _network
+import importlib
+try: _network=importlib.import_module('playwright._impl._network')
+except ImportError: _network=importlib.import_module('playwright._impl.network')
 closed=_network.WebSocketRoute._channel_close_page   # it stumbles over a close without a code, and the relay then never hears of it
 _network.WebSocketRoute._channel_close_page=lambda s,e:closed(s,{'code':1000,'reason':'',**e})
 HERE=os.path.dirname(os.path.abspath(__file__));T=tempfile.mkdtemp();FILM=T+'/film.mp4'

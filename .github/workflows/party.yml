@@ -19,5 +19,5 @@ jobs:
           npm ci --prefix ui && npm run build --prefix ui
           go vet ./... && go test ./...
           go install github.com/edde746/openwatchparty/relay/cmd/owp-relay@9ec02e12d69c469253d316e904339cc09f803e96
-          pip install -q playwright websockets
+          pip install -q playwright==1.63.0 websockets==17.4
           RELAY=$(go env GOPATH)/bin/owp-relay python3 test/party.py
