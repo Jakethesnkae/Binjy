@@ -15,7 +15,7 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 start_mizly() { # with extra options for docker run
   docker rm -f mizly >/dev/null 2>&1 || true
   install -d -o 1000 -g 1000 $FOLDER
-  if [ -e $WEBSITE/.git ]; then git -C $WEBSITE pull -q --ff-only || say "The newest homepage couldn't be fetched, so $HOMEPAGE stays as it was"; fi
+  if [ -e $WEBSITE/.git ]; then GIT_TERMINAL_PROMPT=0 git -C $WEBSITE pull -q --ff-only || say "The newest homepage couldn't be fetched, so $HOMEPAGE stays as it was"; fi
   if [ -d $WEBSITE/site ]; then set -- -v $WEBSITE/site:/app/home:ro "$@"
   elif [ -n "$HOMEPAGE" ]; then say "$HOMEPAGE has no page yet: put it in $WEBSITE/site and run this again"; fi
   docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
