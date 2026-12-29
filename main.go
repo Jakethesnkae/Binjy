@@ -655,14 +655,10 @@ func main() {
 // start gets who people are from the sign-in service, or inside an app from this device, and gives where to listen.
 func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 	if os.Getenv("MIZLY_LOCAL") == "1" {
-		var err error
-		if a.local, err = openLocal(env("DATA_DIR", "data"), os.Getenv("MIZLY_KEY")); err != nil {
+		if err := a.openHere(ctx, env("DATA_DIR", "data"), os.Getenv("MIZLY_KEY")); err != nil {
 			return nil, err
 		}
-		a.pages = newPagesIn(env("DATA_DIR", "data"), strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
-		go a.pages.keepLooking(ctx, time.Hour)
-		videoMost = 1e9 // it never leaves this device
-		go func() {     // the app holds the other end, so this ends with it, however it ends
+		go func() { // the app holds the other end, so this ends with it, however it ends
 			io.Copy(io.Discard, os.Stdin)
 			stop()
 		}()

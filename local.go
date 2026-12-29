@@ -258,6 +258,17 @@ func (l *local) routes(mux *http.ServeMux) {
 	}))
 }
 
+// openHere makes this the Mizly of one person on their own device.
+func (a *App) openHere(ctx context.Context, folder, key string) (err error) {
+	if a.local, err = openLocal(folder, key); err != nil {
+		return err
+	}
+	a.pages = newPagesIn(folder, strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
+	go a.pages.keepLooking(ctx, time.Hour)
+	videoMost = 1e9 // it never leaves this device
+	return nil
+}
+
 // listenLocal takes the usual port on this device, or the next one that's free, and tells the app which.
 func listenLocal(key string) (net.Listener, error) {
 	var last error
