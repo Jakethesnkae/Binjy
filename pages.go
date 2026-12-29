@@ -26,7 +26,7 @@ import (
 )
 
 // level goes up when the pages start to need something new from this program. Older apps then keep the pages they have.
-const level = 2
+const level = 3
 
 const (
 	cloudPages  = "https://app.mizly.org/apps/pages.bin"

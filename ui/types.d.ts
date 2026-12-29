@@ -36,8 +36,8 @@ type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,
   people: Person[], missing: string[], host: boolean, everyone: boolean, next?: {title: string, at: number} | null}
 type Room = {me: {room: string, member: string, name: string, host: string}, is: RoomView | null, take: number, stop: AbortController, beat?: number, tick?: number, soon?: number,
-  jumped?: number, told?: number, leapt?: number, going?: boolean, refused?: boolean, names?: string, drawn?: string}
-type Hosting = {room: string, host: string, name?: string, server?: string, id?: string, show?: string | null}
+  jumped?: number, told?: number, leapt?: number, going?: boolean, refused?: boolean, names?: string, drawn?: string, club?: boolean}   // club: one with a code, kept by party.js
+type Hosting = {room: string, host: string, name?: string, server?: string, id?: string, show?: string | null, club?: boolean}
 
 interface Window { ManagedMediaSource?: typeof MediaSource, Hls?: typeof Hls }
 interface HTMLVideoElement { webkitEnterFullscreen?(): void }
