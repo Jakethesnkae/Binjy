@@ -131,7 +131,7 @@ if (OWN) {
     if (h.name === "duration" && h.data) { s.length = h.data; if (s.ready) say("durationchange") }
     if (h.name === "demuxer-cache-time") s.loaded = h.data ?? 0
     if (h.name === "paused-for-cache" && s.ready >= 2) { s.time = now(); s.at = performance.now(); s.ready = h.data ? 2 : 4; if (!s.paused) say(...(h.data ? ["waiting"] : ["canplay", "playing"])) }
-    if (h.name === "eof-reached" && h.data && !s.ended) { s.time = s.length || s.time; s.ended = s.paused = true; say("timeupdate", "pause", "ended") }
+    if (h.name === "eof-reached" && h.data && !s.ended) { s.time = s.length || s.time; s.ended = s.paused = true; OWN.set("pause", true); say("timeupdate", "pause", "ended") }
   })
   aboutOwn = () => {
     const picture = info["video-params"] ?? {}, sound = info["audio-params"] ?? {}, out = info["audio-out-params"] ?? {}, dolby = info["current-tracks/video/dolby-vision-profile"]

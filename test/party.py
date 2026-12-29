@@ -63,6 +63,10 @@ def same_film():
     A.click('text=Leave');until('guest becomes the host',lambda:'Choose something' in B.inner_text('main'));ok('host is out',A.evaluate('!club&&!hosting'))
     B.click('text=Leave');until('all out',lambda:B.evaluate('!club&&!hosting'))
 
+def first_episode():
+    A.evaluate("void store.set('name','Anna');void api('/api/search?q=Lantern').then(d=>getItem(d.items[0].server,d.items[0].id)).then(s=>getItem(s.server,s.episodes[0].id)).then(i=>together(i))")
+    until('a room for an episode',lambda:A.evaluate("document.querySelector('.lobby h1')?.innerText.includes('Lantern Street')"));A.click('.lobby .main');until('it plays',lambda:A.evaluate('video.currentTime>1&&!video.paused'))
+    A.evaluate("seekTo(118)");until('the next one follows, also after the first pick',lambda:'Up next' in A.inner_text('#people') and 'S1 E2' in A.inner_text('#people'),20)
 def longer_film():
     A.click('section .row .card >> nth=0');A.wait_for_selector('.labels');A.click('button:has-text("Watch together")');A.wait_for_selector('.gate input');A.fill('.gate input','Anna');A.click('.gate button.main')
     code=until('code',lambda:A.evaluate("document.querySelector('.lobby .code')?.innerText"))
@@ -121,6 +125,6 @@ def run(steps,ben):
         steps();ok('no errors',not errs,errs)
     while kill:p=kill.pop();p.kill();p.wait()
 try:
-    run(same_film,'120');run(longer_film,'150')
+    run(same_film,'120');run(first_episode,'120');run(longer_film,'150')
 finally:
     for p in kill:p.kill()

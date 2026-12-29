@@ -425,6 +425,7 @@ const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknow
   play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 30 seconds", key: "ArrowRight", act: () => skip(30)},
   full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: quietly}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
 const shortcut = (k: Shortcut) => prefs.keys?.[k] ?? SHORTCUTS[k].key
+const presses = (k: Shortcut, key: string) => shortcut(k).toLowerCase() === key.toLowerCase()   // also with Caps Lock on
 
 // How playback is going, for whoever wants to know.
 let counted = 0
@@ -451,7 +452,7 @@ for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward",
 addEventListener("keydown", e => {
   if (e.key === "Escape" && !box.hidden && topSheet()?.closest("#player")) { e.preventDefault(); return topSheet()!.close() }
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
-  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => shortcut(k) === e.key), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
+  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
   if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)

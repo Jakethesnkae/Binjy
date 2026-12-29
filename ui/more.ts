@@ -57,7 +57,7 @@ Object.assign(SETTINGS, {
           e.preventDefault(); e.stopImmediatePropagation()
           // One key does one thing: whatever had it before gives it up for this one's old key.
           if (e.key !== "Escape" && e.key !== "Tab") {
-            const other = (Object.keys(SHORTCUTS) as Shortcut[]).find(x => x !== k && shortcut(x) === e.key)
+            const other = (Object.keys(SHORTCUTS) as Shortcut[]).find(x => x !== k && presses(x, e.key))
             setPref("keys", {...prefs.keys, ...(other && {[other]: shortcut(k)}), [k]: e.key})
           }
           done()

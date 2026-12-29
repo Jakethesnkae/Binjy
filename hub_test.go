@@ -1255,6 +1255,13 @@ func TestPages(t *testing.T) {
 	look(start("page 10"), true)
 	start("page 70").opened()
 
+	before := start("page 70") // the program before this one left some pages alone, because it was too old for them
+	before.kept.Tags[cloud.URL], before.kept.Level = "seen", level-1
+	before.save()
+	if tags := start("page 70").kept.Tags; len(tags) != 0 {
+		t.Error("a newer program doesn't look at them again", tags)
+	}
+
 	os.WriteFile(filepath.Join(folder, "pages.bin"), []byte("half a fi"), 0o600) // the disk was full
 	look(start("page 10"), true)
 	start("page 70")
