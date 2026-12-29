@@ -7,6 +7,7 @@ set -euo pipefail
 SITES=${MIZLY_SITE:-app.mizly.org app.metadb.net} FOLDER=/home/Mizly # one or more addresses. The first is the main one, and the others send people there
 HOMEPAGE=${MIZLY_HOMEPAGE-$([ -n "${MIZLY_SITE:-}" ] || echo mizly.org)} # shows the page about Mizly
 REPO=https://github.com/${MIZLY_REPO:-Mizlytv/Mizly} REF=${MIZLY_REF:-main}
+WEBSITE=/home/Mizly-website # the page about Mizly, with its files in site. Its project is private, so this server needs a copy of its own
 METADB=/opt/metadb/deploy
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -14,6 +15,9 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 start_mizly() { # with extra options for docker run
   docker rm -f mizly >/dev/null 2>&1 || true
   install -d -o 1000 -g 1000 $FOLDER
+  if [ -e $WEBSITE/.git ]; then git -C $WEBSITE pull -q --ff-only || say "The newest homepage couldn't be fetched, so $HOMEPAGE stays as it was"; fi
+  if [ -d $WEBSITE/site ]; then set -- -v $WEBSITE/site:/app/home:ro "$@"
+  elif [ -n "$HOMEPAGE" ]; then say "$HOMEPAGE has no page yet: put it in $WEBSITE/site and run this again"; fi
   docker run -d --name mizly --restart unless-stopped -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
   die "Mizly didn't start. See: sudo docker logs mizly"
