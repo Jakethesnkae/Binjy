@@ -22,8 +22,6 @@ RUN npm ci --prefix auth --omit=dev
 COPY auth/server.mjs auth/
 COPY --from=build /mizly .
 COPY nginx.conf .
-# The page about Mizly, for mizly.org.
-ADD https://github.com/Mizlytv/Mizly-website.git#main:site home
 RUN mkdir /data && chown node /data
 ENV DATA_DIR=/data
 VOLUME /data

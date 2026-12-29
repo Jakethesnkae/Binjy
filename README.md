@@ -23,7 +23,7 @@ owner it locks until `sudo docker restart mizly`.
 To update, run it again. For another address, put it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`. With several, like
 `"watch.example.com old.example.com"`, the first is the main one, and the others send people there.
 
-`mizly.org` shows the page about Mizly, from [its own project](https://github.com/Mizlytv/Mizly-website). With an address of your own there is no such page, unless you give it one with `MIZLY_HOMEPAGE`.
+`mizly.org` shows the page about Mizly, from `/home/Mizly-website/site` on the server. If that folder is a git project, each update fetches its newest version. With an address of your own there is no such page, unless you put one there and give its address with `MIZLY_HOMEPAGE`.
 
 Everything else is on the page:
 
