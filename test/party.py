@@ -1,6 +1,6 @@
 # Watch together with a room code: two people, each with a Mizly and a media server of their own, over the real relay.
 # RELAY is owp-relay (go install github.com/edde746/openwatchparty/relay/cmd/owp-relay@latest). Needs ffmpeg and playwright with Chromium.
-import subprocess,tempfile,time,re,os,threading,sys
+import socket,subprocess,tempfile,time,re,os,threading,sys
 from playwright.sync_api import sync_playwright
 import websockets.sync.client as wsc
 import importlib
@@ -78,7 +78,10 @@ def run(steps,ben):
     global A,B,BU,turn,until,gap
     bg(os.environ.get('RELAY','owp-relay'),'--addr','127.0.0.1:9977','--id','na','--prefixes','2345678',stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)   # as if it were the public one, so its codes lead here
     bg(sys.executable,HERE+'/den.py','9101','Anna','120','f1,f2',FILM);bg(sys.executable,HERE+'/den.py','9102','Ben',ben,'f1',FILM)
-    time.sleep(1.5)
+    for port in(9977,9101,9102):
+        for _ in range(100):
+            try:socket.create_connection(('127.0.0.1',port),1).close();break
+            except OSError:time.sleep(.1)
     bridges=[];errs=[]
     def bridge(ws):   # what a page sends to openwatch.party goes to the relay here
         r=wsc.connect('ws://127.0.0.1:9977/v1/ws',compression=None);q=[]
@@ -116,7 +119,7 @@ def run(steps,ben):
             a,b=[p.evaluate("[performance.timeOrigin+performance.now(),video.currentTime]") for p in(A,B)];return round((b[1]-a[1])-(b[0]-a[0])/1000,3)
         A,_=person(9101,{'width':1280,'height':800});B,BU=person(9102,{'width':390,'height':844})
         steps();ok('no errors',not errs,errs)
-    while kill:kill.pop().kill()
+    while kill:p=kill.pop();p.kill();p.wait()
 try:
     run(same_film,'120');run(longer_film,'150')
 finally:
