@@ -54,7 +54,6 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
-- [ ] Profiles on one account, Plex Home profiles with PINs
 - [ ] Vote on what to watch, chat and reactions in a room
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 
