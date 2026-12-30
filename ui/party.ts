@@ -177,9 +177,9 @@ async function clubPick(i: Item, tracks?: Tracks | null, delay = 0) {
 
 // ---------- before it starts
 async function shareCode() {
-  const code = club!.lib.formatCode(club!.room.me.room), text = `Watch together: open Mizly, choose Join with a code in Settings, and enter ${code}`
-  if (navigator.share && !APP) return navigator.share({title: "Watch together", text}).catch(() => {})
-  try { await navigator.clipboard.writeText(text); toast("Copied. Send it to your friends") } catch { toast("The code is " + code) }
+  const url = "https://mizly.org/join#" + club!.lib.formatCode(club!.room.me.room)   // that page opens the app, or shows the code to who doesn't have it
+  if (navigator.share) return navigator.share({url}).catch(() => {})
+  try { await navigator.clipboard.writeText(url); toast("Link copied. Send it to your friends") } catch { toast("The link is " + url) }
 }
 function clubLobby() {
   const c = club!, {room: r, isHost, choice, mismatch, match, media} = c.party.state, i = choice?.ref ?? mismatch?.candidate.ref, host = r!.participants.find(p => p.host)?.name ?? "the host", mine = c.party.state.peerId
@@ -187,7 +187,7 @@ function clubLobby() {
   const key = JSON.stringify([i && keyOf(i), media?.title, match, isHost, r!.control, r!.participants.map(p => [p.peerId, p.name, p.host, p.match])])
   if (c.room.drawn === key && main.querySelector(".lobby")) return
   c.room.drawn = key; frame(false)
-  const apart = Math.round(Math.abs(mismatch?.deltaMs ?? 0) / 1000), says = isHost ? !media || !c.item ? "Choose something to watch." : guests.length ? `${able} of ${guests.length} ${guests.length === 1 ? "guest has" : "guests have"} it.` : "Send the code to your friends, then start when everyone is here."
+  const apart = Math.round(Math.abs(mismatch?.deltaMs ?? 0) / 1000), says = isHost ? !media || !c.item ? "Choose something to watch." : guests.length ? `${able} of ${guests.length} ${guests.length === 1 ? "guest has" : "guests have"} it.` : "Send the link to your friends, then start when everyone is here. They can also type this code."
     : !media ? `Waiting for ${host} to choose something.` : mismatch ? `Your version is ${apart < 90 ? plural(apart, "second", "seconds") : plural(Math.round(apart / 60), "minute", "minutes")} ${mismatch.deltaMs > 0 ? "longer" : "shorter"}, so scenes may not line up.`
     : match?.state === "unavailable" ? "It isn't on any of your servers, so it can't play here." : choice ? `Starts when ${host} presses Start.` : "Looking for it on your servers…"
   const art = i && el("img", {className: "scene", alt: "", src: picture(i.server, i.kind === "episode" ? i.poster : i.id, "wide")})
@@ -196,7 +196,7 @@ function clubLobby() {
   show(el("section", {className: "hero lobby"}, ...(art ? [art] : []), el("div", {className: "words"}, el("h1", {}, i ? titleOf(i) : media ? media.series ? `${media.series.title}: ${media.title}` : media.title : "Watch together"),
     el("p", {className: "about"}, says), el("p", {className: "code"}, c.lib.formatCode(r!.code)),
     el("div", {className: "acts"}, ...(isHost && c.item ? [el("button", {className: "main", onclick: () => act("start")}, icon("play"), "Start")] : mismatch ? [el("button", {className: "main", onclick: () => { c.fine.add(mismatch.candidate.id); c.party.acceptMismatch() }}, "Use my version")] : []),
-      el("button", {onclick: shareCode}, icon("link"), "Send the code"), ...(isHost ? [el("a", {className: "plain", href: "#/"}, c.item ? "Choose something else" : "Choose something")] : []), el("button", {onclick: () => { void shutClub(); location.hash = "#/" }}, "Leave")))),
+      el("button", {onclick: shareCode}, icon("link"), "share" in navigator ? "Share link" : "Copy link"), ...(isHost ? [el("a", {className: "plain", href: "#/"}, c.item ? "Choose something else" : "Choose something")] : []), el("button", {onclick: () => { void shutClub(); location.hash = "#/" }}, "Leave")))),
     el("section", {className: "crowd"}, el("h2", {}, r!.participants.length === 1 ? "Just you so far" : `${r!.participants.length} here`), group(...r!.participants.map(p => line({lead: avatar(p.name), title: p.peerId === mine ? `${p.name} (you)` : p.name,
       sub: [p.host ? "Host" : media ? has[p.match?.deltaMs && p.match.state === "searching" ? "mismatched" : p.match?.state ?? "searching"] : "", /^Mizly\//.test(p.client) ? "" : p.client.split("/")[0]].filter(Boolean).join(", ")})),
       ...(isHost ? [option("Everyone has the remote", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: r!.control === "everyone", onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
