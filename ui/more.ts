@@ -29,7 +29,7 @@ function checkPrefs(from: unknown): Prefs {
   const yes = (v: unknown) => typeof v === "boolean", list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
     theme: v => v in THEMES, poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
-    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list,
+    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list, off: list,
     groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}
   if (!from || typeof from !== "object" || Array.isArray(from)) throw Error("not settings")

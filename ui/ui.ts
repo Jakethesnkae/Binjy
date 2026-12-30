@@ -364,11 +364,14 @@ function loadHome() {
   return mine
 }
 async function askHome() {
-  const [page] = await Promise.all([api<Home>("/api/home"), loadMe()])
-  home = page
+  const off = String(prefs.off ?? ""), [page] = await Promise.all([api<Home>("/api/home" + (off && "?off=" + off)), loadMe()])
+  if (off !== String(prefs.off ?? "")) return askHome()   // turned on or off on another screen
+  home = {...page, libraries: page.libraries.filter(isOn), rows: page.rows.map(r => ({...r, items: r.items.filter(isOn)}))}   // an older app gives those of every server
   const hidden = prefs.hidden ?? []
   home.rows = oneRowEach(home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length))
 }
+/** Whether this is on a server that they didn't turn off. */
+const isOn = ({server}: {server: string}) => !prefs.off?.includes(server)
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
@@ -392,7 +395,7 @@ async function homePage({page, top}: Kept) {
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
       return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
-    if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
+    if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "You turned off a server that may have something."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
 }
@@ -400,7 +403,7 @@ async function homePage({page, top}: Kept) {
 /** Looks on every server at once and tells after each answer, so a slow server never holds up the others. Titles from Home come first of all. */
 async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], errors: Problem[], done: boolean) => void) {
   const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
-  const add = (items: Card[]) => { for (const i of items) if (!found.has(i.server + "/" + i.id)) found.set(i.server + "/" + i.id, i) }
+  const add = (items: Card[]) => { for (const i of items.filter(isOn)) if (!found.has(i.server + "/" + i.id)) found.set(i.server + "/" + i.id, i) }
   const place = ({title}: Card) => { const at = (" " + title.toLowerCase()).indexOf(" " + low); return at ? at > 0 ? 1 : 2 : 0 }   // starts with it, has a word that does, or neither
   const say = (done: boolean) => { if (!signal.aborted) tell(oneEach([...found.values()]).sort((a, b) => place(a) - place(b)), errors, done) }
   add(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode" && i.title.toLowerCase().includes(low)) ?? [])
@@ -705,7 +708,13 @@ const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Miz
 const watchable = (c: Server) => c.type in KINDS   // Seerr is kept with them, but has nothing to watch
 function serverLine(c: Server, everyone?: User[]) {
   const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
-  return line({lead: badge(c.type), title: c.name, sub: c.mine ? [kind, shared].filter(Boolean).join(", ") : `${kind}, shared with you`, onclick: c.mine ? () => serverSheet(c, everyone) : null})
+  const about = c.mine ? [kind, shared].filter(Boolean).join(", ") : `${kind}, shared with you`, on = isOn({server: c.id})
+  const row = line({lead: badge(c.type), title: c.name, sub: on ? about : "Turned off", onclick: c.mine ? () => serverSheet(c, everyone) : null})
+  const flip = el("input", {type: "checkbox", role: "switch", checked: on, ariaLabel: `Use ${c.name}`, onchange: () => {
+    setPref("off", [...(prefs.off ?? []).filter(id => id !== c.id), ...(flip.checked ? [] : [c.id])]); forgetHome()
+    row.querySelector("small")!.textContent = flip.checked ? about : "Turned off"
+  }})
+  return el("div", {className: "switched"}, row, flip)
 }
 function serverSheet(c: Server, everyone?: User[]) {
   const note = el("p", {className: "bad", role: "alert"}), toggles = el("div", {className: "group"})

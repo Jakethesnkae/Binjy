@@ -145,7 +145,7 @@ func tag(a Adapter, cards []Card) []Card {
 	return cards
 }
 
-func (all sources) Home(ctx context.Context) any {
+func (all sources) Home(ctx context.Context) object {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second) // for both rounds together
 	defer cancel()
 	var ask []job[[]Library]
