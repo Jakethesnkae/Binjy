@@ -42,6 +42,7 @@ type User struct {
 	Connections []Connection `json:"connections"`
 	OwnerURLs   []string     `json:"ownerUrls"`
 	all         sources
+	seerr       *Connection // where they ask for what's missing, or nil
 }
 
 var (
@@ -93,6 +94,12 @@ func (a *App) user(r *http.Request) (*User, error) {
 		}
 		for _, c := range u.Connections {
 			c.user = u.ID
+			if c.Type == "seerr" { // has nothing to watch
+				if c.Own {
+					u.seerr = &c
+				}
+				continue
+			}
 			u.all = append(u.all, adapterFor(c))
 		}
 		return u, nil
@@ -373,6 +380,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/connect/near", a.member(a.near))
 	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
+
+	a.seerrRoutes(mux)
 
 	mux.Handle("GET /api/activity", a.admin(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		return u.all.Activity(r.Context()), nil

@@ -181,3 +181,4 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 /* ---- on a TV: seen from the sofa, steered with arrows */
 [data-tv]{--pad:48px;--top:44px}[data-tv] .first{gap:.6rem}[data-tv] .first .logo{width:64px;height:64px}[data-tv] .first p{margin-bottom:.4rem}[data-tv] .first a{min-height:50px}[data-tv] :focus{outline:3px solid #fff;outline-offset:4px}[data-tv] .card:focus{outline:0}[data-tv] .card:focus .art{outline:4px solid #fff;outline-offset:3px;scale:1.03}
 [data-tv] .row{margin-top:-14px;padding-top:14px;padding-bottom:14px}[data-tv] section>.head .round,[data-tv] #full,[data-tv] #volume,[data-tv] #mute{display:none!important}[data-tv] .over>.bar{padding:32px 48px 0}[data-tv] .foot{padding:0 48px 28px}
+[role=status]>h2{margin:2.3rem 0 .8rem}.tiny{flex:none;width:44px}.tiny .art{border-radius:8px}.tiny .art span{padding:.1rem;font-size:.5rem}
