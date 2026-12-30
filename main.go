@@ -41,6 +41,7 @@ type User struct {
 	Role        string       `json:"role"`
 	Connections []Connection `json:"connections"`
 	OwnerURLs   []string     `json:"ownerUrls"`
+	plex        *Connection  // their Plex account itself, or nil
 	all         sources
 	seerr       *Connection // where they ask for what's missing, or nil
 }
@@ -94,13 +95,18 @@ func (a *App) user(r *http.Request) (*User, error) {
 		}
 		for _, c := range u.Connections {
 			c.user = u.ID
-			if c.Type == "seerr" { // has nothing to watch
-				if c.Own {
+			if c.Type == "seerr" || c.Type == "plexaccount" { // have nothing to watch
+				if c.Own && c.Type == "seerr" {
 					u.seerr = &c
+				} else if c.Own {
+					u.plex = &c
 				}
 				continue
 			}
 			u.all = append(u.all, adapterFor(c))
+		}
+		for _, on := range u.all {
+			on.Conn().account = u.plex
 		}
 		return u, nil
 	})
@@ -361,7 +367,7 @@ func (a *App) routes() http.Handler {
 	}))
 
 	mux.Handle("GET /api/version", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
-		return object{"version": version}, nil
+		return object{"version": version, "watchlist": true}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -382,6 +388,10 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 
 	a.seerrRoutes(mux)
+	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
+	mux.Handle("GET /api/saved", a.member(a.isSaved))
+	mux.Handle("POST /api/watchlist/drop", a.member(a.dropLater))
+	mux.Handle("POST /api/watchlist/plex", a.member(a.addAccount))
 
 	mux.Handle("GET /api/activity", a.admin(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		return u.all.Activity(r.Context()), nil
@@ -489,7 +499,7 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 	if err := read(w, r, &d); err != nil {
 		return nil, err
 	}
-	if !slices.Contains([]string{"watched", "unwatched", "forget", "rate"}, d.What) || !(d.Stars >= 0 && d.Stars <= 5) || len(d.Items) == 0 || len(d.Items) > 50 {
+	if !slices.Contains([]string{"watched", "unwatched", "forget", "rate", "save", "unsave"}, d.What) || !(d.Stars >= 0 && d.Stars <= 5) || len(d.Items) == 0 || len(d.Items) > 50 {
 		return nil, errBadID
 	}
 	var ask []job[any]
