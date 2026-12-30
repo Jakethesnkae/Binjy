@@ -16,6 +16,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Skip intro and credits, next episode, chapters, styled subtitles, playback stats
 - [x] Watch together: lobby, starting together, waiting for slow connections, next episode
 - [x] Tests on GitHub for every change
+- [x] Requests through Seerr, for what isn't on any server yet
 
 ## 1. Prove it on real devices
 

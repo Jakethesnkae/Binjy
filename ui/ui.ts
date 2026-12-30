@@ -353,7 +353,7 @@ async function loadMe() {
   applyPrefs()
   const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
   $("side").replaceChildren(...links.map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text)))
-  mark(); connectDevices(); knowPictures()
+  mark(); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -424,9 +424,10 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
       await searchAll(q, mine.signal, (items, errors, done) => {
         const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLAnchorElement).hash : ""
         const several = new Set(items.map(i => i.serverName)).size > 1
+        const more = done && !!seerr?.id
         list.replaceChildren(...items.slice(0, 7).map(i => el("a", {href: itemLink(i)}, Object.assign(showPicture(el("img", {alt: "", loading: "lazy"}), i.server, i.poster), {onerror: (e: Event) => { (e.target as Element).classList.add("none") }}), el("span", {}, el("b", {}, i.title), el("small", {}, [i.sub, several && i.serverName].filter(Boolean).join("  "))))),
           ...(done && !items.length ? [el("p", {}, errors.length ? `${errors[0].server}: ${errors[0].error}` : `Nothing found for “${q}”`)] : !done && !items.length ? [el("p", {}, "Searching…")] : []),
-          ...(items.length ? [el("a", {href: "#/search/" + encodeURIComponent(q), className: "all"}, el("span", {}, el("b", {}, items.length > 7 ? `See all ${items.length}${done ? "" : " so far"}` : "Open the search page")))] : []))
+          ...(items.length || more ? [el("a", {href: "#/search/" + encodeURIComponent(q), className: "all"}, el("span", {}, el("b", {}, !items.length ? "See if you can request it" : items.length > 7 ? `See all ${items.length}${done ? "" : " so far"}` : "Open the search page")))] : []))
         list.hidden = false
         if (focused) [...list.querySelectorAll("a")].find(a => a.hash === focused)?.focus()
       })
@@ -497,13 +498,20 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
       history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
-      if (!q) return found.replaceChildren()
+      if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
       try {
-        await searchAll(q, mine.signal, (items, errors, done) => found.replaceChildren(...problems(errors), items.length ? grid(items, true) : el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")))
+        let have: Card[] = []
+        const servers = searchAll(q, mine.signal, (items, errors, done) => { have = items; found.replaceChildren(...problems(errors), items.length ? grid(items, true) : el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")) })
+        const more = wishesFor(q, mine.signal, servers.then(() => have, () => have))
+        await servers
+        const wanted = await more
+        if (mine.signal.aborted || !wanted.length) return
+        if (!have.length) found.lastElementChild?.remove()   // "Nothing found"
+        found.append(...wanted)
       } catch (e) { if (!mine.signal.aborted) e instanceof Failure && e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, reason(e))) }
     }
     box.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 300) }
-    return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); q ? look() : box.focus() }
+    return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); look(); if (!q) box.focus() }
   },
   async activity() {
     const d = await api<{items: Watching[], errors: Problem[]}>("/api/activity")
@@ -681,6 +689,7 @@ function inviteSheet() {
 // ---------- media servers
 const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Mizly on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
   emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
+const watchable = (c: Server) => c.type in KINDS   // Seerr is kept with them, but has nothing to watch
 function serverLine(c: Server, everyone?: User[]) {
   const [kind] = KINDS[c.type], shared = c.shared.includes("*") ? "shared with everyone" : c.shared.length ? `shared with ${c.shared.length}` : ""
   return line({lead: badge(c.type), title: c.name, sub: c.mine ? [kind, shared].filter(Boolean).join(", ") : `${kind}, shared with you`, onclick: c.mine ? () => serverSheet(c, everyone) : null})
@@ -727,13 +736,15 @@ function connectForm(kind: ServerType, at = "") {
   }), ...(at ? [] : [nearby(kind)]))
   if (at) who.input.focus()
 }
-async function startPlex() {
+/** Signs in with Plex, to add its servers or for the Seerr at this address. */
+async function startPlex(seerrAddress = "") {
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
   const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
-  history.replaceState(null, "", "/#/connect")   // so Back from Plex doesn't start over
+  seerrAddress ? sessionStorage.setItem("seerr", JSON.stringify({address: seerrAddress})) : sessionStorage.removeItem("seerr")
+  history.replaceState(null, "", seerrAddress ? "/#/settings/requests" : "/#/connect")   // so Back from Plex doesn't start over
   location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", forwardUrl: back})
 }
 async function pickPlex(key: string) {
@@ -807,7 +818,7 @@ function ordered(rows: () => {key: string, title: string, sub?: string, trail?: 
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
     const {name, email} = me!
-    const servers = await api<{connections: Server[]}>("/api/connections")
+    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()])
     const hidden = home ? home.libraries.length - myLibraries().length : 0
     return () => show(el("h1", {}, "Settings"),
       ...expired(home?.errors ?? []),
@@ -815,7 +826,8 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
-      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"})),
+      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
+        ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : [])),
       el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
       ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
@@ -846,6 +858,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   },
   async servers() {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), isAdmin() && me!.role === "owner" ? api<Team>("/api/people") : null])
+    servers.connections = servers.connections.filter(watchable)
     const order = () => servers.connections.map(c => ({key: c.id, title: c.name, sub: KINDS[c.type][0]})).sort((a, b) => turnOf(a.key) - turnOf(b.key))
     return () => show(bar("Media servers", "#/settings"), group(...servers.connections.map(c => serverLine(c, team?.people)), addLine()),
       ...(servers.connections.length > 1 ? [el("h2", {}, "Which one plays first"), el("p", {className: "lead"}, "A title that's on more than one server plays from the highest one. If that doesn't work, the next one takes over."), ordered(order, keys => { setPref("servers", keys); forgetHome() })] : []))
@@ -893,7 +906,7 @@ const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("si
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.
 function mark() {
-  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name)
+  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name)
   for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
@@ -907,7 +920,11 @@ async function lookForNewer() {
 }
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
-  if (plex) history.replaceState(null, "", "/#/connect/plex/" + encodeURIComponent(plex))
+  if (plex) {
+    const wants = sessionStorage.getItem("seerr")
+    if (wants) sessionStorage.setItem("seerr", JSON.stringify({...JSON.parse(wants), key: plex}))
+    history.replaceState(null, "", wants ? "/#/settings/requests" : "/#/connect/plex/" + encodeURIComponent(plex))
+  }
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   leaveRoom(); closePlayer(); copies.clear()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
