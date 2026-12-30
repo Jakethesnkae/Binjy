@@ -276,6 +276,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "ok") })
 	if a.local != nil {
 		a.local.routes(mux)
+		a.profileRoutes(mux)
 	} else {
 		mux.Handle("/api/auth/", a.authProxy())
 	}

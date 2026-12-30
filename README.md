@@ -116,6 +116,10 @@ and the apps check that with `updateKey` in `pages.go`. app.mizly.org keeps a co
 and uses newer pages from its next start, or at once when somebody presses **Restart**. If they don't open twice in a row, it goes back to its own.
 Raise `level` in `pages.go` when pages start to need something new from this program: older apps then keep the pages they have.
 
+**Profiles:** several people can use one device. Each has their own sign-ins to the media servers, so their own Continue Watching, and their own settings. With more than one, or with a
+PIN, the program answers nobody until the page says who is watching. People from a Plex Home can be added with their PIN from Plex. A forgotten PIN can only be solved by removing that
+profile from the device, which loses nothing that's on a server. A PIN keeps others in the house out of a profile. It doesn't protect against someone who can read the device's files.
+
 ## Your other screens
 
 Open Mizly on another screen with the same account, and **Devices** appears in the player. It starts what you're watching there at the same

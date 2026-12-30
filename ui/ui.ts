@@ -387,8 +387,10 @@ async function homePage({page, top}: Kept) {
     show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
     if (!page.servers && alone()) {
       frame(false)
+      const others = [el("div", {className: "others"})]
+      profiles().then(p => others[0].replaceChildren(...othersHere(p)), () => {})
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
-      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest))
+      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
     if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
@@ -555,7 +557,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
-    if (kind in KINDS) return () => connectForm(kind as ServerType)
+    if (kind in KINDS) return () => connectForm(kind as ServerType, key)
     return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))), nearby())
   },
   join() {
@@ -652,6 +654,9 @@ async function signUp(name: Field, email: Field, password: Field) {
   location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
 }
 function login() {
+  void chooseProfile().then(asks => { if (!asks) signIn() }, signIn)   // inside an app nobody signs in, but several people may use it
+}
+function signIn() {
   if (location.hash.startsWith("#/room/")) try { sessionStorage.setItem("invited", location.hash) } catch {}   // making an account or signing in with Google leaves this page
   return welcome("Mizly", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
@@ -736,15 +741,15 @@ function connectForm(kind: ServerType, at = "") {
   }), ...(at ? [] : [nearby(kind)]))
   if (at) who.input.focus()
 }
-/** Signs in with Plex, to add its servers or for the Seerr at this address. */
-async function startPlex(seerrAddress = "") {
+/** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
+async function startPlex(want?: {page: string, address?: string}) {
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
   const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
-  seerrAddress ? sessionStorage.setItem("seerr", JSON.stringify({address: seerrAddress})) : sessionStorage.removeItem("seerr")
-  history.replaceState(null, "", seerrAddress ? "/#/settings/requests" : "/#/connect")   // so Back from Plex doesn't start over
+  want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
+  history.replaceState(null, "", "/#/" + (want?.page ?? "connect"))   // so Back from Plex doesn't start over
   location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", forwardUrl: back})
 }
 async function pickPlex(key: string) {
@@ -815,10 +820,17 @@ function ordered(rows: () => {key: string, title: string, sub?: string, trail?: 
   draw()
   return list
 }
+/** What a page left behind before going to Plex's site, with the key to the approval if it came back with one. */
+function backFromPlex(page: string) {
+  const left = JSON.parse(sessionStorage.getItem("plex-for") ?? "null") as {page: string, address?: string, key?: string} | null
+  if (left?.page !== page) return null
+  sessionStorage.removeItem("plex-for")
+  return left
+}
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
     const {name, email} = me!
-    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()])
+    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
     const hidden = home ? home.libraries.length - myLibraries().length : 0
     return () => show(el("h1", {}, "Settings"),
       ...expired(home?.errors ?? []),
@@ -829,7 +841,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : [])),
       el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
-      ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
+      ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add one for everyone who uses this device", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },
@@ -921,9 +933,9 @@ async function lookForNewer() {
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) {
-    const wants = sessionStorage.getItem("seerr")
-    if (wants) sessionStorage.setItem("seerr", JSON.stringify({...JSON.parse(wants), key: plex}))
-    history.replaceState(null, "", wants ? "/#/settings/requests" : "/#/connect/plex/" + encodeURIComponent(plex))
+    const want = JSON.parse(sessionStorage.getItem("plex-for") ?? "null") as {page: string} | null
+    if (want) sessionStorage.setItem("plex-for", JSON.stringify({...want, key: plex}))
+    history.replaceState(null, "", want ? "/#/" + want.page : "/#/connect/plex/" + encodeURIComponent(plex))
   }
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
   leaveRoom(); closePlayer(); copies.clear()
