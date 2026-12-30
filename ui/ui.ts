@@ -474,22 +474,30 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const groups = sameName(myLibraries()), mine = groups.find(g => g.includes(lib)) ?? [lib]   // a hidden one still opens by its link
-    const all = grid([]), more = el("button", {}, "Show more"), books = readLibraries(mine)
+    const all = grid([]), more = el("button", {}, "Show more"), none = el("p", {role: "status", hidden: true}, "Nothing matches. Choose another genre, or show watched ones too."), key = lib.kind + " " + libraryName(lib), look: Look = looks.get(key) ?? {sort: "", genre: "", unseen: false}
+    let books = readLibraries(mine, look)
     const load = async () => {
+      const now = books
       more.disabled = true
-      const d = await books.read().finally(() => { more.disabled = false })
+      const d = await now.read().finally(() => { if (now === books) more.disabled = false })
+      if (now !== books) return   // they chose something else meanwhile
       for (const n of d.changed) { const c = card(books.out[n]), old = all.children[n]; old ? old.replaceWith(c) : all.append(c) }   // a title moves to a better server once that one is read
-      more.hidden = !d.more
+      more.hidden = !d.more; none.hidden = !!books.out.length || !look.genre && !look.unseen
     }
     more.onclick = () => load().catch(fail)
-    await load()
+    const [genres] = await Promise.all([genresOf(mine), load()])
+    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail) }
+    const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
+    const tools = genres ? [el("div", {className: "look"}, picker("Sort by", look.sort, [["", "By name"], ["added", "Recently added"], ["released", "Newest first"], ["rating", "Highest rated"]], v => { look.sort = v as Look["sort"] }),
+      ...(genres.length ? [picker("Genre", look.genre, [["", "All genres"], ...genres.map((g): [string, string] => [g, g])], v => { look.genre = v })] : []),
+      el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Not watched yet"))] : []
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
       const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)
       if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, all, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, ...tools, all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})

@@ -125,6 +125,7 @@ type Card struct {
 	Library    string `json:"library,omitempty"` // known for the rows about one library
 	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
+	Order      string `json:"order,omitempty"` // what a library was sorted by, so the page can put several servers' lists together
 	// IDs are what public film databases call it, like "tmdb:603". Two servers that agree on one have the same title.
 	IDs []string `json:"ids,omitempty"`
 }
@@ -135,6 +136,12 @@ type Library struct {
 	Kind       string `json:"kind"`
 	Server     string `json:"server"`
 	ServerName string `json:"serverName"`
+}
+
+// Look is how someone wants to see a library: sorted by name with "", or by what is "added", "released" or "rating" with the highest first.
+type Look struct {
+	Sort, Genre string
+	Unseen      bool // only what they haven't watched
 }
 
 type Row struct {
@@ -280,7 +287,8 @@ type Adapter interface {
 	Headers(device string) http.Header
 	Libraries(context.Context) ([]Library, error)
 	Rows([]Library) []RowJob
-	Items(ctx context.Context, library, kind string, start, size int) ([]Card, error)
+	Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error)
+	Genres(ctx context.Context, library, kind string) ([]string, error)
 	Search(context.Context, string) ([]Card, error)
 	Item(context.Context, string) (*Item, error)
 	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
@@ -533,6 +541,9 @@ type plexItem struct {
 	ContentRating                                                                                         string
 	Type, RatingKey, Title, ParentRatingKey, ParentTitle, GrandparentTitle, GrandparentRatingKey, Summary string
 	Year                                                                                                  int
+	AddedAt                                                                                               int64
+	OriginallyAvailableAt                                                                                 string
+	AudienceRating                                                                                        float64
 	ParentIndex, Index                                                                                    *int
 	ViewCount, LeafCount, ViewedLeafCount                                                                 int
 	UserRating                                                                                            float64
@@ -573,8 +584,10 @@ type plexMedia struct {
 	}
 }
 
+type plexDirectory struct{ Key, Title, Type string }
+
 type plexContainer struct {
-	Directory []struct{ Key, Title, Type string }
+	Directory []plexDirectory
 	Metadata  []plexItem
 	Hub       []struct {
 		Title, Type, HubIdentifier string
@@ -730,10 +743,11 @@ func (p *Plex) hubs(ctx context.Context, path string) ([]Row, error) {
 	return rows, err
 }
 
-func (p *Plex) section(ctx context.Context, library, kind, sort string, start, size int) ([]Card, error) {
-	c, err := p.get(ctx, "/library/sections/"+library+"/all", "mizly", url.Values{"type": {kind}, "sort": {sort}, "includeGuids": {"1"},
-		"X-Plex-Container-Start": {strconv.Itoa(start)}, "X-Plex-Container-Size": {strconv.Itoa(size)}})
-	return plexCards(c.Metadata), err
+func (p *Plex) section(ctx context.Context, library string, q url.Values, start, size int) (*plexContainer, error) {
+	q.Set("includeGuids", "1")
+	q.Set("X-Plex-Container-Start", strconv.Itoa(start))
+	q.Set("X-Plex-Container-Size", strconv.Itoa(size))
+	return p.get(ctx, "/library/sections/"+library+"/all", "mizly", q)
 }
 
 func pickKind(kind, movie, other string) string {
@@ -744,11 +758,59 @@ func pickKind(kind, movie, other string) string {
 }
 
 func (p *Plex) recent(ctx context.Context, l Library) ([]Card, error) {
-	return p.section(ctx, l.ID, pickKind(l.Kind, "1", "4"), "addedAt:desc", 0, 20)
+	c, err := p.section(ctx, l.ID, url.Values{"type": {pickKind(l.Kind, "1", "4")}, "sort": {"addedAt:desc"}}, 0, 20)
+	return plexCards(c.Metadata), err
 }
 
-func (p *Plex) Items(ctx context.Context, library, kind string, start, size int) ([]Card, error) {
-	return p.section(ctx, library, pickKind(kind, "1", "2"), "titleSort", start, size)
+func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
+	q := url.Values{"type": {pickKind(kind, "1", "2")}, "sort": {map[string]string{"added": "addedAt:desc", "released": "originallyAvailableAt:desc", "rating": "audienceRating:desc"}[look.Sort]}}
+	if q.Get("sort") == "" {
+		q.Set("sort", "titleSort")
+	}
+	if look.Unseen {
+		q.Set(pickKind(kind, "unwatched", "unwatchedLeaves"), "1")
+	}
+	if look.Genre != "" { // each server has numbers of its own for them
+		all, err := p.genres(ctx, library, kind)
+		if err != nil {
+			return nil, err
+		}
+		at := slices.IndexFunc(all, func(g plexDirectory) bool { return strings.EqualFold(g.Title, look.Genre) })
+		if at < 0 {
+			return []Card{}, nil
+		}
+		q.Set("genre", all[at].Key)
+	}
+	c, err := p.section(ctx, library, q, start, size)
+	out := []Card{}
+	for _, m := range c.Metadata {
+		for _, card := range plexCards([]plexItem{m}) {
+			switch look.Sort {
+			case "added":
+				card.Order = time.Unix(m.AddedAt, 0).UTC().Format(time.RFC3339)
+			case "released":
+				card.Order = m.OriginallyAvailableAt
+			case "rating":
+				card.Order = fmt.Sprintf("%05.2f", m.AudienceRating)
+			}
+			out = append(out, card)
+		}
+	}
+	return out, err
+}
+
+func (p *Plex) genres(ctx context.Context, library, kind string) ([]plexDirectory, error) {
+	c, err := p.get(ctx, "/library/sections/"+library+"/genre", "mizly", url.Values{"type": {pickKind(kind, "1", "2")}})
+	return c.Directory, err
+}
+
+func (p *Plex) Genres(ctx context.Context, library, kind string) ([]string, error) {
+	all, err := p.genres(ctx, library, kind)
+	out := []string{}
+	for _, g := range all {
+		out = append(out, g.Title)
+	}
+	return out, err
 }
 
 func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
@@ -1120,6 +1182,8 @@ type embyItem struct {
 	SeriesID                       string `json:"SeriesId"`
 	Overview                       string
 	ProductionYear                 int
+	DateCreated, PremiereDate      string
+	CommunityRating                float64
 	ParentIndexNumber, IndexNumber *int
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
@@ -1348,9 +1412,46 @@ func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 	})...)
 }
 
-func (e *EmbyFamily) Items(ctx context.Context, library, kind string, start, size int) ([]Card, error) {
-	return e.list(ctx, url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")},
-		"SortBy": {"SortName"}, "SortOrder": {"Ascending"}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(size)}})
+func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
+	q := url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")}, "Recursive": {"true"}, "Fields": {"ProviderIds,DateCreated"},
+		"SortBy": {"SortName"}, "SortOrder": {"Ascending"}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(size)}}
+	if by := map[string]string{"added": "DateCreated", "released": "PremiereDate", "rating": "CommunityRating"}[look.Sort]; by != "" {
+		q.Set("SortBy", by+",SortName")
+		q.Set("SortOrder", "Descending")
+	}
+	if e.Type == "emby" { // the others always send these
+		q.Set("Fields", "ProviderIds,DateCreated,PremiereDate,CommunityRating,ProductionYear")
+	}
+	if look.Unseen {
+		q.Set("Filters", "IsUnplayed")
+	}
+	if look.Genre != "" {
+		q.Set("Genres", look.Genre)
+	}
+	var page struct{ Items []embyItem }
+	err := e.get(ctx, "/Items", q, &page)
+	out := embyCards(page.Items)
+	for n, i := range page.Items {
+		switch look.Sort {
+		case "added":
+			out[n].Order = i.DateCreated
+		case "released":
+			out[n].Order, _, _ = strings.Cut(i.PremiereDate, "T")
+		case "rating":
+			out[n].Order = fmt.Sprintf("%05.2f", i.CommunityRating)
+		}
+	}
+	return out, err
+}
+
+func (e *EmbyFamily) Genres(ctx context.Context, library, kind string) ([]string, error) {
+	var page struct{ Items []struct{ Name string } }
+	err := e.get(ctx, "/Genres", url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")}, "Recursive": {"true"}}, &page)
+	out := []string{}
+	for _, g := range page.Items {
+		out = append(out, g.Name)
+	}
+	return out, err
 }
 
 func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {

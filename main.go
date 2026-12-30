@@ -317,8 +317,17 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		start, _ := strconv.Atoi(q.Get("start"))
-		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), max(0, start), 60)
+		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), Look{q.Get("sort"), short(q.Get("genre"), 100), q.Has("unseen")}, max(0, start), 60)
 		return object{"items": tag(on, items), "more": len(items) == 60}, err
+	}))
+	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		q := r.URL.Query()
+		on, err := u.all.find(q.Get("server"), q.Get("id"))
+		if err != nil {
+			return nil, err
+		}
+		genres, err := on.Genres(r.Context(), q.Get("id"), q.Get("kind"))
+		return object{"genres": genres}, err
 	}))
 	mux.Handle("GET /api/item", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		id := r.URL.Query().Get("id")

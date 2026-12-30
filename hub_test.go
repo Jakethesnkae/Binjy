@@ -1897,3 +1897,45 @@ func TestHomepage(t *testing.T) {
 		}
 	}
 }
+
+func TestLibraryLooks(t *testing.T) {
+	w := newWorld(t)
+	w.plex["/library/sections/1/genre"] = plexBox("Directory", `{"key":"41","title":"Drama"},{"key":"7","title":"Crime"}`)
+	w.plex["/library/sections/1/all"] = plexBox("Metadata", `{"type":"movie","ratingKey":"7","title":"Film","addedAt":1700000000,"originallyAvailableAt":"1999-03-31","audienceRating":8.7}`)
+	last := func() url.Values {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.seen[len(w.seen)-1].Query()
+	}
+	for _, x := range []struct{ ask, order, sent string }{
+		{"server=P&id=1&kind=movie", "", "sort=titleSort type=1"},
+		{"server=P&id=1&kind=movie&sort=added&unseen", "2023-11-14T22:13:20Z", "sort=addedAt:desc type=1 unwatched=1"},
+		{"server=P&id=1&kind=show&sort=released&unseen", "1999-03-31", "sort=originallyAvailableAt:desc type=2 unwatchedLeaves=1"},
+		{"server=P&id=1&kind=movie&sort=rating&genre=drama", "08.70", "genre=41 sort=audienceRating:desc type=1"},
+		{"server=P&id=1&kind=movie&sort=made-up", "", "sort=titleSort type=1"},
+		{"server=J&id=lib1&kind=show&sort=added&unseen&genre=Drama", "", "Filters=IsUnplayed Genres=Drama IncludeItemTypes=Series SortBy=DateCreated,SortName SortOrder=Descending"},
+		{"server=E&id=lib1&kind=show", "", "IncludeItemTypes=Series SortBy=SortName SortOrder=Ascending"},
+	} {
+		var got struct{ Items []Card }
+		w.json("owner", "/api/library?"+x.ask, nil, &got)
+		if len(got.Items) != 1 || got.Items[0].Order != x.order {
+			t.Errorf("%s: %+v", x.ask, got.Items)
+		}
+		sent := []string{}
+		for _, name := range []string{"Filters", "Genres", "IncludeItemTypes", "SortBy", "SortOrder", "genre", "sort", "type", "unwatched", "unwatchedLeaves"} {
+			if q := last(); q.Has(name) {
+				sent = append(sent, name+"="+q.Get(name))
+			}
+		}
+		if got := strings.Join(sent, " "); got != x.sent {
+			t.Errorf("%s sent %s", x.ask, got)
+		}
+	}
+	if got := string(w.call("owner", 200, "/api/library?server=P&id=1&kind=movie&genre=Western", nil)); !strings.Contains(got, `"items":[]`) {
+		t.Error(got)
+	}
+	if got := string(w.call("owner", 200, "/api/genres?server=P&id=1&kind=movie", nil)); !strings.Contains(got, `["Drama","Crime"]`) {
+		t.Error(got)
+	}
+	w.call("owner", 400, "/api/genres?server=P&id=../1&kind=movie", nil)
+}

@@ -123,8 +123,11 @@ const libraryName = (l: Library) => /^(movies?|films?|filme|filmes|pel[ií]culas
   : /^(tv|tv[ -]?(shows?|series|serier)|shows?|series?|serien|s[ée]ries|serie ?tv|s[ée]ries tv|serier|seriale|sarjat|сериалы|ドラマ|电视剧|電視劇|드라마)$/i.test(l.title.trim()) ? "shows" : l.title.trim().toLowerCase()
 const sameName = (all: Library[]) => { const by = new Map<string, Library[]>(); for (const l of all) { const k = l.kind + " " + libraryName(l); by.set(k, [...by.get(k) ?? [], l]) } return [...by.values()] }
 const byName = new Intl.Collator(undefined, {numeric: true}), sorted = (i: Card) => i.title.replace(/^(the|a|an) /i, "")
-/** Reads several libraries as one, in order of name. Each server sorts its own, so only the next title of each has to be compared. */
-function readLibraries(libraries: Library[]) {
+type Look = {sort: "" | "added" | "released" | "rating", genre: string, unseen: boolean}
+/** Whether a comes before b: by name, or the highest first by what the servers sorted them by. */
+const goesFirst = (a: Card, b: Card) => (a.order ?? "") === (b.order ?? "") ? byName.compare(sorted(a), sorted(b)) < 0 : (a.order ?? "") > (b.order ?? "")
+/** Reads several libraries as one, in the order that's asked for. Each server sorts its own, so only the next title of each has to be compared. */
+function readLibraries(libraries: Library[], {sort, genre, unseen}: Look) {
   const from = libraries.map(lib => ({lib, start: 0, more: true, next: [] as Card[]})), all = joining()
   /** Gives the places in the list that are new or changed. */
   const read = async (most = 60) => {
@@ -132,13 +135,13 @@ function readLibraries(libraries: Library[]) {
     while (changed.size < most) {
       await Promise.all(from.filter(f => f.more && !f.next.length).map(async f => {
         try {
-          const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start)})}`)
+          const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""})})}`)
           f.next = d.items; f.start += d.items.length; f.more = d.more && !!d.items.length
         } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`${f.lib.serverName} isn't answering, so its titles are missing here`) }
       }))
       const ready = from.filter(f => f.next.length)
       if (!ready.length) break
-      const n = all.add(ready.reduce((a, b) => byName.compare(sorted(b.next[0]), sorted(a.next[0])) < 0 ? b : a).next.shift()!)
+      const n = all.add(ready.reduce((a, b) => goesFirst(b.next[0], a.next[0]) ? b : a).next.shift()!)
       if (n !== null) changed.add(n)
     }
     if (errors.length === from.length && !all.out.length) throw errors[0]
@@ -146,3 +149,10 @@ function readLibraries(libraries: Library[]) {
   }
   return {out: all.out, read}
 }
+/** What these libraries can be narrowed down to, or null when this Mizly is too old for that. A server that doesn't answer has none. */
+async function genresOf(libraries: Library[]) {
+  const all = await Promise.all(libraries.map(l => api<{genres: string[]}>("/api/genres?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind})).then(d => d.genres, e => e instanceof Failure && e.status === 404 ? null : [])))
+  if (all.includes(null)) return null
+  return [...new Map(all.flatMap(g => g!).map(g => [g.toLowerCase(), g])).values()].sort(byName.compare)
+}
+const looks = new Map<string, Look>()   // how each library was last looked at, until Mizly is closed

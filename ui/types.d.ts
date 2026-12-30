@@ -2,7 +2,7 @@
 
 type Kind = "movie" | "show" | "episode"
 type ServerType = "plex" | "jellyfin" | "emby" | "silo"
-type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, server: string, serverName: string,
+type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, order?: string, server: string, serverName: string,
   ids?: string[], also?: {server: string, id: string, serverName: string}[]}   // also: the other servers that have it
 type Track = {id: string, lang: string, label: string, default: boolean}
 type Episode = {id: string, season: number | null, episode: number | null, title: string, seasonId?: string, seen?: boolean, percent?: number}
