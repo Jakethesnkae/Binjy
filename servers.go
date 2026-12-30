@@ -305,6 +305,10 @@ type Adapter interface {
 	Playing(context.Context) ([]Watching, error)
 	// Mark takes "watched", "unwatched", "forget" (out of Continue Watching), "save" or "unsave" (the watchlist) or "rate", with 0 to 5 stars.
 	Mark(ctx context.Context, id, what string, stars float64) error
+	// These three are for subtitles a title doesn't have yet. FindSubs takes one of subLanguages, and AddSub the ID of what was found.
+	MayFindSubs(context.Context) (bool, error)
+	FindSubs(ctx context.Context, id, lang string) ([]FoundSub, error)
+	AddSub(ctx context.Context, id, found string) error
 }
 
 func adapterFor(c Connection) Adapter {

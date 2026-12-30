@@ -112,6 +112,7 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   pressed = performance.now()
   closePlayer(true)
   watching = item ? {item, source} : null
+  if (item) askFinder(item.server)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
   box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
@@ -359,10 +360,42 @@ async function change(tracks: Partial<Tracks> = {}) {
 const heardNow = () => { const i = watching?.item; return i?.audio.find(t => t.id === watching!.source.audio) ?? i?.audio.find(t => t.default) ?? i?.audio[0] }
 const readNow = () => watching?.item.subs.find(t => t.id === watching!.source.sub)
 const chaptersNow = () => { const all = watching?.item.chapters ?? []; return all.length > 1 ? all.map((c, n) => ({...c, title: c.title || `Chapter ${n + 1}`})) : [] }
+// ---------- subtitles from online, which the media server finds and adds
+const finders = new Set<string>()   // servers where this person may do that
+const askFinder = (server: string) => finders.has(server) ? null : api<{may: boolean}>("/api/subs?" + new URLSearchParams({server})).then(({may}) => { if (may) { finders.add(server); dressBar() } }, () => {})
+async function lookForSubs(lang?: string): Promise<void> {
+  if (!lang) return pop("Find subtitles in", Object.entries(LANGUAGES).map(([code, title]) => ({title, act: () => lookForSubs(code)})))
+  const {item} = watching!, {server, id} = item, same = () => watching?.item.server === server && watching.item.id === id
+  toast(`Looking for ${LANGUAGES[lang]} subtitles…`)
+  try {
+    const {found} = await api<{found: {id: string, name: string, from?: string, exact?: boolean, sdh?: boolean}[]}>("/api/subs?" + new URLSearchParams({server, id, lang}))
+    if (!same()) return
+    document.querySelector(".toast")?.remove()   // it would cover the list
+    pop(found.length ? `${LANGUAGES[lang]} subtitles` : `No ${LANGUAGES[lang]} subtitles found`, [...found.map(f => ({title: f.name, sub: [f.exact && "Made for this file", f.sdh && "For the hard of hearing", f.from].filter(Boolean).join(", "), act: () => addSubs(f.id)})),
+      {title: "Another language", ...(!found.length && {sub: "Jellyfin and Emby can only look once their owner has set up a subtitle service, such as OpenSubtitles"}), act: () => lookForSubs()}])
+  } catch (e) { toast(reason(e)) }
+  async function addSubs(found: string) {
+    toast("Adding the subtitles…")
+    try {
+      await api("/api/subs", {server, id, found})
+      for (let n = 0; n < 15 && same(); n++) {   // the server takes a moment to read them
+        const fresh = await getItem(server, id), had = item.subs.map(t => t.label)
+        const added = fresh.subs.find(t => { const at = had.indexOf(t.label); if (at < 0) return true; had.splice(at, 1); return false })
+        if (added && same()) {   // on some servers the other tracks get new numbers
+          watching = {item: fresh, source: {...watching!.source, audio: like(item.audio, watching!.source.audio, fresh.audio)}}
+          return await change({sub: added.id})
+        }
+        await new Promise(ok => setTimeout(ok, 1000))
+      }
+      if (same()) toast("The server has them, but doesn't list them yet. Open the title again in a minute.")
+    } catch (e) { toast(reason(e)) }
+  }
+}
 const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
   audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
-  subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})}))]),
+  subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})})),
+    ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} looks for them and adds the one you choose`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
@@ -380,7 +413,7 @@ function dressBar() {
   const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
   const i = watching?.item, chapters = chaptersNow()
   tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
-  tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length)
+  tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length && !finders.has(i.server))
   tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
   tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Converted" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
   tool("more", "dots", "More"); drawDevices()

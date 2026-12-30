@@ -354,6 +354,8 @@ func (a *App) routes() http.Handler {
 	}))
 	mux.Handle("POST /api/watched", a.member(a.watched))
 	mux.Handle("POST /api/mark", a.member(a.mark))
+	mux.Handle("GET /api/subs", a.member(a.findSubs))
+	mux.Handle("POST /api/subs", a.member(a.addSub))
 	mux.Handle("GET /api/pictures", a.member(a.pictures))
 	mux.Handle("GET /poster", a.member(a.poster))
 	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
