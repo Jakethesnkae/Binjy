@@ -257,8 +257,8 @@ function controls(i: Item, chooseTracks?: boolean) {
     try { await together(i, {audio, sub}) } catch (e) { toast(reason(e)) }
     party.disabled = false
   }
-  if (!chooseTracks) return [el("div", {className: "acts"}, play, party)]
-  const {row, dress} = titleTools(i, party)
+  if (!chooseTracks) return [el("div", {className: "acts"}, play, ...(alone() ? [] : [party]))]
+  const {row, dress} = titleTools(i, ...(alone() ? [] : [party]))
   onWatched = (id, where) => { if (id === i.id) stopped(where) }
   onMarked = (id, seen) => { if (id === i.id) { i.seen = seen; dress(); stopped(0) } }
   return [el("div", {className: "acts"}, play, again), row, specs(i, audio, sub)]
@@ -586,7 +586,6 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       location.hash = "#/"
     })
   },
-  party: code => partyPage(code),
   room(id) {
     try { sessionStorage.removeItem("invited") } catch {}
     if (hosting?.room === id) return void joinRoom(id, hosting.name ?? "Host")
@@ -828,7 +827,6 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : [])),
-      el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
       ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
@@ -902,7 +900,7 @@ function settingLines(all: Settings) {
 
 // ---------- getting around
 const fail = (e: unknown) => e instanceof Failure && e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {onclick: route}, "Try again")))
-const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: roomLink(hosting)}, icon("people"), "Back to your room")) }
+const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: "#/room/" + hosting.room}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.
 function mark() {

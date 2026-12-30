@@ -348,10 +348,10 @@ function pop(title: string, choices: Choice[]) {
 /** Goes on from the same moment with another soundtrack, other subtitles or another quality. */
 async function change(tracks: Partial<Tracks> = {}) {
   const r = room, was = watching, still = video.paused && video.readyState > 0   // one that is still loading is about to play
-  if (r?.is && !r.club) return openPlayer(r.is.title, {room: r.me.room}, roomPlace()).then(follow).catch(playerFail)
+  if (r?.is) return openPlayer(r.is.title, {room: r.me.room}, roomPlace()).then(follow).catch(playerFail)
   if (!was) return
-  await openPlayer(titleOf(was.item), {...was.source, ...tracks}, r ? roomPlace() : whereNow(), was.item).catch(playerFail)
-  if (still && !r) video.pause()
+  await openPlayer(titleOf(was.item), {...was.source, ...tracks}, whereNow(), was.item).catch(playerFail)
+  if (still) video.pause()
 }
 const heardNow = () => { const i = watching?.item; return i?.audio.find(t => t.id === watching!.source.audio) ?? i?.audio.find(t => t.default) ?? i?.audio[0] }
 const readNow = () => watching?.item.subs.find(t => t.id === watching!.source.sub)
@@ -366,7 +366,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
-    ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
+    ...(watching && !room && !alone() ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
     // The server hears where they stopped first, or that would undo it.
     ...(watching ? (["watched", "unwatched"] as const).map(what => ({title: "Mark as " + what, sub: "Closes the player", act: () => { const {item} = watching!; room ? leaveRoom() : closePlayer(); said.then(() => marked(item, what)) }})) : []),
     ...(watching?.item.kind === "episode" ? [{title: "Go to show", act: () => { const {item} = watching!; location.hash = itemLink({server: item.server, id: item.poster}) }}] : []),
