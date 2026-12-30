@@ -382,7 +382,7 @@ func (p *Play) direct(ctx context.Context) string {
 }
 
 func onInternet(ctx context.Context, server *url.URL) bool {
-	if slices.Contains(strings.Split(alsoPublic, ","), server.Host) {
+	if inPage != nil || slices.Contains(strings.Split(alsoPublic, ","), server.Host) { // in a TV app, the page got its answers from there itself
 		return true
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", server.Hostname())

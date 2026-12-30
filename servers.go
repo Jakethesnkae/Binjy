@@ -321,7 +321,7 @@ func (e userError) Error() string { return string(e) }
 
 func newClient(dialer *net.Dialer) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: 60 * time.Second, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second},
+		Transport: transport(dialer),
 		// Redirects are never followed: the server token would go along to wherever they point.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
