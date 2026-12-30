@@ -303,6 +303,7 @@ function screen_() {
   return box.requestFullscreen ? box.requestFullscreen().catch(() => {}) : video.webkitEnterFullscreen?.()
 }
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
+let passed: Item["marks"][number] | undefined
 function draw() {
   const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
   seek.max = String(long); if (!dragging) seek.value = String(at)
@@ -317,6 +318,8 @@ function draw() {
   $("jump").hidden = !mark || !!room
   box.classList.toggle("offer", !!mark && !room && at - mark.from < 10)   // at first it also shows by itself, without the controls
   if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : "Skip credits"; $("jump").onclick = () => seekTo(mark.to) }
+  // Once for each, so going back into an intro shows it.
+  if (mark?.kind === "intro" && mark !== passed && prefs.skipIntro && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
 }
 function state() {
   const still = room ? !roomGoing() : video.paused

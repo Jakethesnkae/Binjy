@@ -1,7 +1,7 @@
 // The settings beyond looks and servers: starting page, player controls, logs, backup and updates.
 const SOURCE = "https://github.com/Mizlytv/Mizly"
 const keyName = (k: string) => ({" ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓"} as Record<string, string>)[k] ?? (k.length === 1 ? k.toUpperCase() : k)
-const flip = (name: "arrows" | "stats" | "statsHide" | "debug" | "updates", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
+const flip = (name: "arrows" | "stats" | "statsHide" | "skipIntro" | "debug" | "updates", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
 
 const moreSettings = () => [el("h2", {}, "Controls"), group(
     line({lead: pic("keys"), title: "Player controls", sub: "Shortcuts and arrow keys", href: "#/settings/controls"}),
@@ -29,7 +29,7 @@ function checkPrefs(from: unknown): Prefs {
   const yes = (v: unknown) => typeof v === "boolean", list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
     theme: v => v in THEMES, poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
-    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list,
+    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list,
     groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}
   if (!from || typeof from !== "object" || Array.isArray(from)) throw Error("not settings")
