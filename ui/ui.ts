@@ -322,7 +322,7 @@ const THEMES: Record<string, string> = {charcoal: "Charcoal", black: "Black", mi
 const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
 function applyPrefs() {
   document.documentElement.dataset.theme = prefs.theme && THEMES[prefs.theme] ? prefs.theme : "charcoal"
-  document.documentElement.style.setProperty("--poster", posterSize() + "px")
+  document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
 let saving = 0

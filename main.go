@@ -625,7 +625,14 @@ func env(name, fallback string) string {
 	return fallback
 }
 
+// inPage runs Mizly as a part of a web page. Only a TV app has that (tv.go).
+var inPage func()
+
 func main() {
+	if inPage != nil {
+		inPage()
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
