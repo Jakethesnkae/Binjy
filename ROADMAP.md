@@ -15,6 +15,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Android 0.6.0: ExoPlayer, with TrueHD, DTS and Dolby Digital decoded in the app
 - [x] Skip intro and credits, next episode, chapters, styled subtitles, playback stats
 - [x] Watch together: lobby, starting together, waiting for slow connections, next episode
+- [x] Profiles in the apps, with PINs and Plex Home
 - [x] Tests on GitHub for every change
 - [x] Requests through Seerr, for what isn't on any server yet
 
@@ -54,7 +55,6 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [ ] Plex watchlist
-- [x] Profiles in the apps, Plex Home profiles with PINs
 - [ ] Vote on what to watch, chat and reactions in a room
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 
