@@ -109,6 +109,8 @@ type Connection struct {
 	Own  bool     `json:"own"`
 	Home []string `json:"home"` // where it is inside its own home, and the address its home has on the internet
 	user string   // whose apps can fetch from it, if it only answers at home
+	// account is the Plex account of whoever uses this, or nil.
+	account *Connection
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -301,7 +303,7 @@ type Adapter interface {
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
-	// Mark takes "watched", "unwatched", "forget" (out of Continue Watching) or "rate", with 0 to 5 stars.
+	// Mark takes "watched", "unwatched", "forget" (out of Continue Watching), "save" or "unsave" (the watchlist) or "rate", with 0 to 5 stars.
 	Mark(ctx context.Context, id, what string, stars float64) error
 }
 
@@ -1144,6 +1146,9 @@ func (p *Plex) Remember(ctx context.Context, play *Play, at Place, state string)
 }
 
 func (p *Plex) Mark(ctx context.Context, id, what string, stars float64) error {
+	if what == "save" || what == "unsave" {
+		return p.save(ctx, id, what == "save")
+	}
 	method, path, q := "GET", "/:/scrobble", url.Values{"key": {id}, "identifier": {"com.plexapp.plugins.library"}}
 	switch what {
 	case "unwatched":
@@ -1686,6 +1691,10 @@ func (e *EmbyFamily) Mark(ctx context.Context, id, what string, _ float64) error
 			path += "/HideFromResume?Hide=true&"
 		} else {
 			path, body = path+"/UserData?", object{"PlaybackPositionTicks": 0}
+		}
+	case "save", "unsave":
+		if path = e.own("/FavoriteItems/", "/UserFavoriteItems/") + id + "?"; what == "unsave" {
+			method = "DELETE"
 		}
 	case "rate":
 		return userError("This server has no ratings")

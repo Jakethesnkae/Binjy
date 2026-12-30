@@ -142,12 +142,12 @@ func newWorld(t *testing.T) *world {
 	redirect := httptest.NewServer(http.RedirectHandler(thief.URL, 302))
 	silo := w.fake(jellyfin(), "Authorization")
 	owned := []Connection{
-		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, nil, ""},
-		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, nil, ""},
-		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, nil, ""},
-		{"S", "silo", "S", silo, token, "u1", true, false, nil, ""},
-		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, nil, ""},
-		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, nil, ""}}
+		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, nil, "", nil},
+		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, nil, "", nil},
+		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, nil, "", nil},
+		{"S", "silo", "S", silo, token, "u1", true, false, nil, "", nil},
+		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, nil, "", nil},
+		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, nil, "", nil}}
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("who")
 		internal := strings.HasPrefix(r.URL.Path, "/internal/")

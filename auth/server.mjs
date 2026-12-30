@@ -129,8 +129,8 @@ const role = person => one("SELECT role FROM user WHERE id = ?", person)?.role
 const mayChange = (person, other) => ({owner: ["admin", "member"], admin: ["member"]})[role(person)]?.includes(role(other)) ?? false
 const people = () => ({
   people: all(`SELECT id, name, email, role, createdAt AS joined, (SELECT MAX(updatedAt) FROM session WHERE userId = user.id) AS seen,
-    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type <> 'seerr') AS servers,
-    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type <> 'seerr') AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
+    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount')) AS servers,
+    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
   invites: all("SELECT id, note FROM invite WHERE expires > ? AND role = 'member' ORDER BY expires", Date.now()),
 })
 const settings = person => {

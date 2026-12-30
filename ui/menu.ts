@@ -1,5 +1,5 @@
 // What people can do with a title besides playing it: the menu behind a poster, and the buttons on a title's own page.
-type Deed = "watched" | "unwatched" | "forget" | "rate"
+type Deed = "watched" | "unwatched" | "forget" | "rate" | "save" | "unsave"
 let onMarked: ((id: string, seen: boolean) => void) | null = null   // lets the page underneath show it
 /** Tells every server that has the title. The ones known already must hear it; others are looked for afterwards. A season comes with all its copies. */
 async function tellServers(i: Card, what: Deed, stars = 0) {
@@ -9,7 +9,7 @@ async function tellServers(i: Card, what: Deed, stars = 0) {
   if (what === "watched" || what === "unwatched") onMarked?.(i.id, what === "watched")
   if (!i.also) getItem(i.server, i.id).then(copiesOf).then(others => others.length && tell(others)).catch(() => {})
 }
-const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved"}
+const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved", save: "On your watchlist", unsave: "Off your watchlist"}
 /** Does it and says so. Gives whether it worked. */
 const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { toast(DONE[what]); return true }, e => { toast(reason(e)); return false })
 const rating = (n: number) => `${n} of 5 stars`
@@ -33,6 +33,7 @@ function titleMenu(i: Card, {done, whole, resumable}: {done?(what: Deed): void, 
   const box: HTMLDialogElement = sheet(i.title, ...(i.code || i.sub ? [facts(i.code.replace(" ", ", "), i.sub)] : []), list)
   full.then(w => {
     if (w.resume && w.length > w.resume) resume.querySelector("span")!.append(el("small", {}, `${Math.ceil((w.length - w.resume) / 60)} min left`))
+    if (store.get("watchlist") && w.kind !== "episode") isSaved(w).then(on => list.append(act("bookmark", on ? "Remove from watchlist" : "Add to watchlist", () => marked(w, on ? "unsave" : "save"))))
     if (w.rating !== undefined) list.append(act("star", "Rate", () => rate(w), w.rating ? rating(w.rating) : undefined))
     if (w.file) list.append(act("about", "File info", () => fileInfo(w)))
   }).catch(() => {})
@@ -82,7 +83,7 @@ function titleTools(i: Item, ...first: Node[]) {
   const rated: HTMLButtonElement = labelled("star", "", () => rate(i, stars)), stars = () => relabel(rated, !!i.rating, i.rating ? rating(i.rating) : "Rate")
   const dress = () => relabel(seen, !!i.seen, i.seen ? "Watched" : "Mark as watched")
   dress(); stars()
-  return {row: el("div", {className: "labels"}, ...first, ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
+  return {row: el("div", {className: "labels"}, ...first, ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
 }
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {

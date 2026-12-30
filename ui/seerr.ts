@@ -8,7 +8,7 @@ let seerr: {id?: string, name?: string} | undefined
 let knowing = Promise.resolve()
 const knowSeerr = () => knowing = api<{id?: string, name?: string}>("/api/seerr").then(s => { seerr = s }, () => { seerr = undefined })
 
-const wishPicture = (w: Wish) => { const none = () => el("span", {}, w.title); return el("div", {className: "art"}, w.poster ? el("img", {alt: "", loading: "lazy", src: w.poster, onerror: e => (e.target as Element).replaceWith(none())}) : none()) }
+const wishPicture = (w: {title: string, poster: string}) => { const none = () => el("span", {}, w.title); return el("div", {className: "art"}, w.poster ? el("img", {alt: "", loading: "lazy", src: w.poster, onerror: e => (e.target as Element).replaceWith(none())}) : none()) }
 const wishLink = (w: Wish) => `#/request/${w.kind}/${w.id}`
 const wishes = (title: string, all: Wish[]) => all.length ? [el("h2", {}, title), el("div", {className: "grid"}, ...all.map(w => el("a", {className: "card", href: wishLink(w)}, wishPicture(w), el("b", {}, w.title), facts(KIND[w.kind], w.year, STATES[w.state]))))] : []
 /** What Seerr finds that isn't on their servers yet. A show stays when Seerr misses some of it. */
@@ -67,8 +67,7 @@ SETTINGS.requests = async () => {
       const box = sheet(name!, el("p", {}, "What you asked for stays on Seerr."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: id}).then(() => refresh(box))))
     }})), el("h2", {}, "What you asked for"), ...mine)
   }
-  let back: {address: string, key?: string} | null = null   // on the way back from Plex's site
-  try { back = JSON.parse(sessionStorage.getItem("seerr")!); sessionStorage.removeItem("seerr") } catch {}
+  const back = backFromPlex("settings/requests")
   const connect = async (body: object) => { await api("/api/seerr", body); toast("Connected"); route() }
   const lead = el("p", {className: "lead"}, "Connect Seerr, Overseerr or Jellyseerr to ask for movies and shows that aren't on your servers yet."), rest = el("div")
   const address = field("Seerr address", {value: back?.address ?? "", placeholder: "192.168.1.20:5055", autocapitalize: "none", inputMode: "url"}, "The address you open it at in a browser")
@@ -81,7 +80,7 @@ SETTINGS.requests = async () => {
     if (!found.ways.length) throw Error("This Seerr has every way to sign in turned off")
     find.hidden = lead.hidden = true
     rest.replaceChildren(el("p", {className: "lead"}, `Sign in to ${found.name} the way you always do.`),
-      ...(found.ways.includes("plex") ? [el("button", {type: "button", className: "main", onclick: () => startPlex(found.address).catch(e => toast(reason(e)))}, "Continue with Plex")] : []),
+      ...(found.ways.includes("plex") ? [el("button", {type: "button", className: "main", onclick: () => startPlex({page: "settings/requests", address: found.address}).catch(e => toast(reason(e)))}, "Continue with Plex")] : []),
       ...(typed.length ? [...(found.ways.includes("plex") ? [el("h2", {}, "Or with a Seerr account")] : []), form([...(typed.length > 1 ? [el("label", {}, "Sign in with", way)] : []), who, password], "Connect", () => connect({address: found.address, way: way.value, username: who.input.value, password: password.input.value}))] : []))
   })
   if (back?.key) try { await connect({address: back.address, way: "plex", key: back.key}); return } catch (e) { rest.append(el("p", {className: "bad", role: "alert"}, reason(e))) }
