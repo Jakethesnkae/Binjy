@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -154,7 +155,10 @@ func (s *newPages) serve(mux *http.ServeMux, a *App, inside fs.FS) {
 	}
 	renew()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { (*s.site.Load()).ServeHTTP(w, r) })
-	mux.Handle("POST /api/opened", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
+	mux.Handle("POST /api/opened", handler(func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if !a.local.knows(strings.Join(r.Header["Cookie"], "; ")) { // not a.member: also while the app asks who is watching
+			return nil, errSignIn
+		}
 		return object{"newer": s.opened()}, nil
 	}))
 	mux.Handle("POST /api/renew", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {

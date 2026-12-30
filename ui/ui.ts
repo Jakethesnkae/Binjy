@@ -387,8 +387,10 @@ async function homePage({page, top}: Kept) {
     show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
     if (!page.servers && alone()) {
       frame(false)
+      const others = [el("div", {className: "others"})]
+      profiles().then(p => others[0].replaceChildren(...othersHere(p)), () => {})
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
-      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest))
+      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
     if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), el("p", {}, "Your servers have no movie or show libraries you can see.")]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
@@ -563,7 +565,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
-    if (kind in KINDS) return () => connectForm(kind as ServerType)
+    if (kind in KINDS) return () => connectForm(kind as ServerType, key)
     return () => show(bar("Add a server", "#/settings/servers"), group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [name, sub]]) => line({lead: badge(k), title: k === "plex" ? "Sign in with Plex" : `Connect to ${name}`, sub, href: "#/connect/" + k}))), nearby())
   },
   join() {
@@ -660,6 +662,9 @@ async function signUp(name: Field, email: Field, password: Field) {
   location.hash === "#/" || !location.hash ? route() : location.hash = "#/"
 }
 function login() {
+  void chooseProfile().then(asks => { if (!asks) signIn() }, signIn)   // inside an app nobody signs in, but several people may use it
+}
+function signIn() {
   if (location.hash.startsWith("#/room/")) try { sessionStorage.setItem("invited", location.hash) } catch {}   // making an account or signing in with Google leaves this page
   return welcome("Mizly", "Sign in to start watching.", (error, back) => {
     const who = field("Username or email", {autocomplete: "username", autocapitalize: "none"}), password = field("Password", {type: "password", autocomplete: "current-password"})
@@ -833,7 +838,7 @@ function backFromPlex(page: string) {
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   async menu() {
     const {name, email} = me!
-    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()])
+    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
     const hidden = home ? home.libraries.length - myLibraries().length : 0
     return () => show(el("h1", {}, "Settings"),
       ...expired(home?.errors ?? []),
@@ -844,7 +849,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : [])),
       el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
-      ...(alone() ? [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
+      ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add one for everyone who uses this device", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
       ...moreSettings(), ...appLine(), aboutLine())
   },

@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -40,10 +41,12 @@ type local struct {
 	lock cipher.AEAD
 	key  string // the app's page shows this, so nothing else on the device can use this Mizly
 	has  struct {
-		ID          string          `json:"id"` // Plex knows this device by it
-		Connections []*kept         `json:"connections"`
-		Prefs       json.RawMessage `json:"prefs"`
+		person
+		Others []*person `json:"others,omitempty"`
 	}
+	locked  bool // nobody has said who is watching yet
+	wrong   int  // PINs in a row
+	wrongAt time.Time
 }
 
 // openLocal reads what this device keeps. The app gives the key that locks it; without one there is a file with one next to it.
@@ -93,6 +96,7 @@ func openLocal(folder, key string) (*local, error) {
 		l.has.ID, l.has.Connections = rand.Text(), nil
 		return l, l.save()
 	}
+	l.locked = l.mustChoose()
 	return l, nil
 }
 
@@ -139,7 +143,7 @@ func (l *local) ask(method, path, cookie string, body, out any) error {
 
 func (l *local) answer(what, cookie string, body []byte) (any, error) {
 	if what == "GET session" {
-		if !l.knows(cookie) {
+		if !l.knows(cookie) || l.waits() {
 			return nil, nil
 		}
 		l.settle()
@@ -233,6 +237,12 @@ func (l *local) settle() {
 	wait.Wait()
 }
 
+func (l *local) waits() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.locked
+}
+
 func (l *local) knows(cookie string) bool {
 	for _, one := range strings.Split(cookie, "; ") {
 		if v, ok := strings.CutPrefix(one, "mizly="); ok && subtle.ConstantTimeCompare([]byte(v), []byte(l.key)) == 1 {
@@ -259,7 +269,12 @@ func (l *local) routes(mux *http.ServeMux) {
 		if !l.knows(strings.Join(r.Header["Cookie"], "; ")) {
 			return nil, errSignIn
 		}
-		return object{"user": object{"id": l.has.ID, "name": "You", "email": "", "role": "owner", "local": true}}, nil
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.locked {
+			return object{"user": nil}, nil
+		}
+		return object{"user": object{"id": l.has.ID, "name": cmp.Or(l.has.Name, "You"), "email": "", "role": "owner", "local": true}}, nil
 	}))
 }
 
