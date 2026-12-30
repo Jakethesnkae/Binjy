@@ -16,7 +16,7 @@ type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: nu
 type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[],
-  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
+  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean}
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}
