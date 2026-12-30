@@ -32,6 +32,8 @@ Everything else is on the page:
 - **A switch next to each server** hides it from Home, Libraries, Search and the Watchlist, and keeps the sign-in. Mizly doesn't ask a server that's off, so one that's down doesn't slow the others.
 - **Settings, Requests:** your [Seerr](https://seerr.dev), Overseerr or Jellyseerr, with your own sign-in there. Search then also shows what isn't on your servers, to ask for it, and
   Settings shows how far your requests are. Mizly keeps that sign-in but not your password. The limits and approvals set on Seerr count here too.
+- **Find more online,** under Subtitles in the player: your own media server looks for subtitles and adds the one you choose. Plex does that by itself. On Jellyfin and Emby the owner sets up a
+  service such as OpenSubtitles first, and allows each person to add subtitles.
 - **Watchlist:** titles kept for later. On Jellyfin, Emby and Silo these are the person's favorites. Plex keeps a watchlist with the account instead of the server, so the
   Watchlist page asks people to approve Mizly once more. Mizly then keeps a sign-in to their whole Plex account, locked like the others, until they disconnect it there.
 - **Admin:** how many people use Plex, Jellyfin, Emby and Silo, how busy Mizly is now and was in the last 7 days, how titles play and on which screens, how much video went through it or straight from the media servers (an estimate), how the computer is doing, and *Anyone can create an account*, which is on at first. When it's off, people need an invite.
