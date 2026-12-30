@@ -308,7 +308,10 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
 
 	mux.Handle("GET /api/home", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
-		return u.all.Home(r.Context()), nil
+		off := strings.Split(r.URL.Query().Get("off"), ",") // servers they turned off, so nobody waits for one that's away for long
+		home := slices.DeleteFunc(slices.Clone(u.all), func(a Adapter) bool { return slices.Contains(off, a.Conn().ID) }).Home(r.Context())
+		home["servers"] = len(u.all)
+		return home, nil
 	}))
 	mux.Handle("GET /api/search", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		in := u.all

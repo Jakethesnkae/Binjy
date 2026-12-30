@@ -1355,7 +1355,7 @@ func TestExpired(t *testing.T) {
 		return adapterFor(Connection{ID: "x", Type: "plex", Name: "Den", URL: gone.URL, Token: token, Trusted: true, Own: own})
 	}
 	for own, want := range map[bool]string{true: "plex", false: ""} { // nobody can renew a sign-in that was shared with them
-		if got := (sources{on(own)}).Home(t.Context()).(object)["errors"].([]Problem); len(got) != 1 || got[0].Expired != want {
+		if got := (sources{on(own)}).Home(t.Context())["errors"].([]Problem); len(got) != 1 || got[0].Expired != want {
 			t.Errorf("own %v: %+v", own, got)
 		}
 	}
@@ -1938,4 +1938,17 @@ func TestLibraryLooks(t *testing.T) {
 		t.Error(got)
 	}
 	w.call("owner", 400, "/api/genres?server=P&id=../1&kind=movie", nil)
+}
+
+func TestServersTurnedOff(t *testing.T) {
+	w := newWorld(t)
+	var got struct {
+		Servers   int
+		Libraries []Library
+		Errors    []Problem
+	}
+	w.json("owner", "/api/home?off=D,R,S,made-up", nil, &got)
+	if got.Servers != 6 || len(got.Errors) > 0 || slices.ContainsFunc(got.Libraries, func(l Library) bool { return l.Server == "S" }) || !slices.ContainsFunc(got.Libraries, func(l Library) bool { return l.Server == "J" }) {
+		t.Errorf("%+v", got)
+	}
 }
