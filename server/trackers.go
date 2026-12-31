@@ -377,6 +377,9 @@ func (a *App) trackerRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/trackers/{kind}/code", a.member(a.startTracker))
 	mux.Handle("GET /api/trackers/code/{key}", a.member(a.checkTracker))
 	mux.Handle("POST /api/trackers/mdblist/key", a.member(a.keyTracker))
+	mux.Handle("GET /api/discord", a.member(func(_ http.ResponseWriter, r *http.Request, _ *User) (any, error) { // what Mizly is called there. The computer apps do the rest
+		return object{"id": a.serviceIDs(r.Context())["discord"]}, nil
+	}))
 	a.serviceRoutes(mux)
 }
 

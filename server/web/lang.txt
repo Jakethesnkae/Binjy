@@ -484,3 +484,5 @@ Use a key instead|Usar una clave|Utiliser une clé|Stattdessen einen Schlüssel 
 QR code|Código QR|Code QR|QR-Code|Código QR
 Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
 {} is connected|{} está conectado|{} est connecté|{} ist verbunden|{} está conectado
+On this computer|En este ordenador|Sur cet ordinateur|Auf diesem Computer|Neste computador
+Shows your friends there which title you're watching|Muestra a tus amigos de allí qué título estás viendo|Montre à vos amis là-bas quel titre vous regardez|Zeigt deinen Freunden dort, welchen Titel du gerade schaust|Mostra aos seus amigos de lá qual título você está vendo

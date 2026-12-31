@@ -144,7 +144,7 @@ const settings = person => {
   const google = setting("google"), m = setting("mail")
   return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, services: Object.fromEntries(Object.entries(setting("services") ?? {}).map(([k, v]) => [k, v.id])), google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
-const SERVICES = ["trakt", "simkl", "mdblist"]   // where Mizly is known as an app
+const SERVICES = ["trakt", "simkl", "mdblist", "discord"]   // where Mizly is known as an app
 const text = (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : ""
 
 const internal = {

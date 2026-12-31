@@ -956,7 +956,7 @@ function settingLines(all: Settings) {
         ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Mizly runs.")]
           : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
     }}),
-    ...(s.services ? [line({lead: pic("check"), title: "Trackers", sub: "Let people connect Trakt, Simkl and MDBList", trail: state(Object.keys(s.services).length || null), onclick: () => serviceKeys(s.services!, services => save(document.querySelector("dialog")!, {services}))})] : []),
+    ...(s.services ? [line({lead: pic("check"), title: "Trackers", sub: "Let people connect Trakt, Simkl, MDBList and Discord", trail: state(Object.keys(s.services).length || null), onclick: () => serviceKeys(s.services!, services => save(document.querySelector("dialog")!, {services}))})] : []),
     line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {
       const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
       const box: HTMLDialogElement = sheet("Google sign-in", el("p", {}, "In the Google Cloud console, make an OAuth client of type Web with this redirect address:"), el("code", {}, `${s.address}/api/auth/callback/google`),
