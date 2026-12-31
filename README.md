@@ -86,6 +86,16 @@ media servers, so a title without one stays hidden. Settings, requests, trailers
 
 It guards what's in Mizly, not the rest of the device. Someone who forgets the PIN has to install the app again.
 
+## Downloads
+
+The apps for phones and computers can keep movies, episodes and whole seasons on the device: **Download** on a title's page, and Settings, Downloads for what's there. They play without internet, show up on Home as
+*On this device*, and the media server hears where someone stopped once it can be reached again. While a download is there, Mizly plays that instead of asking the server.
+
+- **Original** is the file as it is, with all its languages and subtitles. It goes on where it was after a lost connection.
+- **1080p, 720p and 480p** are converted by the media server, with one language and its subtitles in the picture. Plex only gives the original, because smaller ones are part of its Plex Pass.
+- Whoever runs a server decides whether people may download from it. Mizly asks for that permission and follows it.
+- Each profile has its own, and they go away with it. TVs, the website and Mizly on a server of your own have none.
+
 ## The Android app
 
 The [app for phones and TVs](https://github.com/Mizlytv/Mizly-android) plays originals with Google's ExoPlayer, on the device's own video chip. What that can't play, such as DTS sound on most

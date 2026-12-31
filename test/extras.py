@@ -24,7 +24,7 @@ def until(what,f,s=12):
 def picture(n):
     if P:os.makedirs(P,exist_ok=True);page.wait_for_timeout(700);page.screenshot(path=f'{P}/{n}.png')
 try:
-    bg('python3',HERE+'/den.py','8961','Den','120','f1,f2',T+'/film.mp4',T+'/tile.jpg')
+    den=bg('python3',HERE+'/den.py','8961','Den','120','f1,f2',T+'/film.mp4',T+'/tile.jpg')
     app=bg(T+'/mizly',env={**os.environ,'MIZLY_LOCAL':'1','DATA_DIR':T+'/data','MIZLY_PAGES':'http://127.0.0.1:9/'},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
     at=app.stdout.readline().split()[1];base=re.match(r'https?://[^/]+',at)[0]
     with sync_playwright() as w:
@@ -72,6 +72,23 @@ try:
         until('a wrong PIN',lambda:"isn't right" in page.inner_text('.gate .bad'));picture('kids-off')
         for k in '1234':page.keyboard.press(k)
         until('everything is back',lambda:'Paper Moons' in page.inner_text('main'))
+        # Downloads
+        page.goto(base+'/#/');page.click('section[aria-label="Recently Added in Movies"] .card >> nth=1');page.wait_for_selector('.labels');page.click('button:has-text("Download")')
+        page.wait_for_selector('dialog .group');ok('says how big',re.search('About|with every',page.inner_text('dialog')) is not None,page.inner_text('dialog').replace(chr(10),' '));picture('download');page.click('dialog .group button >> nth=0')
+        until('it downloads',lambda:page.locator('button:has-text("Downloaded")').count()==1,30)
+        page.goto(base+'/#/search/Lantern');page.click('.grid .card');page.wait_for_selector('.eps a');page.click('button:has-text("Download season")');page.wait_for_selector('dialog .group');page.click('dialog .group button >> nth=0')
+        page.goto(base+'/#/settings/downloads');until('a whole season',lambda:len(re.findall(r'\d MB',page.inner_text('main .group')))==4,30);picture('downloads')
+        den.kill();den.wait();page.goto(base+'/#/');page.reload()
+        until('without internet, what is here still shows',lambda:page.locator('section[aria-label="On this device"] .card').count()==4,30);picture('offline')
+        js("store.set('home','')");page.reload();until('also without the page from last time',lambda:page.locator('section[aria-label="On this device"] .card').count()==4,30)
+        page.click('section[aria-label="On this device"] .card:has-text("Paper Moons")');page.wait_for_selector('.labels',timeout=20000);page.click('.hero .main')
+        until('and plays',lambda:js("video.currentTime>1&&!video.paused&&$('how').textContent.includes('on this device')"),20);js("video.currentTime=70");until('further on too',lambda:js('video.currentTime>70.5'));js("$('close').click()")
+        until('it goes on from there',lambda:'min left' in page.inner_text('.hero .main'))
+        page.goto(base+'/#/');page.click('section[aria-label="On this device"] .card:has-text("Lantern Street") >> nth=2');page.wait_for_selector('.labels',timeout=20000)
+        page.click('.hero .main');until('an episode',lambda:js("video.currentTime>.5"),20);js("video.currentTime=119.3");until('and the next one after it',lambda:js("watching&&video.currentTime>.5&&video.currentTime<100"),40);js("$('close').click()")
+        page.goto(base+'/#/settings/downloads');page.wait_for_selector('main .group');page.click('main .group button:has-text("Paper Moons")');page.click('dialog .danger');page.click('dialog .danger')
+        until('removing one',lambda:page.locator('main .group button').count()==3)
+        den=bg('python3',HERE+'/den.py','8961','Den','120','f1,f2',T+'/film.mp4',T+'/tile.jpg');time.sleep(1)
         # A TV's remote moves along the pictures first, and the film follows
         fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/9 TV');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.keyboard.press('Enter')
         if js('box.hidden'):page.click('.hero .main')

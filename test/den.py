@@ -19,7 +19,7 @@ class H(BaseHTTPRequestHandler):
         b=json.dumps(d).encode();s.send_response(c);s.send_header('Content-Type','application/json');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
     def do_GET(s):
         u=urlparse(s.path);q={k.lower():v[0] for k,v in parse_qs(u.query).items()};p=u.path;n=int(s.headers.get('Content-Length') or 0);s.rfile.read(n)
-        if p.endswith('/stream'):
+        if p.endswith('/stream') or p.endswith('/Download'):
             r=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range') or '');a=int(r[1]) if r else 0;b=min(int(r[2]) if r and r[2] else len(D)-1,len(D)-1)
             s.send_response(206 if r else 200);s.send_header('Content-Type','video/mp4');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Accept-Ranges','bytes');s.send_header('Content-Length',str(b-a+1))
             if r:s.send_header('Content-Range',f'bytes {a}-{b}/{len(D)}')

@@ -22,6 +22,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] iPhone, Linux, Roku, LG, Samsung, Vizio and Xbox apps
 - [x] Films fill the screen, and a small window keeps playing outside the app
 - [x] Pictures while skipping, ratings, trailers, a calendar from Sonarr and Radarr, and kids mode
+- [x] Downloads in the phone and desktop apps, to watch without internet
 
 ## 1. Prove it on real devices
 
@@ -59,7 +60,6 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
-- [ ] Downloads in the phone and desktop apps, to watch without internet
 - [ ] Dolby Vision profile 7 shown as Dolby Vision on Android, not only as HDR10
 - [ ] Vote on what to watch, chat and reactions in a room
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0

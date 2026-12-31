@@ -36,6 +36,7 @@ function reachable(address: string, app = false) {
 
 // The same server at home first, if it answers there.
 async function whereFrom(p: Play) {
+  if (p.here) return {from: new URL(p.url, location.href).href, how: "on this device"}
   const home = p.home && (byApp(p) || !OWN) && await (p.found ??= HOME!.home(p.home).catch(() => ""))
   if (home && await reachable(home, true)) return {from: home + p.home!.at, how: "from your home network"}
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}

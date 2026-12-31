@@ -252,6 +252,45 @@ func (s *shelf) stored(d *download) *Item {
 	return &i
 }
 
+// instead gives what's known here about a title whose server doesn't answer, or nil: a download, or a show with the episodes that are here.
+func (s *shelf) instead(u *User, server, id string) *Item {
+	if d := s.find(u, server, id); d != nil {
+		return s.stored(d)
+	}
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	all := slices.Clone(s.all)
+	s.mu.Unlock()
+	var show *Item
+	for _, d := range all {
+		if d.User != u.ID || d.Server != server || d.State != "done" || d.Item.Kind != "episode" || d.Item.Poster != id || !d.fits(u) {
+			continue
+		}
+		i := s.stored(d)
+		if show == nil {
+			show = &Item{Card: newCard(id, "show", i.Title, "", ""), Rated: d.Rated, Episodes: []Episode{}, Audio: []Track{}, Subs: []Track{}, Chapters: []Chapter{}, Marks: []Mark{}}
+			show.Server, show.ServerName = d.Server, d.ServerName
+		}
+		e := Episode{ID: i.ID, Title: i.Sub, Seen: i.Seen, Percent: i.Percent}
+		var season, number int
+		if n, _ := fmt.Sscanf(i.Code, "S%d E%d", &season, &number); n == 2 {
+			e.Season, e.Episode = &season, &number
+		}
+		show.Episodes = append(show.Episodes, e)
+	}
+	if show != nil {
+		slices.SortStableFunc(show.Episodes, func(a, b Episode) int {
+			if a.Season == nil || b.Season == nil {
+				return 0
+			}
+			return cmp.Or(*a.Season-*b.Season, *a.Episode-*b.Episode)
+		})
+	}
+	return show
+}
+
 // ---------- getting them
 
 // serverOf is the media server that a download comes from, as its own profile is signed in there.

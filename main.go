@@ -371,18 +371,17 @@ func (a *App) routes() http.Handler {
 	}))
 	mux.Handle("GET /api/item", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		id := r.URL.Query().Get("id")
-		here := a.shelf.find(u, r.URL.Query().Get("server"), id)
 		on, err := u.all.find(r.URL.Query().Get("server"), id)
 		if err != nil {
-			if here != nil {
-				return a.shelf.stored(here), nil
+			if here := a.shelf.instead(u, r.URL.Query().Get("server"), id); here != nil {
+				return here, nil
 			}
 			return nil, err
 		}
 		item, err := on.Item(r.Context(), id)
 		if err != nil {
-			if here != nil { // without internet, or without that server
-				return a.shelf.stored(here), nil
+			if here := a.shelf.instead(u, on.Conn().ID, id); here != nil { // without internet, or without that server
+				return here, nil
 			}
 			return nil, err
 		}
