@@ -209,7 +209,6 @@ const internal = {
     return {...extra, ...people()}
   },
 
-  // Only the program asks for this, never a page.
   "GET services": () => setting("services") ?? {},
 
   "GET settings": (_, person) => settings(person),
@@ -225,9 +224,8 @@ const internal = {
     if (d.services && typeof d.services === "object") {
       const now = setting("services") ?? {}
       for (const name of SERVICES) if (name in d.services) {
-        const id = text(d.services[name]?.id, 200), key = text(d.services[name]?.secret, 300) || (now[name]?.id === id ? now[name].secret : "")
-        if (id && name === "trakt" && !key) throw new Refused("Trakt needs both the client ID and the client secret")
-        if (id) now[name] = {id, secret: key}; else delete now[name]
+        const id = text(d.services[name]?.id, 200)
+        if (id) now[name] = {id}; else delete now[name]
       }
       set("services", now)
     }
