@@ -61,12 +61,11 @@ let onDiscord = false
 if (OWN?.discord) for (const e of ["playing", "pause", "seeked", "ended", "emptied"]) video.addEventListener(e, () => void tellDiscord())
 
 /** For the owner: the ids that Mizly has as an app at each of them. */
-function serviceKeys(has: Record<string, string>, save: (s: Record<string, {id: string, secret?: string}>) => Promise<unknown>) {
-  const WHERE: Record<string, [string, string, boolean]> = {trakt: ["https://trakt.tv/oauth/applications/new", "Redirect address: urn:ietf:wg:oauth:2.0:oob", true], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices. It has no secret", false], mdblist: ["https://mdblist.com/developer/", "A Device Code App. It has no secret", false],
-    discord: ["https://discord.com/developers/applications", "What Discord calls the Application ID, for the apps on computers", false]}, nameOf = (type: string) => TRACKERS[type]?.name ?? "Discord"
-  const rows = Object.entries(WHERE).map(([type, [href, help, secret]]) => ({type, href, id: field(nameOf(type) + " client ID", {value: has[type] ?? "", autocomplete: "off", required: false}, help),
-    key: secret ? field("Client secret", {type: "password", autocomplete: "off", required: false, placeholder: has[type] ? "Saved" : ""}) : null}))
-  sheet("Trackers", el("p", {}, "Make Mizly known as an app at each of them, and fill in what they give you. The apps for phones, TVs and computers ask this Mizly for the client IDs. A secret never leaves it."),
+function serviceKeys(has: Record<string, string>, save: (s: Record<string, {id: string}>) => Promise<unknown>) {
+  const WHERE: Record<string, [string, string]> = {trakt: ["https://app.trakt.tv/settings/apps", "Redirect address: https://app.mizly.org/connected"], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices"], mdblist: ["https://mdblist.com/developer/", "A Device Code App"],
+    discord: ["https://discord.com/developers/applications", "What Discord calls the Application ID, for the apps on computers"]}, nameOf = (type: string) => TRACKERS[type]?.name ?? "Discord"
+  const rows = Object.entries(WHERE).map(([type, [href, help]]) => ({type, href, id: field(nameOf(type) + " client ID", {value: has[type] ?? "", autocomplete: "off", required: false}, help)}))
+  sheet("Trackers", el("p", {}, "Make Mizly known as an app at each of them, and fill in what they give you. The apps for phones, TVs and computers ask this Mizly for them. These IDs aren't secret, and Mizly needs no secrets here."),
     el("p", {}, ...rows.flatMap(r => [el("a", {href: r.href, target: "_blank", rel: "noopener"}, nameOf(r.type)), " "])),
-    form(rows.flatMap(r => r.key ? [r.id, r.key] : [r.id]), "Save", () => save(Object.fromEntries(rows.map(r => [r.type, {id: r.id.input.value.trim(), ...(r.key && {secret: r.key.input.value.trim()})}])))))
+    form(rows.map(r => r.id), "Save", () => save(Object.fromEntries(rows.map(r => [r.type, {id: r.id.input.value.trim()}])))))
 }

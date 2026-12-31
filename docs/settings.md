@@ -21,7 +21,7 @@ All of it is on the page, under **Settings** and **Admin**.
 - **Admin:** how many people use Plex, Jellyfin, Emby and Silo, how busy Mizly is now and was in the last 7 days, how titles play and on which screens, how much video went through it or straight from the media servers (an estimate), how the computer is doing, and *Anyone can create an account*, which is on at first. When it's off, people need an invite.
 - **Admin, People:** invites that work once for 7 days, password reset links, removing people, and who else is an admin.
 - **Admin, This Mizly:** the main address, trackers, Google sign-in and email, only for the owner. Under trackers go the client IDs that Trakt, Simkl, MDBList and Discord give you for Mizly.
-  Without them people can't connect Trakt and Simkl. The apps ask app.mizly.org for those IDs. Trakt also wants a secret, so the one step that needs it goes through app.mizly.org, which keeps nothing of it.
+  Without them people can't connect Trakt and Simkl. The apps ask app.mizly.org for those IDs. They aren't secret.
 
 Each person also has their own theme, starting page, playback quality, languages, shortcuts and library order under Settings, saved to their account.
 They can be exported to a file and imported again. Settings, About shows the version and, for the owner, whether GitHub has a newer one.

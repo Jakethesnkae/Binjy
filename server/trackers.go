@@ -26,7 +26,7 @@ const countsFrom = .9 // how much of a title someone has to see, as with Plex an
 var trackerWaits = []time.Duration{0, 5 * time.Second, 30 * time.Second} // before each try
 
 // Variables only so that tests can stand in for them.
-var traktAPI, simklAPI, mdbAPI = "https://api.trakt.tv", "https://api.simkl.com", "https://api.mdblist.com"
+var traktDoor, traktAPI, simklAPI, mdbAPI = "https://auth.trakt.tv", "https://api.trakt.tv", "https://api.simkl.com", "https://api.mdblist.com"
 
 type trackers struct {
 	app *App
@@ -406,9 +406,9 @@ func (a *App) startTracker(_ http.ResponseWriter, r *http.Request, u *User) (any
 	}
 	var got deviceCode
 	var err error
-	switch h := (http.Header{"User-Agent": {"Mizly/1.0"}}); kind {
+	switch kind {
 	case "trakt":
-		err = fetch(r.Context(), anywhere, "POST", traktAPI+"/oauth/device/code", h, object{"client_id": id}, &got)
+		err = traktPost(r.Context(), "/oauth/device/code", object{"client_id": id}, &got)
 	case "simkl":
 		err = postForm(r.Context(), simklAPI+"/oauth2/device", url.Values{"client_id": {id}, "scope": {"media:read media:write"}}, &got)
 	case "mdblist":
@@ -421,9 +421,6 @@ func (a *App) startTracker(_ http.ResponseWriter, r *http.Request, u *User) (any
 	link := got.WithCode
 	if !strings.HasPrefix(link, "https://") {
 		link = page
-		if kind == "trakt" {
-			link += "/" + url.PathEscape(got.Code)
-		}
 	}
 	key := rand.Text()
 	a.keepCode(key, &quickCode{user: u.ID, secret: got.Secret, who: kind, made: time.Now()})

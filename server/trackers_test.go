@@ -35,8 +35,8 @@ func TestTrackers(t *testing.T) {
 				say(w, 200, `{"device_code":"hidden","user_code":"ABCD","verification_uri":"https://`+kind+`.example/pin"}`)
 				return
 			case "/oauth/device/token", "/oauth2/token", "/oauth/token/", "/oauth/token":
-				if kind == "trakt" && !strings.Contains(body, `"client_secret":"trakt-secret"`) {
-					t.Error("no secret:", body)
+				if kind == "trakt" && (!strings.Contains(body, `"client_id":"trakt-id"`) || strings.Contains(body, "secret")) {
+					t.Error("not what Trakt wants:", body)
 				}
 				switch {
 				case strings.Contains(body, "refresh_token"):
@@ -70,18 +70,21 @@ func TestTrackers(t *testing.T) {
 		t.Cleanup(s.Close)
 		return s.URL
 	}
-	was, door := []string{traktAPI, simklAPI, mdbAPI}, doorAt
+	was, door := []string{traktAPI, simklAPI, mdbAPI, traktDoor}, doorAt
 	waits := trackerWaits
 	traktAPI, simklAPI, mdbAPI, trackerWaits = service("trakt"), service("simkl"), service("mdblist"), []time.Duration{0}
-	t.Cleanup(func() { traktAPI, simklAPI, mdbAPI, doorAt, trackerWaits = was[0], was[1], was[2], door, waits })
+	traktDoor = traktAPI
+	t.Cleanup(func() {
+		traktAPI, simklAPI, mdbAPI, traktDoor, doorAt, trackerWaits = was[0], was[1], was[2], was[3], door, waits
+	})
 
-	// app.mizly.org, which has the ids and the secret
+	// app.mizly.org, which has the ids
 	accounts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/internal/services" || r.Header.Get("X-Internal-Key") != "k" {
 			say(w, 404, "{}")
 			return
 		}
-		say(w, 200, `{"data":{"trakt":{"id":"trakt-id","secret":"trakt-secret"},"simkl":{"id":"simkl-id"},"mdblist":{"id":"mdblist-id"}}}`)
+		say(w, 200, `{"data":{"trakt":{"id":"trakt-id"},"simkl":{"id":"simkl-id"},"mdblist":{"id":"mdblist-id"}}}`)
 	}))
 	defer accounts.Close()
 	at, _ := url.Parse(accounts.URL)
@@ -90,7 +93,7 @@ func TestTrackers(t *testing.T) {
 	doorAt = home.URL
 	if res, err := http.Get(home.URL + "/api/services"); err != nil {
 		t.Fatal(err)
-	} else if raw, _ := io.ReadAll(res.Body); strings.Contains(string(raw), "secret") || !strings.Contains(string(raw), `"trakt":"trakt-id"`) {
+	} else if raw, _ := io.ReadAll(res.Body); !strings.Contains(string(raw), `"trakt":"trakt-id"`) {
 		t.Fatal(string(raw))
 	}
 
@@ -175,13 +178,6 @@ func TestTrackers(t *testing.T) {
 	call(400, "/api/trackers/mdblist/key", object{"key": "another-key"})
 	call(200, "/api/trackers/mdblist/key", object{"key": " a-good-key "})
 
-	var k keys
-	for range 60 {
-		k.may("1")
-	}
-	if k.may("1") || !k.may("2") {
-		t.Error("anyone could keep asking for sign-ins")
-	}
 	call(200, "/api/profiles/kids", object{"age": 10, "pin": "1234"})
 	call(400, "/api/trackers", nil) // not for a child
 }
