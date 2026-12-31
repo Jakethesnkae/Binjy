@@ -37,6 +37,7 @@ function reachable(address: string, app = false) {
 // The same server at home first, if it answers there.
 async function whereFrom(p: Play) {
   if (p.here) return {from: new URL(p.url, location.href).href, how: "on this device"}
+  if (!byApp(p) && throughHere()) return {from: p.url, how: ""}
   const home = p.home && (byApp(p) || !OWN) && await (p.found ??= HOME!.home(p.home).catch(() => ""))
   if (home && await reachable(home, true)) return {from: home + p.home!.at, how: "from your home network"}
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
@@ -109,14 +110,15 @@ function take(source: Source) {
 let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen, again?(): void} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
+  staySmall ? staySmall = false : grow()
   pressed = performance.now()
   closePlayer(true)
   watching = item ? {item, source} : null; trailer = !!source.extra
   if (item) askFinder(item.server)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
-  box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
+  box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
-  $("share").hidden = !room; $("seats").hidden = !room
+  $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
   const mine = session
   try { await begin(source, start, false, answer) } catch (e) { if (mine !== session) return; throw e }   // the person is watching something else by now
   if (!room) video.play().catch(() => {})
@@ -190,13 +192,15 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
     dressBar(); tell(); void knowLooks(p)
   }, {once: true})
   if (p.subs && (!own || EXO)) draws(p).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
+  if (source.second) drawSecond()
+  nightSound()
   pinger = setInterval(tell, 10000)
 }
 // Lets go of the video but stays in the player.
 function unload() {
   const at = place()
   clearInterval(pinger); stay()
-  drawing?.stop(); drawing = null
+  drawing?.stop(); drawing = null; above?.stop(); above = null
   hls?.destroy(); hls = null;
   video.onerror = null; video.removeAttribute("src"); video.load()
   forgetLooks(); void forget(play, at); play = null; $("how").textContent = ""
@@ -208,7 +212,7 @@ function closePlayer(another?: boolean) {
   if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
   if (!another) gaveUp.clear()
   unload(); unprepare()
-  if (!another) { queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
+  if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
   box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
 }
 
@@ -216,15 +220,16 @@ function closePlayer(another?: boolean) {
 const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
 const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
-async function draws(p: Play) {
+async function draws(p: Play, second?: string) {
   const stopped = new AbortController()
-  const mine: NonNullable<typeof drawing> = drawing = {stop() { stopped.abort(); this.pen?.destroy() }}
+  const mine: NonNullable<typeof drawing> = {stop() { stopped.abort(); this.pen?.destroy() }}
+  second ? above = mine : drawing = mine
   const base = `/play/${p.play}/-/`, get = async (path: string) => {
     const r = await fetch(base + path, {signal: stopped.signal})
     if (!r.ok) throw Error("HTTP " + r.status)
     return r
   }
-  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get("subs"), penWorker()])
+  const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get(second ? "second/" + encodeURIComponent(second) : "subs"), penWorker()])
   let text = "", shown = 0
   mine.again = () => { shown = 0; void update() }
   const update = async () => {
@@ -232,7 +237,7 @@ async function draws(p: Play) {
     if (whole.length === shown || !whole.includes("[Events]")) return
     shown = whole.length
     if (mine.pen) return mine.pen.renderer.setTrack(inLook(whole))
-    const fonts = (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
+    const fonts = second ? [] : (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
     if (stopped.signal.aborted) return
     mine.pen = new JASSUB({video, subContent: inLook(whole), fonts, queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
@@ -255,7 +260,7 @@ const inLook = (ass: string) => ass.replace(/^Style: Default,Arial,16,&Hffffff,/
 const WORD_SIZES: [number, string][] = [[75, "Small"], [100, "Normal"], [130, "Large"], [160, "Very large"], [200, "Huge"]]
 const WORD_COLORS: [string, string][] = [["#ffffff", "White"], ["#ffe566", "Yellow"], ["#c8c8c8", "Gray"], ["#8ce99a", "Green"], ["#8fd3ff", "Blue"]]
 const ownWords = () => ownList.some(s => s.name === "size")   // the computer apps have their own settings for this
-function setWords(what: "wordSize" | "wordColor", to: number | string) { setPref(what, to); drawing?.again?.(); if (own && OWN) dressWords() }
+function setWords(what: "wordSize" | "wordColor", to: number | string) { setPref(what, to); drawing?.again?.(); above?.again?.(); if (own && OWN) dressWords() }
 const wordOptions = () => ownWords() ? [] : ([["wordSize", "Subtitle size", WORD_SIZES, 100], ["wordColor", "Subtitle color", WORD_COLORS, "#ffffff"]] as const).map(([what, title, all, usual]) =>
   option(title, what === "wordSize" ? "Styled subtitles, as in anime, keep their own look" : "", el("select", {className: "set", onchange: e => setWords(what, what === "wordSize" ? +e.target.value : e.target.value)}, ...all.map(([value, text]) => el("option", {value, selected: (prefs[what] ?? usual) === value}, text)))))
 
@@ -294,7 +299,7 @@ video.addEventListener("ended", async () => {
     const then = line >= 0 ? queue[line + 1] : await following(item), next = then && await getItem(then.server, then.id)
     if (!next || mine !== session || !video.ended) return
     // The same languages as in this one, also when they were chosen by hand.
-    const go = () => { openPlayer(titleOf(next), {server: next.server, id: next.id, ...(line >= 0 && item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs)})}, 0, next).catch(playerFail) }
+    const go = () => { staySmall = mini; openPlayer(titleOf(next), {server: next.server, id: next.id, ...(line >= 0 && item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}, 0, next).catch(playerFail) }
     let left = 10
     const show = () => $("people").replaceChildren(`Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
     stay(); show(); wake()
@@ -479,12 +484,14 @@ const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
   audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
   subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})})),
+    ...(seconds().length ? [{title: "Second language", sub: watching!.item.subs.find(t => t.id === watching!.source.second)?.label ?? "Off", act: secondMenu}] : []),
     ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
     ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} looks for them and adds the one you choose`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
+    ...(mayNight() ? [{title: "Night mode", sub: prefs.night ? "On" : "Makes loud scenes quieter", act: () => setNight(!prefs.night)}] : []),
     ...(room ? [] : [{title: "Sleep timer", sub: sleepSays(), act: sleepMenu}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
@@ -586,13 +593,14 @@ for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 let tapped = -1e9, skipped = -1e9, hidden = false
 video.addEventListener("pointerdown", () => { hidden = box.classList.contains("quiet") })   // a finger that moves a little shows the controls before it lifts
 video.addEventListener("pointerup", e => {
+  if (mini) return grow()
   if (e.pointerType === "mouse") return toggle()
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth
   tapped = now
   if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -10 : 10); return wake() }
   if (hidden) wake(); else if (!video.paused) box.classList.add("quiet")
 })
-video.addEventListener("dblclick", () => { if (performance.now() - skipped > 500) screen_() })
+video.addEventListener("dblclick", () => { if (!mini && performance.now() - skipped > 500) screen_() })
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
 const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknown}> = {
   play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 30 seconds", key: "ArrowRight", act: () => skip(30)},
@@ -624,6 +632,7 @@ setInterval(measure, 1000)
 for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(30)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
   if (e.key === "Escape" && !box.hidden && topSheet()?.closest("#player")) { e.preventDefault(); return topSheet()!.close() }
+  if (mini && !/^Media/.test(e.key)) return
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
   const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }

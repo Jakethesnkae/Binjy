@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 P,N,L,HAS=int(sys.argv[1]),sys.argv[2],float(sys.argv[3]),sys.argv[4].split(',')
 D=open(sys.argv[5],'rb').read();TILE=open(sys.argv[6],'rb').read() if len(sys.argv)>6 else b''
-ms=[{"Id":"s","Container":"mp4","SupportsDirectPlay":True,"SupportsDirectStream":True,"MediaStreams":[{"Type":"Video","Codec":"h264","Width":640,"Height":360,"Index":0},{"Type":"Audio","Codec":"aac","Index":1,"Language":"eng","DisplayTitle":"English"},{"Type":"Audio","Codec":"aac","Index":2,"Language":"fre","DisplayTitle":"French"}]}]
+ms=[{"Id":"s","Container":"mp4","SupportsDirectPlay":True,"SupportsDirectStream":True,"MediaStreams":[{"Type":"Video","Codec":"h264","Width":640,"Height":360,"Index":0},{"Type":"Audio","Codec":"aac","Index":1,"Language":"eng","DisplayTitle":"English"},{"Type":"Audio","Codec":"aac","Index":2,"Language":"fre","DisplayTitle":"French"},{"Type":"Subtitle","Codec":"subrip","Index":3,"Language":"spa","DisplayTitle":"Spanish"}]}]
 def it(id,t,name,**k): return {"Id":N[0]+id,"Type":t,"Name":name,"RunTimeTicks":int(L*1e7),"UserData":{},"MediaSources":ms,**k}
 films=[it("f1","Movie","Harbor Lights",People=[{"Name":"Ann Lee","Role":"Keeper","Id":"p1","Type":"Actor"}],ProductionYear=2021,ProviderIds={"Tmdb":"101"},OfficialRating="PG",CommunityRating=7.94,CriticRating=91,LocalTrailerCount=1,Trickplay={"s":{"320":{"Width":320,"Height":180,"TileWidth":5,"TileHeight":5,"ThumbnailCount":int(L/2),"Interval":2000}}} if TILE else {}),it("f2","Movie","Paper Moons",ProductionYear=2022,ProviderIds={"Tmdb":"102"},OfficialRating="R",RemoteTrailers=[{"Url":"https://www.youtube.com/watch?v=abcdefghijk"}])]
 films=[f for f in films if f["Id"][1:] in HAS]
@@ -42,6 +42,8 @@ class H(BaseHTTPRequestHandler):
         if '/Images/' in p:return s.j({},404)
         if p.endswith('/Episodes'):return s.j({"Items":eps})
         if p.endswith('PlaybackInfo'):return s.j({"PlaySessionId":"x","MediaSources":ms})
+        if p.endswith('/Subtitles/3/0/Stream.srt'):
+            b='1\n00:00:00,000 --> 00:01:50,000\nDejé la luz encendida para ti.\n'.encode();s.send_response(200);s.send_header('Content-Type','text/plain');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b);return
         if p.endswith('/Similar'):return s.j({"Items":[i for i in films+[show] if i["Id"] not in p]})
         if p=='/Playlists/list/Items':return s.j({"Items":films+eps[:1]})
         if p=='/QuickConnect/Initiate':H.codes=0;return s.j({"Secret":"s3","Code":"482913"})

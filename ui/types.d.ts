@@ -4,7 +4,7 @@ type Kind = "movie" | "show" | "episode"
 type ServerType = "plex" | "jellyfin" | "emby" | "silo"
 type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, order?: string, server: string, serverName: string,
   ids?: string[], also?: {server: string, id: string, serverName: string}[]}   // also: the other servers that have it
-type Track = {id: string, lang: string, label: string, default: boolean}
+type Track = {id: string, lang: string, label: string, default: boolean, also?: boolean}   // also: subtitles that can show as a second language
 type Episode = {id: string, season: number | null, episode: number | null, title: string, seasonId?: string, seen?: boolean, percent?: number}
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number, rating?: number, people?: {name: string, role: string, picture?: string, id?: string}[],
   file?: {container: string, video: string, range: string, width: number, height: number, kbps: number, size: number},
@@ -17,7 +17,7 @@ type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: nu
 type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
-  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string}
+  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean, kids?: number}   // kids: up to which age, in a child's profile
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}
@@ -30,7 +30,7 @@ type SignIns = {google?: boolean, open?: boolean, setup?: false | "open" | "clos
 type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id: string} | null, mail?: {host: string, port: number, username: string, from: string} | null}
 
 type Tracks = {audio: string | null, sub: string | null}
-type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean, extra?: boolean}   // extra: a trailer
+type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean, extra?: boolean, second?: string | null}   // extra: a trailer; second: subtitles of another language above
 type Play = {play: string, way?: "direct" | "home" | "", url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, here?: boolean, told?: boolean, allowed?: Promise<boolean>, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, cant?: string, subs: boolean, pick?: {audio: number, sub: number}, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}

@@ -46,6 +46,7 @@ type download struct {
 	Beside map[string]besideFile `json:"beside"`
 	At     *Place                `json:"at,omitempty"` // where they stopped, until the server knows it
 	Unsent bool                  `json:"unsent"`
+	Auto   bool                  `json:"auto,omitempty"` // it came by itself, and goes once it's watched
 }
 
 type besideFile struct {
@@ -60,6 +61,8 @@ type shelf struct {
 	wake   chan struct{}
 	stop   context.CancelFunc // ends the one that's loading
 	now    string             // which that is
+	// The shows whose new episodes come by themselves.
+	follows []*follow
 }
 
 const mostDownloads = 1000
@@ -72,8 +75,12 @@ func openShelf(folder string) *shelf {
 	if runtime.GOOS == "js" { // a TV's page has no place for films
 		return nil
 	}
+	s.readFollows()
 	folders, _ := os.ReadDir(s.folder)
 	for _, f := range folders {
+		if !f.IsDir() {
+			continue
+		}
 		raw, err := os.ReadFile(filepath.Join(s.folder, f.Name(), "about.json"))
 		d := &download{}
 		if err != nil || json.Unmarshal(raw, d) != nil || d.Key != f.Name() || d.Item == nil {
@@ -243,6 +250,10 @@ func (s *shelf) stored(d *download) *Item {
 	defer s.mu.Unlock()
 	i := *d.Item
 	i.Server, i.ServerName, i.Trailer = d.Server, d.ServerName, nil
+	i.Subs = slices.Clone(i.Subs)
+	for n, t := range i.Subs { // those inside the film would have to be taken out of it first
+		_, i.Subs[n].Also = d.Beside[t.ID]
+	}
 	if d.At != nil && d.At.Length > 0 {
 		if i.Resume = d.At.At; d.At.At > d.At.Length*.9 {
 			i.Resume, i.Seen = 0, true
@@ -404,6 +415,11 @@ func (a *App) sweep() {
 	for _, d := range slices.Clone(s.all) {
 		if !slices.Contains(people, d.User) {
 			s.drop(d)
+		}
+	}
+	if had := len(s.follows); had > 0 {
+		if s.follows = slices.DeleteFunc(s.follows, func(f *follow) bool { return !slices.Contains(people, f.User) }); len(s.follows) < had {
+			s.keepFollows()
 		}
 	}
 }
@@ -723,27 +739,35 @@ func (a *App) startDownload(w http.ResponseWriter, r *http.Request, u *User) (an
 	if d.Kbps != 0 && (d.Kbps < 500 || d.Kbps > 40000) {
 		return nil, errBadID
 	}
-	if d.Kbps != 0 && on.Conn().Type == "plex" { // that's a paid feature of Plex's own
-		return nil, userError("From Plex only the original can be downloaded")
-	}
-	if may, err := on.MayDownload(r.Context()); err != nil {
-		return nil, err
-	} else if !may {
-		return nil, errRefused
-	}
-	i, err := on.Item(r.Context(), d.ID)
+	key, err := a.addDownload(r.Context(), u, on, d.ID, d.Kbps, d.Audio, d.Sub, false)
 	if err != nil {
 		return nil, err
 	}
+	return object{"key": key}, nil
+}
+
+func (a *App) addDownload(ctx context.Context, u *User, on Adapter, id string, kbps int, audio, sub string, auto bool) (string, error) {
+	if kbps != 0 && on.Conn().Type == "plex" { // that's a paid feature of Plex's own
+		return "", userError("From Plex only the original can be downloaded")
+	}
+	if may, err := on.MayDownload(ctx); err != nil {
+		return "", err
+	} else if !may {
+		return "", errRefused
+	}
+	i, err := on.Item(ctx, id)
+	if err != nil {
+		return "", err
+	}
 	if i.File == nil {
-		return nil, userError("Choose a movie or an episode")
+		return "", userError("Choose a movie or an episode")
 	}
 	i.Server, i.ServerName = on.Conn().ID, on.Conn().Name
-	one := &download{Key: fmt.Sprintf("%012x", time.Now().UnixMilli()) + strings.ToLower(rand.Text()[:8]), User: u.ID, Server: i.Server, ServerName: i.ServerName, Item: i, Rated: i.rated, Kbps: d.Kbps, State: "waiting", Size: i.File.Size,
+	one := &download{Key: fmt.Sprintf("%012x", time.Now().UnixMilli()) + strings.ToLower(rand.Text()[:8]), User: u.ID, Server: i.Server, ServerName: i.ServerName, Item: i, Rated: i.rated, Kbps: kbps, State: "waiting", Size: i.File.Size, Auto: auto,
 		Inside: map[string]int{}, Beside: map[string]besideFile{}}
 	if i.Kind == "episode" && one.Rated == "" {
 		shows := map[string]string{i.Poster: ""}
-		(&forKids{Adapter: on}).ratings(r.Context(), shows)
+		(&forKids{Adapter: on}).ratings(ctx, shows)
 		one.Rated = shows[i.Poster]
 	}
 	kind, _, _ := strings.Cut(strings.ToLower(i.File.Container), ",")
@@ -751,16 +775,16 @@ func (a *App) startDownload(w http.ResponseWriter, r *http.Request, u *User) (an
 		kind = "mkv"
 	}
 	one.File = "film." + kind
-	if d.Kbps > 0 {
-		one.Audio, one.Sub, one.File, one.Size = d.Audio, d.Sub, "film.ts", int64(i.Length)*int64(d.Kbps)*125
-		heard := slices.IndexFunc(i.Audio, func(t Track) bool { return t.ID == d.Audio || d.Audio == "" && t.Default })
+	if kbps > 0 {
+		one.Audio, one.Sub, one.File, one.Size = audio, sub, "film.ts", int64(i.Length)*int64(kbps)*125
+		heard := slices.IndexFunc(i.Audio, func(t Track) bool { return t.ID == audio || audio == "" && t.Default })
 		if heard >= 0 {
 			i.Audio = i.Audio[heard : heard+1]
 		} else if len(i.Audio) > 1 {
 			i.Audio = i.Audio[:1]
 		}
-		i.Subs = slices.DeleteFunc(i.Subs, func(t Track) bool { return t.ID != d.Sub }) // the one that's part of the picture
-		i.File = &File{Container: "ts", Video: "h264", Kbps: d.Kbps}
+		i.Subs = slices.DeleteFunc(i.Subs, func(t Track) bool { return t.ID != sub }) // the one that's part of the picture
+		i.File = &File{Container: "ts", Video: "h264", Kbps: kbps}
 	} else {
 		sounds, texts := 0, 0
 		for _, t := range i.Audio {
@@ -780,25 +804,26 @@ func (a *App) startDownload(w http.ResponseWriter, r *http.Request, u *User) (an
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.all) >= mostDownloads {
-		return nil, userError("That's as many downloads as fit")
+		return "", userError("That's as many downloads as fit")
 	}
 	for _, o := range s.all {
 		if o.User == u.ID && o.Server == one.Server && o.Item.ID == i.ID {
 			if o.State != "failed" {
-				return object{"key": o.Key}, nil
+				o.Auto = o.Auto && auto // asked for by hand, it stays
+				return o.Key, nil
 			}
 			s.drop(o)
 		}
 	}
 	if err := os.MkdirAll(filepath.Join(s.folder, one.Key), 0o700); err != nil {
-		return nil, err
+		return "", err
 	}
 	if err := s.keep(one); err != nil {
-		return nil, err
+		return "", err
 	}
 	s.all = append(s.all, one)
 	s.nudge()
-	return object{"key": one.Key}, nil
+	return one.Key, nil
 }
 
 func plainText(from, codec string) bool {
@@ -814,10 +839,18 @@ func (a *App) downloads(_ http.ResponseWriter, _ *http.Request, u *User) (any, e
 	for _, d := range mine {
 		i := s.stored(d)
 		s.mu.Lock()
-		out = append(out, object{"key": d.Key, "item": i.Card, "length": i.Length, "state": d.State, "why": d.Why, "have": d.Have, "size": d.Size, "kbps": d.Kbps, "audio": d.Audio, "sub": d.Sub})
+		out = append(out, object{"key": d.Key, "item": i.Card, "length": i.Length, "state": d.State, "why": d.Why, "have": d.Have, "size": d.Size, "kbps": d.Kbps, "audio": d.Audio, "sub": d.Sub, "auto": d.Auto})
 		s.mu.Unlock()
 	}
-	answer := object{"items": out}
+	follows := []object{}
+	s.mu.Lock()
+	for _, f := range s.follows {
+		if f.User == u.ID {
+			follows = append(follows, object{"server": f.Server, "id": f.Show, "title": f.Title})
+		}
+	}
+	s.mu.Unlock()
+	answer := object{"items": out, "follows": follows}
 	if _, free, ok := disk(s.folder); ok {
 		answer["free"] = free
 	}
@@ -889,6 +922,8 @@ func (a *App) downloadRoutes(mux *http.ServeMux) {
 	}
 	mux.Handle("GET /api/downloads", a.member(a.downloads))
 	mux.Handle("POST /api/downloads", a.member(a.startDownload))
+	mux.Handle("POST /api/downloads/follow", a.member(a.followShow))
+	mux.Handle("POST /api/downloads/check", a.member(a.checkFollows))
 	mux.Handle("POST /api/downloads/drop", a.member(a.dropDownload))
 	mux.Handle("POST /api/downloads/retry", a.member(a.retryDownload))
 	mux.Handle("GET /api/downloads/{key}/picture", a.member(a.downloadPicture))

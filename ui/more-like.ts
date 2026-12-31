@@ -35,7 +35,8 @@ function setTabs(tabs: HTMLElement, now?: SetKind) {
     if (!all.length) return
     const a = el("a", {href: "#/sets/" + kind}, icon(kind === "collection" ? "library" : "log"), SETS[kind])
     if (kind === now) a.setAttribute("aria-current", "page")
-    kind === "collection" && tabs.querySelector("[href='#/sets/playlist']")?.before(a) || tabs.append(a)
+    const after = kind === "collection" && tabs.querySelector("[href='#/sets/playlist']")
+    after ? after.before(a) : tabs.append(a)
   })
 }
 pages.sets = async which => {
