@@ -3,7 +3,7 @@ import subprocess,tempfile,re,os,threading
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 HERE=os.path.dirname(os.path.abspath(__file__));T=tempfile.mkdtemp()
-subprocess.run(['go','build','-o',T+'/mizly','.'],cwd=HERE+'/..',check=True)
+subprocess.run(['go','build','-o',T+'/mizly','./server'],cwd=HERE+'/..',check=True)
 def ok(what,x,*more):
     print('ok ' if x else 'BAD',what,*more,flush=True)
     if not x: raise SystemExit(1)

@@ -10,7 +10,7 @@ closed=_network.WebSocketRoute._channel_close_page   # it stumbles over a close 
 _network.WebSocketRoute._channel_close_page=lambda s,e:closed(s,{'code':1000,'reason':'',**e})
 HERE=os.path.dirname(os.path.abspath(__file__));T=tempfile.mkdtemp();FILM=T+'/film.mp4'
 subprocess.run('ffmpeg -v error -f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -movflags +faststart'.split()+[FILM],check=True)
-subprocess.run(['go','build','-o',T+'/mizly','.'],cwd=HERE+'/..',check=True)
+subprocess.run(['go','build','-o',T+'/mizly','./server'],cwd=HERE+'/..',check=True)
 kill=[]
 def bg(*a,**k): p=subprocess.Popen(a,**k);kill.append(p);return p
 def ok(what,x,*more):

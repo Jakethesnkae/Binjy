@@ -143,7 +143,7 @@ main() {
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
   commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
-  docker build -t mizly --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
+  docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi
   docker image prune -f >/dev/null
