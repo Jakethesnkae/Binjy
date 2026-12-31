@@ -27,6 +27,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Collections and playlists of the media servers, with Play all and Shuffle
 - [x] "More like this" on a title's page, and what else someone in it is in
 - [x] Signing in to Jellyfin with a short code (Quick Connect)
+- [x] Plex with a short code, and servers at home found on the first page
 - [x] A sleep timer
 - [x] MetaDB hears what's been seen, stars and the watchlist, whichever server it was on
 - [x] Extras on a title's page: deleted scenes, interviews and the like
@@ -72,7 +73,7 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 
 - [ ] Sound: to the receiver as it is, stereo
 - [ ] Subtitles: place
-- [ ] The TV's refresh rate matched to the film
+- [x] The TV's refresh rate matched to the film
 - [ ] mpv as a second player, for what ExoPlayer can't play
 
 ## 4. Everyday extras

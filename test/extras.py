@@ -33,6 +33,11 @@ try:
             global page
             page=b.new_context(viewport={'width':1280,'height':720},**k).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);return page
         fresh();page.wait_for_selector('.first')
+        # An app finds servers at home by itself. A browser can't, so this one pretends
+        page.close();page=b.new_context(viewport={'width':412,'height':880}).new_page();page.add_init_script("window.mizlyPlayer={near:async()=>[{type:'jellyfin',address:'http://127.0.0.1:8961'},{type:'plex',address:'http://127.0.0.1:9'}],set(){},stop(){},load(){},on(){}}");page.goto(at)
+        page.wait_for_selector('text=On your network');ok('servers at home on the first page','Den' in page.inner_text('.gate') and '127.0.0.1' not in page.inner_text('.gate'),page.inner_text('.gate .group'));picture('found')
+        page.click('.gate .group button');page.wait_for_selector('h1:has-text("Connect to Den")');ok('and it only asks who they are',page.locator('#main form input,main form input').count()==2);picture('found-sign-in');page.close()
+        fresh();page.wait_for_selector('.first')
         js=lambda s:page.evaluate(s)
         js("api('/api/connect',{type:'jellyfin',address:'127.0.0.1:8961',username:'x',password:'x'})");page.reload()
         page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels')

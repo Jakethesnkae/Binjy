@@ -396,7 +396,7 @@ async function homePage({page, top}: Kept) {
       const others = [el("div", {className: "others"})]
       profiles().then(p => others[0].replaceChildren(...othersHere(p)), () => {})
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
-      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest, ...others))
+      return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), nearby(), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
     if (!page.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "You turned off a server that may have something."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
@@ -707,7 +707,7 @@ function inviteSheet() {
 }
 
 // ---------- media servers
-const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "Approve Mizly on Plex's own site"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
+const KINDS: Record<ServerType, [string, string]> = {plex: ["Plex", "With a short code, on any device"], jellyfin: ["Jellyfin", "With your Jellyfin username and password"],
   emby: ["Emby", "With your Emby username and password"], silo: ["Silo", "With your Silo username and password"]}
 const watchable = (c: Server) => c.type in KINDS   // Seerr is kept with them, but has nothing to watch
 function serverLine(c: Server, everyone?: User[]) {
@@ -747,15 +747,15 @@ function nearby(kind?: ServerType) {
     OWN.near().then(async found => {
       const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
       const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.mizly`))))
-      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => connectForm(n.type, n.address)})))] : []))
+      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => connectForm(n.type, n.address, n.name)})))] : []))
     }).catch(() => box.replaceChildren())
   }
   return box
 }
-function connectForm(kind: ServerType, at = "") {
+function connectForm(kind: ServerType, at = "", name = "") {   // name: of one that was found, so nobody has to know its address
   const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : HOME ? `The address you use at home works too${OWN ? "" : ". If your browser asks to look on your network, choose Allow"}` : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Mizly doesn't keep it.")
-  show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", async () => {
+  show(bar(`Connect to ${name || KINDS[kind][0]}`, "#/connect"), form([...(name ? [] : [address]), who, password], "Connect", async () => {
     const there = await HOME?.who(address.input.value).catch(() => null)   // Mizly itself may be somewhere else
     await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
@@ -773,26 +773,18 @@ function connectForm(kind: ServerType, at = "") {
 /** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
 async function startPlex(want?: {page: string, address?: string}) {
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
-  const mine = await fetch("https://plex.tv/api/v2/pins?" + new URLSearchParams({strong: "true"}), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+  const mine = await fetch("https://plex.tv/api/v2/pins", {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
     .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
-  const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
-  const back = `${location.origin}/?plex=${key}`
+  const {key, code} = await api<{key: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
-  const plex = (more: object) => "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", ...more})
-  if (!DESKTOP) {
-    history.replaceState(null, "", "/#/" + (want?.page ?? "connect"))   // so Back from Plex doesn't start over
-    location.href = plex({forwardUrl: back})
-    return
-  }
-  // Plex signs people in with Google or Apple in a window of its own, which the desktop app hasn't. So that goes through their browser, and this page waits.
   if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
-  const go = () => open(plex({})), says = el("p", {role: "status"}, "Waiting for you to approve Mizly there…")
-  show(bar("Sign in with Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby"}, el("p", {}, "Plex has opened in your browser. Sign in there, then come back here."), says, el("div", {className: "acts"}, el("button", {type: "button", onclick: go}, "Open Plex again"))))
-  go()
+  const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once Plex says yes"), opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent)   // older apps would show Plex's page over this one
+  show(bar("Connect to Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby typed"}, el("p", {}, "Type this at plex.tv/link, on your phone or computer"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()),
+    ...(opens ? [el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Open plex.tv/link")] : []), says))
   const look = async () => {
     if (!says.isConnected) return
-    try { if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(key))).approved) return says.isConnected ? void (location.href = back) : undefined }
-    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("a", {href: "#/connect", className: "main"}, "Start again")) }
+    try { if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(key))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${key}`) : undefined }
+    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "New code")) }
     setTimeout(look, 2000)
   }
   setTimeout(look, 2000)
@@ -905,7 +897,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    ...wordOptions(), ...(mayNight() ? [option("Night mode", "Loud scenes are quieter, and voices easier to hear", flip("night"))] : []), option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...home), ...ownSettings())
+    ...wordOptions(), ...(mayNight() ? [option("Night mode", "Loud scenes are quieter, and voices easier to hear", flip("night"))] : []), option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother movement. The picture can go black for a moment when a film starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings())
   },
   async libraries() {
     await wantHome()

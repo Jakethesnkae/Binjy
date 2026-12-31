@@ -295,7 +295,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 		if answer.ID < 0 || !validID.MatchString(answer.Code) {
 			return nil, userError("Bad request")
 		}
-	} else if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins?strong=true", plexHeaders(pin.client, ""), nil, &answer); err != nil {
+	} else if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins", plexHeaders(pin.client, ""), nil, &answer); err != nil {
 		return nil, userError("Plex's website isn't answering. Try again in a moment")
 	}
 	pin.id, pin.code = answer.ID, answer.Code

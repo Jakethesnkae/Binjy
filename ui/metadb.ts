@@ -11,7 +11,7 @@ SETTINGS.metadb = async () => {
     let got: {key: string, code: string, url: string}
     try { got = await api("/api/metadb/code", {}) } catch (e) { says.textContent = reason(e); return }
     const waits = el("p", {role: "status"}, "Waiting for you to allow it there…")
-    show(top, el("div", {className: "lobby"}, el("p", {}, "Open this address on any device, sign in and enter the code"), el("p", {}, TV ? el("b", {}, got.url.replace(/^https?:\/\//, "")) : el("a", {href: got.url, target: "_blank", rel: "noopener"}, got.url.replace(/^https?:\/\//, ""))), el("p", {className: "code"}, got.code), waits))
+    show(top, el("div", {className: "lobby typed"}, el("p", {}, "Open this address on any device, sign in and enter the code"), el("p", {}, TV ? el("b", {}, got.url.replace(/^https?:\/\//, "")) : el("a", {href: got.url, target: "_blank", rel: "noopener"}, got.url.replace(/^https?:\/\//, ""))), el("p", {className: "code"}, got.code), waits))
     const look = async () => {
       if (!waits.isConnected) return
       try { if ((await api<{approved?: boolean}>("/api/metadb/code/" + got.key)).approved !== false) return done() }
