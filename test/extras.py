@@ -65,7 +65,7 @@ try:
         page.goto(base+'/#/settings');page.click('a:has-text("MetaDB")');page.wait_for_selector('button:has-text("Connect with a code")');ok('MetaDB asks for a code or a key',page.locator('input[type=password]').count()==1);picture('metadb');page.goto(base+'/#/')
         # Calendar
         ok('no calendar before',not page.locator('#side a:has-text("Calendar")').count())
-        page.goto(base+'/#/settings/calendar');page.wait_for_selector('main form');page.fill('main input >> nth=0','127.0.0.1:8961');page.fill('main input >> nth=1','wrong');page.click('main form button.main')
+        page.goto(base+'/#/settings/calendar');page.wait_for_selector('main .lead:has-text("Shows which episodes")');page.fill('main input >> nth=0','127.0.0.1:8961');page.fill('main input >> nth=1','wrong');page.click('main form button.main')
         until('a wrong key is explained',lambda:"didn't accept" in page.inner_text('main form .bad'));page.fill('main input >> nth=1','key');page.click('main form button.main')
         page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
         until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
