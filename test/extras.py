@@ -1,0 +1,86 @@
+# What the pages do with the media server's extras: pictures while skipping, ratings, trailers, a calendar and kids mode.
+# Needs ffmpeg and playwright with Chromium. PICTURES is a folder to keep screenshots in.
+import json,os,re,shutil,subprocess,tempfile,time,urllib.request
+from playwright.sync_api import sync_playwright
+HERE=os.path.dirname(os.path.abspath(__file__));T=tempfile.mkdtemp();P=os.environ.get('PICTURES')
+def make(args,out): subprocess.run(['ffmpeg','-v','error',*args.split(),out],check=True)
+make('-f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -movflags +faststart',T+'/film.mp4')
+make('-f lavfi -i testsrc=s=1600x900:r=1 -frames:v 1',T+'/tile.jpg')
+subprocess.run(['go','build','-o',T+'/mizly','.'],cwd=HERE+'/..',check=True)
+kill=[]
+def bg(*a,**k): p=subprocess.Popen(a,**k);kill.append(p);return p
+def ok(what,x,*more):
+    print('ok ' if x else 'BAD',what,*more,flush=True)
+    if not x: raise SystemExit(1)
+def until(what,f,s=12):
+    end=time.time()+s;last=None
+    while time.time()<end:
+        try:
+            last=f()
+            if last:break
+        except Exception as e:last=str(e)[:200]
+        page.wait_for_timeout(60)
+    ok(what,last and not isinstance(last,str) or isinstance(last,str) and last.startswith('ok'),'' if last is True else last);return last
+def picture(n):
+    if P:os.makedirs(P,exist_ok=True);page.wait_for_timeout(700);page.screenshot(path=f'{P}/{n}.png')
+try:
+    bg('python3',HERE+'/den.py','8961','Den','120','f1,f2',T+'/film.mp4',T+'/tile.jpg')
+    app=bg(T+'/mizly',env={**os.environ,'MIZLY_LOCAL':'1','DATA_DIR':T+'/data','MIZLY_PAGES':'http://127.0.0.1:9/'},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    at=app.stdout.readline().split()[1];base=re.match(r'https?://[^/]+',at)[0]
+    with sync_playwright() as w:
+        b=w.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+        def fresh(**k):
+            global page
+            page=b.new_context(viewport={'width':1280,'height':720},**k).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);return page
+        fresh();page.wait_for_selector('.first')
+        js=lambda s:page.evaluate(s)
+        js("api('/api/connect',{type:'jellyfin',address:'127.0.0.1:8961',username:'x',password:'x'})");page.reload()
+        page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels')
+        ok('ratings',re.sub(r'\s+',' ',page.inner_text('.scores'))=='7.9 Viewers 91% Critics',page.inner_text('.scores'));picture('title')
+        # Pictures while skipping
+        page.click('.hero .main');until('plays',lambda:js('video.currentTime>.5'));until('knows its pictures',lambda:js('!!strip'))
+        box=page.locator('#seek').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
+        until('a picture under the pointer',lambda:js("$('peek').firstElementChild.style.backgroundImage.includes('blob:')"))
+        # Near 60 of 120 s, that's picture 30: in the second image, the second row on the left
+        ok('the right part of it',js("$('peek').firstElementChild.style.backgroundPosition")in('0% 25%','100% 0%'),js("$('peek').innerText+' '+$('peek').firstElementChild.style.backgroundPosition"));picture('skipping')
+        size=page.locator('#peek i').bounding_box();ok('in the right shape',abs(size['width']/size['height']-16/9)<.02,size)
+        page.mouse.move(600,200);ok('and gone after',js("$('peek').hidden"));js("$('close').click()")
+        # Trailers
+        page.click('button:has-text("Trailer")');until('the trailer plays',lambda:js("!box.hidden&&video.currentTime>.3&&play&&!watching"));ok('named',"Trailer" in page.inner_text('#what') or "Trailer" in js("$('what').textContent"))
+        js('video.currentTime=119.5');until('and closes when it ends',lambda:js('box.hidden'))
+        page.goto(base+'/#/');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=1');page.wait_for_selector('.labels')
+        with page.context.expect_page() as other: page.click('button:has-text("Trailer")')
+        ok('a trailer elsewhere opens there',True)
+        # Calendar
+        ok('no calendar before',not page.locator('#side a:has-text("Calendar")').count())
+        page.goto(base+'/#/settings/calendar');page.wait_for_selector('main form');page.fill('main input >> nth=0','127.0.0.1:8961');page.fill('main input >> nth=1','wrong');page.click('main form button.main')
+        until('a wrong key is explained',lambda:"didn't accept" in page.inner_text('main form .bad'));page.fill('main input >> nth=1','key');page.click('main form button.main')
+        page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
+        until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
+        page.set_viewport_size({'width':360,'height':740});picture('phone');ok('the menu fits on a small phone',js("[...document.querySelectorAll('#side a')].every(a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().right<=innerWidth)&&document.documentElement.scrollWidth<=innerWidth"));page.set_viewport_size({'width':1280,'height':720})
+        # Kids mode
+        page.goto(base+'/#/settings/profiles');page.click('text=Kids mode');page.wait_for_selector('dialog select');page.select_option('dialog select','10');page.fill('dialog input','1234');picture('kids-on');page.click('dialog button.main')
+        until('a child has a shorter menu',lambda:page.inner_text('#side').split()==['Home','Libraries','Search','Profiles'])
+        until('and only what fits',lambda:'Harbor Lights' in page.inner_text('main') and 'Paper Moons' not in page.inner_text('main'));picture('kids-home')
+        page.goto(base+'/#/settings/servers');until('settings lead nowhere',lambda:'Turn off kids mode' in page.inner_text('main') and 'Den' not in page.inner_text('main'))
+        page.goto(base+'/#/party');until('nor do rooms',lambda:js('location.hash')=='#/')
+        page.goto(base+'/#/lib');until('the library too',lambda:page.locator('.grid .card').count()==1)
+        page.click('.grid .card');page.wait_for_selector('.labels');ok('no way to rooms or trailers',not page.locator('button:has-text("Watch together"),button:has-text("Trailer")').count())
+        page.click('.hero .main');until('it plays',lambda:js('video.currentTime>.5'));js("$('close').click()")
+        page.click('#side a:has-text("Profiles")');page.click('text=Turn off kids mode');page.wait_for_selector('.keypad')
+        for k in '4321':page.keyboard.press(k)
+        until('a wrong PIN',lambda:"isn't right" in page.inner_text('.gate .bad'));picture('kids-off')
+        for k in '1234':page.keyboard.press(k)
+        until('everything is back',lambda:'Paper Moons' in page.inner_text('main'))
+        # A TV's remote moves along the pictures first, and the film follows
+        fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/9 TV');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.keyboard.press('Enter')
+        if js('box.hidden'):page.click('.hero .main')
+        until('plays on a TV',lambda:js('video.currentTime>.5&&!!strip'));js('document.activeElement.blur()')
+        for _ in range(2):page.keyboard.press('ArrowRight')
+        ok('waits with the picture',js("video.currentTime<10&&!$('peek').hidden&&+seek.value>58"));until('its picture',lambda:js("$('peek').firstElementChild.style.backgroundImage.includes('blob:')"));picture('tv')
+        until('then goes there',lambda:js("video.currentTime>59&&$('peek').hidden"))
+        b.close()
+finally:
+    for p in kill:p.kill()
+    shutil.rmtree(T,ignore_errors=True)
+print('all good')

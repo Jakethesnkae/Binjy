@@ -33,7 +33,7 @@ import (
 var webFiles embed.FS
 
 const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https: http:; connect-src 'self' https: http: wss://*.openwatch.party; worker-src 'self' blob:; " + // video may come straight from the media server
-	"img-src 'self' data: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"img-src 'self' data: blob: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
 type User struct {
@@ -410,8 +410,8 @@ func (a *App) routes() http.Handler {
 		return a.hub.PickForRoom(d.Room, d.Host, d.title(on), d.Delay)
 	}))
 
-	mux.Handle("GET /api/version", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
-		return object{"version": version, "watchlist": true}, nil
+	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
