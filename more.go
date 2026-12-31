@@ -14,7 +14,7 @@ import (
 	"sync"
 )
 
-// More takes "like" with a title's id, "person" with a name, "collections" or "playlists" with nothing, and "collection" or "playlist" with the id of one.
+// More takes "like" or "extras" with a title's id, "person" with a name, "collections" or "playlists" with nothing, and "collection" or "playlist" with the id of one.
 // People go by name, because the same person has another number on every server.
 func (e *EmbyFamily) More(ctx context.Context, what, of string) ([]Card, error) {
 	fields := url.Values{"Fields": {"ProviderIds,OfficialRating"}}
@@ -29,6 +29,19 @@ func (e *EmbyFamily) More(ctx context.Context, what, of string) ([]Card, error) 
 	switch what {
 	case "like":
 		return ask("/Items/"+of+"/Similar", url.Values{"Limit": {"20"}})
+	case "extras":
+		var all []struct {
+			ID              string `json:"Id"`
+			Name, ExtraType string
+		}
+		err := e.get(ctx, e.own("/Items/", "/Items/")+of+"/SpecialFeatures", url.Values{}, &all)
+		out := []Card{}
+		for _, x := range all {
+			if says, ok := extraKinds[strings.ToLower(x.ExtraType)]; ok && validID.MatchString(x.ID) {
+				out = append(out, newCard(x.ID, "extra", x.Name, says, ""))
+			}
+		}
+		return out, err
 	case "person":
 		return ask("/Items", url.Values{"Person": {of}, "Recursive": {"true"}, "IncludeItemTypes": {"Movie,Series"}, "SortBy": {"PremiereDate,SortName"}, "SortOrder": {"Descending"}, "Limit": {"200"}})
 	case "collection":
@@ -52,6 +65,10 @@ func (e *EmbyFamily) More(ctx context.Context, what, of string) ([]Card, error) 
 	}
 	return out, err
 }
+
+// extraKinds is what the media servers call them, in small letters. Trailers have a button of their own.
+var extraKinds = map[string]string{"": "", "unknown": "", "other": "", "sample": "", "clip": "Clip", "short": "Short film", "scene": "Scene", "sceneorsample": "Scene", "deletedscene": "Deleted scene",
+	"behindthescenes": "Behind the scenes", "interview": "Interview", "featurette": "Featurette"}
 
 func titles(n int) string {
 	switch n {
@@ -77,6 +94,18 @@ func (p *Plex) More(ctx context.Context, what, of string) ([]Card, error) {
 			}
 		}
 		return out, err
+	case "extras":
+		m, err := p.metadata(ctx, of)
+		if err != nil {
+			return nil, err
+		}
+		out := []Card{}
+		for _, x := range m.Extras.Metadata {
+			if says, ok := extraKinds[strings.ToLower(x.Subtype)]; ok && validID.MatchString(x.RatingKey) {
+				out = append(out, newCard(x.RatingKey, "extra", x.Title, says, ""))
+			}
+		}
+		return out, nil
 	case "person":
 		return p.with(ctx, of)
 	case "collection":
@@ -193,7 +222,7 @@ func (a *App) more(_ http.ResponseWriter, r *http.Request, u *User) (any, error)
 	what, of := q.Get("what"), q.Get("id")
 	in := u.all
 	switch what {
-	case "like", "collection", "playlist":
+	case "like", "extras", "collection", "playlist":
 		on, err := u.all.find(q.Get("server"), of)
 		if err != nil || of == "" {
 			return nil, errBadID

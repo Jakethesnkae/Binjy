@@ -48,6 +48,9 @@ try:
         # Trailers
         page.click('button:has-text("Trailer")');until('the trailer plays',lambda:js("!box.hidden&&video.currentTime>.3&&play&&!watching"));ok('named',"Trailer" in page.inner_text('#what') or "Trailer" in js("$('what').textContent"))
         js('video.currentTime=119.5');until('and closes when it ends',lambda:js('box.hidden'))
+        # Extras
+        until('a row of extras',lambda:js("document.querySelector('[aria-label=Extras]')?.innerText.includes('Deleted scene')"));page.locator('[aria-label=Extras]').scroll_into_view_if_needed();picture('extras')
+        page.click('[aria-label=Extras] .card');until('one plays',lambda:js("!box.hidden&&video.currentTime>.3&&play&&!watching"));js("$('close').click()")
         page.goto(base+'/#/');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=1');page.wait_for_selector('.labels')
         with page.context.expect_page() as other: page.click('button:has-text("Trailer")')
         ok('a trailer elsewhere opens there',True)
@@ -83,6 +86,9 @@ try:
         page.keyboard.press(' ');page.wait_for_timeout(200);ok('the keyboard belongs to the page',js('!video.paused'));page.hover('#player');page.click('.small button >> nth=1');until('pauses there',lambda:js('video.paused'));page.click('.small button >> nth=1');page.click('.small button >> nth=0');ok('and big again',js("!mini&&!box.classList.contains('tucked')&&document.body.classList.contains('watching')"))
         js("$('shrink').click()");page.click('.grid .card:has-text("Paper Moons")');page.wait_for_selector('h1:has-text("Paper Moons")');page.click('.hero .main');until('another film is big',lambda:js("!mini&&watching.item.id==='Df2'&&video.currentTime>.3"));js("$('shrink').click()");page.hover('#player');page.click('.small button >> nth=2');ok('or it stops',js('box.hidden&&!mini'))
         page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.click('.hero .main');until('plays',lambda:js('video.currentTime>.5'));js("setSecond('3')");until('a second language',lambda:js("!!above?.pen&&!drawing"),20);js("box.classList.add('quiet')");page.wait_for_timeout(400);picture('second')
+        js("MENUS.subs()");page.click('.pop button:has-text("Subtitle timing")');page.click('.pop button:has-text("0.1 s later")');page.click('.pop button:has-text("0.1 s later")')
+        until('subtitles come later',lambda:js("late.sub===.2&&above.pen.timeOffset===-.2&&box.lastElementChild.querySelector('h2').textContent==='Subtitle timing: 0.2 s later'"));ok('the same button again',js("document.activeElement.textContent.includes('0.1 s later')"),js("document.activeElement.textContent"));picture('subtitle-timing')
+        page.click('.pop button:has-text("As in the file")');ok('and back',js("late.sub===0&&Math.abs(above.pen.timeOffset)===0"));js("box.lastElementChild.close()")
         js('setNight(true)');until('night mode',lambda:js("!!sound&&sound.ctx.state==='running'&&!video.paused&&video.currentTime>.5&&new URL(video.src).origin===location.origin"),20);ok('the second language stays',js("watching.source.second==='3'&&!!above"));js('setNight(false)');js("$('close').click()")
         # A room on a Mizly server: talking, faces, and voting on what to watch
         anna=page;page.goto(base+'/#/');page.wait_for_selector('section .row .card');room=js("getItem(home.rows[0].items[0].server,'Df1').then(async i=>{const made=await api('/api/room/new',roomPick(i));setHosting({...made,name:'Anna',server:i.server,id:i.id,show:null});location.hash='#/room/'+made.room;return made.room})")

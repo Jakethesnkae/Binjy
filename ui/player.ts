@@ -114,6 +114,7 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   pressed = performance.now()
   closePlayer(true)
   watching = item ? {item, source} : null; trailer = !!source.extra
+  if (item?.id !== timed) { timed = item?.id; late.sub = 0 }   // each file has its own
   if (item) askFinder(item.server)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
   box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
@@ -239,7 +240,7 @@ async function draws(p: Play, second?: string) {
     if (mine.pen) return mine.pen.renderer.setTrack(inLook(whole))
     const fonts = second ? [] : (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
     if (stopped.signal.aborted) return
-    mine.pen = new JASSUB({video, subContent: inLook(whole), fonts, queryFonts: false, defaultFont: "liberation sans",
+    mine.pen = new JASSUB({video, timeOffset: -late.sub, subContent: inLook(whole), fonts, queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
       wasmWorkerUrl: LIB + "jassub-worker.js", modernWasmWorkerUrl: LIB + "jassub-worker-modern.js"})
     await mine.pen.ready
@@ -482,10 +483,12 @@ setInterval(() => {
 video.addEventListener("emptied", () => { visible = 1; seen = []; blind = false })
 const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
-  audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
+  audio: () => pop("Audio", [...watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})})),
+    ...(own && OWN?.late ? [{title: "Sound timing", sub: lateSays("audio"), act: () => lateMenu("audio")}] : [])]),
   subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})})),
     ...(seconds().length ? [{title: "Second language", sub: watching!.item.subs.find(t => t.id === watching!.source.second)?.label ?? "Off", act: secondMenu}] : []),
     ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
+    ...(drawing || above || own && OWN?.late && readNow() ? [{title: "Subtitle timing", sub: lateSays("sub"), act: () => lateMenu("sub")}] : []),
     ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} looks for them and adds the one you choose`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),

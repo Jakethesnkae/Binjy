@@ -55,5 +55,5 @@ declare class Hls {
   startLoad(): void
   destroy(): void
 }
-type Pen = {ready: Promise<unknown>, renderer: {setTrack(text: string): unknown}, destroy(): unknown}
+type Pen = {timeOffset: number, ready: Promise<unknown>, renderer: {setTrack(text: string): unknown}, destroy(): unknown}
 type PenKind = new (options: Record<string, unknown>) => Pen

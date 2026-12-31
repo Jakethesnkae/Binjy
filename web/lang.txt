@@ -439,3 +439,18 @@ Italian|Italiano|Italien|Italienisch|Italiano
 Portuguese|Portugués|Portugais|Portugiesisch|Português
 Korean|Coreano|Coréen|Koreanisch|Coreano
 Chinese|Chino|Chinois|Chinesisch|Chinês
+Extras|Extras|Bonus|Extras|Extras
+Deleted scene|Escena eliminada|Scène coupée|Gelöschte Szene|Cena excluída
+Behind the scenes|Detrás de cámaras|Dans les coulisses|Hinter den Kulissen|Bastidores
+Interview|Entrevista|Interview|Interview|Entrevista
+Featurette|Reportaje|Reportage|Kurzbericht|Reportagem
+Short film|Cortometraje|Court métrage|Kurzfilm|Curta-metragem
+Scene|Escena|Scène|Szene|Cena
+Clip|Clip|Extrait|Clip|Clipe
+Subtitle timing|Sincronizar subtítulos|Décalage des sous-titres|Untertitel verschieben|Sincronizar legendas
+Sound timing|Sincronizar sonido|Décalage du son|Ton verschieben|Sincronizar som
+Subtitle timing: {}|Subtítulos: {}|Sous-titres : {}|Untertitel: {}|Legendas: {}
+Sound timing: {}|Sonido: {}|Son : {}|Ton: {}|Som: {}
+{} s later|{} s más tarde|{} s plus tard|{} s später|{} s mais tarde
+{} s earlier|{} s antes|{} s plus tôt|{} s früher|{} s mais cedo
+As in the file|Como en el archivo|Comme dans le fichier|Wie in der Datei|Como no arquivo

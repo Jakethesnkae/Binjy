@@ -44,6 +44,26 @@ function drawSecond() {
 const secondMenu = () => pop("Second language", [{title: "Off", on: !watching!.source.second, act: () => setSecond(null)}, ...seconds().map(t => ({title: t.label, on: t.id === watching!.source.second, act: () => setSecond(t.id)}))])
 function setSecond(id: string | null) { if (!watching) return; watching.source.second = id; drawSecond() }
 
+// ---------- sound or subtitles that come too early or too late
+let timed: string | undefined   // which title the subtitles were moved for
+/** In seconds, above 0 for later. How late the sound is comes from the TV or the headphones, so this device remembers it. */
+const late = {sub: 0, audio: Number(store.get("soundLate")) || 0}
+const LATE = {sub: {title: "Subtitle timing", most: 60, steps: [-1, -.1, .1, 1]}, audio: {title: "Sound timing", most: 5, steps: [-.25, -.05, .05, .25]}}
+const lateSays = (what: "sub" | "audio") => { const n = late[what]; return n ? `${Math.abs(n)} s ${n > 0 ? "later" : "earlier"}` : "As in the file" }
+const tellLate = () => { if (OWN?.late) { OWN.set("sub-delay", late.sub); OWN.set("audio-delay", late.audio) } }
+function setLate(what: "sub" | "audio", to: number) {
+  late[what] = Math.max(-LATE[what].most, Math.min(LATE[what].most, Math.round(to * 100) / 100))
+  if (what === "audio") store.set("soundLate", String(late.audio))
+  for (const one of [drawing, above]) if (one?.pen) one.pen.timeOffset = -late.sub
+  if (own) tellLate()
+}
+/** Stays open, because nobody gets it right with one press. */
+function lateMenu(what: "sub" | "audio", at = 1) {
+  const {title, steps} = LATE[what], go = (n: number, to: number) => () => { setLate(what, to); lateMenu(what, n) }
+  pop(`${title}: ${lateSays(what)}`, [...steps.map((s, n) => ({title: `${Math.abs(s)} s ${s > 0 ? "later" : "earlier"}`, act: go(n, late[what] + s)})), {title: "As in the file", on: !late[what], act: go(steps.length, 0)}])
+  box.lastElementChild!.querySelectorAll<HTMLElement>("button:not([aria-label])")[at]?.focus()
+}
+
 // ---------- night mode: loud scenes get quieter, and quiet ones louder
 let sound: {ctx: AudioContext, from: MediaElementAudioSourceNode, squeeze: DynamicsCompressorNode} | null = null   // once the page has taken the sound of its video, it keeps it
 const mayNight = () => OWN && (!EXO || own) ? !!OWN.night : !(TV && !APP)
