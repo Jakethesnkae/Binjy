@@ -130,7 +130,7 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 .first small{display:flex;align-items:center;gap:1rem;width:100%;margin:.4rem 0}.first small::before,.first small::after{content:"";flex:1;height:1px;background:rgb(255 255 255/.16)}
 
 /* ---- the player */
-#player{position:fixed;inset:0;z-index:5;background:#000;user-select:none;-webkit-user-select:none}#video{position:absolute;inset:0;width:100%;height:100%}
+#player{position:fixed;inset:0;overflow:hidden;z-index:5;background:#000;user-select:none;-webkit-user-select:none}#video{position:absolute;inset:0;width:100%;height:100%;transition:transform .35s}
 .over{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;background:linear-gradient(rgb(0 0 0/.65),transparent 26% 66%,rgb(0 0 0/.8));transition:opacity .25s}.over .bar>*,.over .mid>*,#line,.tools>*,#jump{pointer-events:auto}
 #player.quiet{cursor:none}#player.quiet .over{opacity:0}#player.quiet .over *{pointer-events:none}
 #player.quiet.offer .over{opacity:1;background:none}#player.quiet.offer :is(.bar,.foot>:not(#jump)){opacity:0}#player.quiet.offer #jump{pointer-events:auto}
