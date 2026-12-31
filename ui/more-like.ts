@@ -9,6 +9,17 @@ function likeRow(i: Item) {
   lead("like", {server: i.server, id: i.id}).then(({items}) => { const all = oneEach(items.filter(isOn)); if (all.length) place.replaceWith(shelf({title: "More like this", serverName: "", items: all} as Shelf, false)) }, () => {})
   return place
 }
+/** Deleted scenes, interviews and the like. They play right away, and nobody goes on with one later. */
+function extrasRow(i: Item) {
+  const place = el("div")
+  lead("extras", {server: i.server, id: i.id}).then(({items}) => {
+    if (!items.length) return
+    const all = shelf({title: "Extras", serverName: "", items: []} as unknown as Shelf, false)
+    all.querySelector(".row")!.append(...items.map(x => el("button", {type: "button", className: "card wide", onclick: () => openPlayer(`${i.title}  ${x.title}`, {server: i.server, id: x.id, extra: true}).catch(playerFail)}, art({...x, server: i.server}, "still"), el("b", {}, x.title), facts(x.sub))))
+    place.replaceWith(all)
+  }, () => {})
+  return place
+}
 pages.person = async name => {
   const {items, errors} = await lead("person", {name}), all = oneEach(items.filter(isOn))
   return () => show(el("h1", {}, name), ...problems(errors), all.length ? grid(all) : el("p", {className: "lead"}, "Nothing else with them on your servers."))

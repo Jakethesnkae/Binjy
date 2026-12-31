@@ -28,6 +28,8 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] "More like this" on a title's page, and what else someone in it is in
 - [x] Signing in to Jellyfin with a short code (Quick Connect)
 - [x] A sleep timer
+- [x] Extras on a title's page: deleted scenes, interviews and the like
+- [x] Subtitles and, in the apps, sound moved earlier or later
 - [x] Subtitle size and color
 - [x] A small player in a corner while browsing, on computers
 - [x] A second subtitle language at the top of the picture

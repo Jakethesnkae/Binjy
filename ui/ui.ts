@@ -537,7 +537,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   async item(server, id, season) {
     const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
-    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), likeRow(i)) }
+    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
     let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
     const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
@@ -567,7 +567,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }
     fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
     copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), likeRow(i)) }
+    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
   },
   settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {

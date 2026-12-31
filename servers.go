@@ -663,7 +663,7 @@ type plexItem struct {
 	Critics                                                                                               float64      `json:"rating"` // Plex sends both spellings here too
 	RatingImage, AudienceRatingImage                                                                      string
 	Extras                                                                                                struct {
-		Metadata []struct{ RatingKey, Subtype string }
+		Metadata []struct{ RatingKey, Title, Subtype string }
 	}
 	ParentIndex, Index                    *int
 	ViewCount, LeafCount, ViewedLeafCount int

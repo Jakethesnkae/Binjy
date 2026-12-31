@@ -21,6 +21,8 @@ func TestMore(t *testing.T) {
 			io.WriteString(w, `{"Items":[{"Id":"set1","Name":"Harbor Saga","ChildCount":3}]}`)
 		case r.URL.Path == "/Items" && q.Get("IncludeItemTypes") == "Playlist":
 			io.WriteString(w, `{"Items":[{"Id":"list1","Name":"Friday","MediaType":"Video","ChildCount":1},{"Id":"list2","Name":"Songs","MediaType":"Audio"}]}`)
+		case r.URL.Path == "/Items/a1/SpecialFeatures":
+			io.WriteString(w, `[{"Id":"x1","Name":"The pier at night","ExtraType":"DeletedScene"},{"Id":"x2","Name":"Its song","ExtraType":"ThemeSong"}]`)
 		default:
 			io.WriteString(w, `{"Items":[]}`)
 		}
@@ -31,6 +33,8 @@ func TestMore(t *testing.T) {
 		switch p := r.URL.Path; {
 		case p == "/library/sections":
 			io.WriteString(w, `{"MediaContainer":{"Directory":[{"key":"1","type":"movie","title":"Movies"},{"key":"2","type":"show","title":"Shows"}]}}`)
+		case p == "/library/metadata/5":
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"5","type":"movie","title":"Itself","Extras":{"Metadata":[{"ratingKey":"51","title":"Trailer 1","subtype":"trailer"},{"ratingKey":"52","title":"Making it","subtype":"behindTheScenes"}]}}]}}`)
 		case p == "/library/metadata/5/related":
 			io.WriteString(w, `{"MediaContainer":{"Hub":[{"type":"movie","Metadata":[{"ratingKey":"5","type":"movie","title":"Itself"},`+film+`]},{"type":"movie","Metadata":[`+film+`]}]}}`)
 		case p == "/hubs/search":
@@ -68,6 +72,8 @@ func TestMore(t *testing.T) {
 	for path, want := range map[string]string{
 		"what=like&server=" + den + "&id=a1":         "Den movie Kind g1, Den movie Grim r1, ",
 		"what=like&server=" + attic + "&id=5":        "Attic movie Seven 1995 7, ",
+		"what=extras&server=" + den + "&id=a1":       "Den extra The pier at night Deleted scene x1, ",
+		"what=extras&server=" + attic + "&id=5":      "Attic extra Making it Behind the scenes 52, ",
 		"what=person&name=Ann+Lee":                   "Den movie Kind g1, Den movie Grim r1, Attic movie Seven 1995 7, ",
 		"what=collections":                           "Den collection Harbor Saga 3 titles set1, Attic collection Harbor Saga 2 titles drawn-collection-90-17, ",
 		"what=playlists":                             "Den playlist Friday 1 title list1, Attic playlist Friday 1 title drawn-playlist-91-18, ",

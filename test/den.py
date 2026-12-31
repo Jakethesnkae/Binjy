@@ -33,6 +33,7 @@ class H(BaseHTTPRequestHandler):
         if '/Trickplay/320/' in p and TILE:
             s.send_response(200);s.send_header('Content-Type','image/jpeg');s.send_header('Content-Length',str(len(TILE)));s.end_headers();s.wfile.write(TILE);return
         if p.endswith('/LocalTrailers'):return s.j([trailer])
+        if p.endswith('/SpecialFeatures'):return s.j([{**trailer,"Id":N[0]+"extra","Name":"The pier at night","Type":"Video","ExtraType":"DeletedScene"}] if 'f1' in p else [])
         if p=='/ping':return s.j({"status":"OK"})
         if p.startswith('/api/v3/'):
             if s.headers.get('X-Api-Key')!='key':return s.j({},401)
@@ -52,7 +53,7 @@ class H(BaseHTTPRequestHandler):
         if p=='/Items' and q.get('includeitemtypes') in('BoxSet','Playlist'):return s.j({"Items":[{"Id":"set","Name":"Harbor Saga","ChildCount":2}] if q['includeitemtypes']=='BoxSet' else [{"Id":"list","Name":"Friday night","MediaType":"Video","ChildCount":3}]})
         if p=='/Items' and (q.get('person')=='Ann Lee' or q.get('parentid')=='set'):return s.j({"Items":films+[show]})
         if p=='/Items':
-            if 'ids' in q:return s.j({"Items":[i for i in films+[show,trailer]+eps if i["Id"] in q['ids'].split(",")]})
+            if 'ids' in q:return s.j({"Items":[i for i in films+[show,trailer,{**trailer,"Id":N[0]+"extra"}]+eps if i["Id"] in q['ids'].split(",")]})
             w=q.get('searchterm','').lower();a=films+[show]
             if q.get('parentid')=='m':a=films
             if q.get('parentid')=='t':a=[show]
