@@ -254,6 +254,24 @@ func (h *Hub) prune() { // call with mu held
 	}
 }
 
+// How much one account may have at once. More than anyone needs, and too little to fill the memory with.
+const mostPlays, mostRooms = 30, 10
+
+// thin makes place for one more of this account's by dropping the one that was used longest ago.
+func thin[T any](all map[string]T, most int, about func(T) (user string, used time.Time), user string) {
+	n, oldest, since := 0, "", time.Now()
+	for key, one := range all {
+		if whose, used := about(one); whose == user {
+			if n++; !used.After(since) {
+				oldest, since = key, used
+			}
+		}
+	}
+	if n >= most {
+		delete(all, oldest)
+	}
+}
+
 func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, error) {
 	if w.Kbps != 0 {
 		w.Kbps = max(w.Kbps, 500)
@@ -271,7 +289,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if err != nil {
 		return nil, nil, err
 	}
-	play.on, play.item, play.Device, play.screen, play.used = a, w.ID, w.Device, cmp.Or(w.On, "web"), time.Now()
+	play.on, play.user, play.item, play.Device, play.screen, play.used = a, w.User, w.ID, w.Device, cmp.Or(w.On, "web"), time.Now()
 	if limit := cmp.Or(w.Kbps, convertKbps); play.How == "convert" && (play.kbps == 0 || play.kbps > limit) {
 		play.kbps = limit
 	}
@@ -279,6 +297,7 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.prune()
+	thin(h.plays, mostPlays, func(p *Play) (string, time.Time) { return p.user, p.used }, w.User)
 	h.plays[key] = play
 	path, _, _ := strings.Cut(play.Entry, "?")
 	answer := object{"play": key, "url": "/play/" + key + path, "hls": play.HLS, "how": play.How, "subs": play.Subs != nil}

@@ -97,7 +97,7 @@ async function build() {
     emailAndPassword: {enabled: true, minPasswordLength: 10, revokeSessionsOnPasswordReset: true, sendResetPassword: sendReset},
     plugins: [username()],
     disabledPaths: ["/is-username-available"],
-    user: {additionalFields: {role: {type: "string", input: false, defaultValue: "member"}}},
+    user: {additionalFields: {role: {type: "string", input: false, defaultValue: "member"}, invited: {type: "boolean", required: false, input: false, returned: false}}},
     onAPIError: {errorURL: base + "/"},
     rateLimit: {enabled: true},
     advanced: {ipAddress: {ipAddressHeaders: ["x-client-ip"]}},
@@ -105,20 +105,26 @@ async function build() {
       // Every way of joining ends here: password and Google. Using an invite deletes it, so it works once.
       const found = one("DELETE FROM invite WHERE id = ? AND expires > ? RETURNING role", fingerprint(cookie(ctx?.headers ?? ctx?.request?.headers, "invite")), Date.now())
       if (found ? found.role === "owner" && !isNew() : isNew() || !open()) throw new APIError("FORBIDDEN", {code: "INVITE_NEEDED", message: "You need an invite link to join"})
-      return {data: {...user, role: found?.role ?? "member"}}
+      return {data: {...user, role: found?.role ?? "member", invited: !!found}}
     }}}},
   })
   better = toNodeHandler(auth)
 }
 await build()
 await (await getMigrations(auth.options)).runMigrations()
+// Accounts from before December 2026 don't say how they came. While anyone may join, none of them counts as invited.
+run("UPDATE user SET invited = ? WHERE invited IS NULL", open() ? 0 : 1)
 run("DELETE FROM invite WHERE expires <= ? OR role = 'owner'", Date.now())
 
 // ---------- what Go asks for
 // A person's servers: their own, and those the owner shared with them or, while only invited people can join, with everyone.
+// Somebody who made an account while anyone could stays a stranger after that, so they only get what is shared with them by name.
+const known = person => !open() && !!one("SELECT 1 FROM user WHERE id = ? AND (invited = 1 OR role = 'owner')", person)
 const usable = person => all(`SELECT c.*, u.role AS by_role FROM connection c JOIN user u ON u.id = c.person
-  WHERE c.person = ?1 OR EXISTS (SELECT 1 FROM share s WHERE s.connection = c.id AND s.person IN (?1, ?2)) ORDER BY c.person <> ?1, c.rowid`, person, open() ? person : "*")
+  WHERE c.person = ?1 OR EXISTS (SELECT 1 FROM share s WHERE s.connection = c.id AND s.person IN (?1, ?2)) ORDER BY c.person <> ?1, c.rowid`, person, known(person) ? "*" : person)
 const ownerURLs = () => all("SELECT DISTINCT c.url FROM connection c JOIN user u ON u.id = c.person WHERE u.role = 'owner'").map(r => r.url)
+
+const MOST = 50   // servers of one person, because every page asks all of them
 
 const connections = person => ({
   connections: usable(person).map(c => ({id: c.id, type: c.type, name: c.name, account: c.account, url: c.person === person ? c.url : "", mine: c.person === person, open: open(),
@@ -144,7 +150,7 @@ const internal = {
   "GET session": async req => {
     const found = await auth.api.getSession({headers: fromNodeHeaders(req.headers)})
     if (!found) return null
-    const trusted = open() && found.user.role !== "owner" ? [] : ownerURLs()   // strangers stay out of the owner's home network
+    const trusted = found.user.role === "owner" || known(found.user.id) ? ownerURLs() : []   // strangers stay out of the owner's home network
     return {id: found.user.id, role: found.user.role, ownerUrls: trusted, connections: usable(found.user.id).map(c => ({
       id: c.id, type: c.type, name: c.name, url: c.url, token: unseal(c.token), userId: c.user_id, trusted: c.by_role === "owner" || trusted.includes(c.url),
       own: c.person === found.user.id, home: c.person === found.user.id ? JSON.parse(c.home) : []}))}
@@ -154,6 +160,7 @@ const internal = {
   "POST connections": (_, person, d) => {
     if (d.add) {
       const a = d.add
+      if (one("SELECT COUNT(*) AS n FROM connection WHERE person = ? AND NOT (type = ? AND url = ?)", person, a.type, a.url).n >= MOST) throw new Refused(`That's as many servers as fit: ${MOST}`)
       run(`INSERT INTO connection (id, person, type, name, url, token, user_id, account, home) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (person, type, url) DO UPDATE SET name = excluded.name, token = excluded.token, user_id = excluded.user_id, account = excluded.account, home = excluded.home`,
         randomBytes(9).toString("base64url"), person, a.type, a.name, a.url, seal(a.token), a.userId, a.account, JSON.stringify(a.home ?? []))
     }

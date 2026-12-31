@@ -69,8 +69,12 @@ func (u *User) trusts(address string) bool {
 }
 
 func (a *App) save(ctx context.Context, u *User, c Connection, account string, ways ...string) (any, error) {
-	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account, "home": c.Home, "ways": ways}
-	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, nil)
+	add := object{"type": c.Type, "name": short(c.Name, 60), "url": c.URL, "token": c.Token, "userId": c.UserID, "account": account, "home": c.Home, "machine": c.Machine, "ways": ways}
+	var out struct{ Error string }
+	err := a.ask(ctx, "POST", "connections?user="+url.QueryEscape(u.ID), "", object{"add": add}, &out)
+	if err == nil && out.Error != "" {
+		err = userError(out.Error)
+	}
 	if u.Role == "owner" { // others may use the owner's addresses
 		a.visitors.forget("")
 	} else {
@@ -120,6 +124,21 @@ func addresses(typed string) ([]string, error) {
 	}
 	return tries, nil
 }
+
+// openly refuses to send a password over the internet where anyone on the way can read it, unless they typed http themselves.
+// Otherwise whoever blocks https on a network would get it that way.
+func openly(tries []string, best int) error {
+	p, err := url.Parse(tries[best])
+	if err != nil || len(tries) == 1 || p.Scheme == "https" || homeName.MatchString(p.Hostname()) {
+		return err
+	}
+	if ip, err := netip.ParseAddr(p.Hostname()); err == nil && !publicAddress(ip.Unmap()) {
+		return nil
+	}
+	return userError("This server only answers without https, so others could read your password on the way. If that's fine, type http:// in front of the address")
+}
+
+var homeName = regexp.MustCompile(`(?i)^[^.:]+$|\.(local|lan|home|internal)$`)
 
 // near keeps the servers that Mizly can use, of those an app says it heard on its own network: the ones Mizly reaches by itself,
 // and those that the app will have to fetch from.
@@ -199,6 +218,9 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 		return err
 	})
 	if best >= 0 {
+		if err := openly(tries, best); err != nil {
+			return nil, err
+		}
 		c.URL, c.Trusted, c.Name = tries[best], u.trusts(tries[best]), names[best]
 	} else {
 		err = errs[len(errs)-1]
@@ -288,6 +310,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 			delete(a.pins, k)
 		}
 	}
+	thin(a.pins, mostRooms, func(p *plexPin) (string, time.Time) { return p.user, p.made }, u.ID)
 	a.pins[key] = pin
 	return object{"key": key, "client": pin.client, "code": pin.code}, nil
 }
@@ -431,7 +454,7 @@ func (a *App) addPlexServer(ctx context.Context, u *User, pin *plexPin, servers 
 		a.mu.Unlock()
 		return err
 	}
-	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken, Home: home}, "", s.ways()...)
+	_, err = a.save(ctx, u, Connection{Type: "plex", Name: s.Name, URL: address, Token: s.AccessToken, Home: home, Machine: id}, "", s.ways()...)
 	return err
 }
 

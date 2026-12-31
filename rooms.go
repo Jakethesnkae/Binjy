@@ -39,6 +39,7 @@ type member struct {
 
 type Room struct {
 	now      roomTitle
+	user     string // whose account made the room
 	host     string // proves who made the room
 	everyone bool   // may everyone play, pause and skip
 	started  bool   // false in the lobby
@@ -126,12 +127,13 @@ func (h *Hub) load(r *Room, t roomTitle) {
 	h.wait(r, 0, true)
 }
 
-func (h *Hub) NewRoom(t roomTitle) any {
+func (h *Hub) NewRoom(t roomTitle, user string) any {
 	key, host := rand.Text(), rand.Text()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.prune()
-	h.rooms[key] = &Room{now: t, host: host, everyone: true, used: time.Now()}
+	thin(h.rooms, mostRooms, func(r *Room) (string, time.Time) { return r.user, r.used }, user)
+	h.rooms[key] = &Room{now: t, user: user, host: host, everyone: true, used: time.Now()}
 	return object{"room": key, "host": host}
 }
 

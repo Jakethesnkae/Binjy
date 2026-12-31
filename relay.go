@@ -217,15 +217,15 @@ func (a *App) relayed(w http.ResponseWriter, r *http.Request, u *User) (any, err
 	if err != nil || status != 0 && (status < 200 || status > 599) {
 		return nil, userError("Bad request")
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, relayedMost))
-	if err != nil {
-		return nil, err
-	}
 	helpers.mu.Lock()
 	q, ok := helpers.asked[r.PathValue("key")]
 	helpers.mu.Unlock()
 	if !ok || q.user != u.ID {
 		return nil, errGone
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, relayedMost))
+	if err != nil {
+		return nil, err
 	}
 	var res *http.Response
 	if status != 0 {

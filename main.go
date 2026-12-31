@@ -262,8 +262,8 @@ func (d playRequest) title(on Adapter) roomTitle {
 	return roomTitle{on, d.ID, short(d.Title, 200), d.Poster, d.Audio, d.Sub}
 }
 
-func (d playRequest) want(r *http.Request) Want {
-	return Want{On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+func (d playRequest) want(r *http.Request, u *User) Want {
+	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -303,7 +303,7 @@ func (a *App) routes() http.Handler {
 		if err := read(w, r, &d); err != nil {
 			return nil, err
 		}
-		return a.hub.JoinPlay(r.Context(), d.Room, d.want(r), u.all)
+		return a.hub.JoinPlay(r.Context(), d.Room, d.want(r, u), u.all)
 	}))
 	mux.Handle("POST /api/ping/{key}", handler(a.ping))
 	mux.Handle("POST /api/stop/{key}", handler(a.stop))
@@ -359,7 +359,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/subs", a.member(a.addSub))
 	mux.Handle("GET /api/pictures", a.member(a.pictures))
 	mux.Handle("GET /poster", a.member(a.poster))
-	start := func(do func(r *http.Request, on Adapter, d playRequest) (any, error)) handler {
+	start := func(do func(r *http.Request, u *User, on Adapter, d playRequest) (any, error)) handler {
 		return a.member(func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 			var d playRequest
 			if err := read(w, r, &d); err != nil {
@@ -369,16 +369,16 @@ func (a *App) routes() http.Handler {
 			if err != nil || d.ID == "" {
 				return nil, errBadID
 			}
-			return do(r, on, d)
+			return do(r, u, on, d)
 		})
 	}
-	mux.Handle("POST /api/play", start(func(r *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.StartOwn(r.Context(), on, d.want(r))
+	mux.Handle("POST /api/play", start(func(r *http.Request, u *User, on Adapter, d playRequest) (any, error) {
+		return a.hub.StartOwn(r.Context(), on, d.want(r, u))
 	}))
-	mux.Handle("POST /api/room/new", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
-		return a.hub.NewRoom(d.title(on)), nil
+	mux.Handle("POST /api/room/new", start(func(_ *http.Request, u *User, on Adapter, d playRequest) (any, error) {
+		return a.hub.NewRoom(d.title(on), u.ID), nil
 	}))
-	mux.Handle("POST /api/room/pick", start(func(_ *http.Request, on Adapter, d playRequest) (any, error) {
+	mux.Handle("POST /api/room/pick", start(func(_ *http.Request, _ *User, on Adapter, d playRequest) (any, error) {
 		return a.hub.PickForRoom(d.Room, d.Host, d.title(on), d.Delay)
 	}))
 
@@ -420,11 +420,15 @@ func (a *App) routes() http.Handler {
 		mux.Handle("POST /api/"+path, a.admin(a.passOn(path)))
 	}
 
+	https := strings.HasPrefix(os.Getenv("PUBLIC_URL"), "https:")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Content-Security-Policy", csp)
+		if https {
+			h.Set("Strict-Transport-Security", "max-age=15552000") // half a year: a browser that was here never tries http again, where others could answer
+		}
 		if strings.HasSuffix(r.URL.Path, ".woff2") || strings.HasPrefix(r.URL.Path, "/lib/") { // libraries have their version in the name
 			h.Set("Cache-Control", "max-age=604800")
 		} else {
@@ -627,7 +631,7 @@ func (a *App) stream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(path, ".m3u8") {
-		text, err := io.ReadAll(res.Body)
+		text, err := io.ReadAll(limited(res.Body))
 		if err != nil {
 			fail(err)
 			return

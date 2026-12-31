@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,6 +24,9 @@ const (
 	maxFonts    = 40
 	maxFontSize = 40 << 20
 	maxSubtitle = 32 << 20
+	maxUnpacked = 200 << 20 // all fonts of one film
+	maxReading  = 8         // tracks kept for one media server
+	maxKept     = 60        // and for all of them
 )
 
 var canExtract = func() bool {
@@ -94,10 +98,66 @@ func (j *subJob) run(ctx context.Context, c *Connection, h http.Header, s *Subti
 	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	var said bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr, cmd.WaitDelay = res.Body, j, &said, 2*time.Second
+	done := make(chan struct{})
+	defer close(done)
+	go j.watch(done)
 	if err := cmd.Run(); err != nil && ctx.Err() == nil {
 		return fmt.Errorf("%w: %.200s", err, said.String())
 	}
 	return ctx.Err()
+}
+
+// watch stops the reading when a film unpacks more than any real one has, before that fills the disk.
+func (j *subJob) watch(done chan struct{}) {
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		all := int64(0)
+		files, _ := os.ReadDir(j.dir)
+		for _, f := range files {
+			if about, err := f.Info(); err == nil {
+				all += about.Size()
+			}
+		}
+		if all > maxUnpacked {
+			j.stop()
+			os.RemoveAll(j.dir)
+			return
+		}
+	}
+}
+
+// makeRoom drops what nobody reads any more, the oldest first, until there is place for one more. Call with the hub locked.
+func (h *Hub) makeRoom(server string) error {
+	for {
+		mine, oldest, since := 0, "", time.Now()
+		for key := range h.subs {
+			if strings.HasPrefix(key, server) {
+				mine++
+			}
+		}
+		if mine < maxReading && len(h.subs) < maxKept {
+			return nil
+		}
+		for key, j := range h.subs {
+			if mine >= maxReading && !strings.HasPrefix(key, server) {
+				continue
+			}
+			j.mu.Lock()
+			if j.readers == 0 && !j.used.After(since) {
+				oldest, since = key, j.used
+			}
+			j.mu.Unlock()
+		}
+		if oldest == "" {
+			return userError("Too many subtitles are being read right now. Try again in a moment")
+		}
+		h.subs[oldest].remove()
+		delete(h.subs, oldest)
+	}
 }
 
 // subtitleJob joins the reading that is under way for this track, or starts it.
@@ -114,6 +174,10 @@ func (h *Hub) subtitleJob(p *Play) (*subJob, error) {
 			return j, nil
 		}
 		j.remove()
+		delete(h.subs, key)
+	}
+	if err := h.makeRoom(c.ID + " "); err != nil {
+		return nil, err
 	}
 	dir, err := os.MkdirTemp("", "mizly-fonts-")
 	if err != nil {

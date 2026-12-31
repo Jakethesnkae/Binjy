@@ -28,6 +28,7 @@ const convertKbps = 20000 // for video the server has to convert when no limit w
 
 // Want is what one viewer asks for, and what their browser can do.
 type Want struct {
+	User                   string // whose account asks
 	ID, Audio, Sub, Device string
 	Kbps                   int      // 0 for the original, whatever its size
 	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
@@ -165,6 +166,8 @@ type Connection struct {
 	user string   // whose apps can fetch from it, if it only answers at home
 	// account is the Plex account of whoever uses this, or nil.
 	account *Connection
+	// Machine is what a Plex server calls itself. Only the apps keep it, because their network changes.
+	Machine string `json:"machine,omitempty"`
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -296,6 +299,7 @@ type Play struct {
 	Cant                           string // the kind of picture this browser can't show, when that is why it is converted
 	Pick                           *Pick  // set for a player that opens everything itself
 	on                             Adapter
+	user                           string // whose account asked for it
 	used                           time.Time
 	through                        bool // it has been let through Mizly
 	began                          bool // someone is really watching: its player reported
@@ -499,6 +503,11 @@ func send(ctx context.Context, client *http.Client, method, address string, h ht
 	return res, nil
 }
 
+const mostAnswer = 32 << 20 // no list is bigger. Without this a made-up server could fill the memory, with very little to send because answers come packed
+
+// limited gives an error where an answer goes on past the most it may be.
+func limited(body io.ReadCloser) io.Reader { return http.MaxBytesReader(nil, body, mostAnswer) }
+
 // fetch reads a JSON answer into out, which may be nil.
 func fetch(ctx context.Context, client *http.Client, method, address string, h http.Header, body, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -514,7 +523,7 @@ func fetch(ctx context.Context, client *http.Client, method, address string, h h
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(limited(res.Body)).Decode(out)
 }
 
 // explain never returns an address, because those can hold a token.
