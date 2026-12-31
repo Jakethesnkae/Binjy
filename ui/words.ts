@@ -50,7 +50,7 @@ async function speak() {
   if (to === speaking) return
   if (to === "en" || speaking !== "en") return location.reload()
   const brought = (window as {mizlyWords?: string}).mizlyWords   // apps on TVs bring them along
-  const lines = (brought ?? await fetch("/lang.txt").then(r => r.ok ? r.text() : "")).split("\n"), at = lines[0]?.split("|").indexOf(to) ?? -1
+  const lines = (brought ?? await (await fetch("/lang.txt")).text()).split("\n"), at = lines[0]?.split("|").indexOf(to) ?? -1
   if (at < 1) return
   exact = new Map(); loose = []
   for (const line of lines.slice(1)) {
