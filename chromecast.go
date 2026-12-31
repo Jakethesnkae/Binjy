@@ -236,7 +236,8 @@ func (c *cast) dial(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	// Every Chromecast makes its own certificate, so there is nothing to check it against. Nobody but Google can.
+	// Every Chromecast makes its own certificate, a new one every few days, so there is nothing to check it against. Something at home that calls itself a Chromecast would
+	// get the address of the film, and the sign-in for the media server with it, once someone picks it. That's so for every app that casts.
 	line, err := (&tls.Dialer{NetDialer: &net.Dialer{}, Config: &tls.Config{InsecureSkipVerify: true}}).DialContext(ctx, "tcp", c.tv.at)
 	if err != nil {
 		return err

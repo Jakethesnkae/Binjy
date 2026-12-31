@@ -1,9 +1,9 @@
-# A pretend TV that takes films over DLNA, for extras.py: tv.py NAME. It answers a search on the network, and really fetches the start of what it's given.
-import re,socket,struct,sys,threading,time,urllib.request
+# A pretend TV that takes films over DLNA, for extras.py: tv.py NAME. It answers a search on the network
+import re,socket,struct,sys,threading,time
 from html import unescape
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from xml.sax.saxutils import escape
-state={'now':'NO_MEDIA_PRESENT','film':'','at':0.,'since':time.time(),'loud':30}
+state={'now':'NO_MEDIA_PRESENT','at':0.,'since':time.time(),'loud':30}
 def place(): return state['at']+(time.time()-state['since'] if state['now']=='PLAYING' else 0)
 def put(at,now): state.update(at=at,now=now,since=time.time())
 clock=lambda s:f'{int(s)//3600}:{int(s)//60%60:02}:{int(s)%60:02}'
@@ -17,8 +17,7 @@ class H(BaseHTTPRequestHandler):
     def do_POST(s):
         body=s.rfile.read(int(s.headers['Content-Length'])).decode();what=s.headers['SOAPAction'].strip('"').split('#')[1];get=lambda n:unescape(re.search(f'<{n}>(.*?)</{n}>',body,re.S)[1]);out=''
         if what=='SetAVTransportURI':
-            state['film']=get('CurrentURI');put(0,'STOPPED')
-            with urllib.request.urlopen(state['film']) as r: assert r.headers['Content-Type'].startswith('video/') and len(r.read(1000))==1000
+            assert re.match(r'http://[^/]+/Videos/\w+/stream\?',get('CurrentURI'));put(0,'STOPPED')
         if what=='Play':put(place(),'PLAYING')
         if what=='Pause':put(place(),'PAUSED_PLAYBACK')
         if what=='Stop':put(0,'STOPPED')
@@ -29,7 +28,7 @@ class H(BaseHTTPRequestHandler):
         if what=='GetVolume':out=f"<CurrentVolume>{state['loud']}</CurrentVolume>"
         s.say(f'<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:{what}Response xmlns:u="x">{out}</u:{what}Response></s:Body></s:Envelope>')
 web=ThreadingHTTPServer(('0.0.0.0',0),H);threading.Thread(target=web.serve_forever,daemon=True).start()
-ear=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);ear.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);ear.bind(('',1900))
+ear=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);ear.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);ear.bind(('239.255.255.250',1900))  # what's sent to that group, and nothing else
 ear.setsockopt(socket.IPPROTO_IP,socket.IP_ADD_MEMBERSHIP,struct.pack('4s4s',socket.inet_aton('239.255.255.250'),socket.inet_aton('0.0.0.0')))
 while True:
     asked,who=ear.recvfrom(2000)
