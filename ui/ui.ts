@@ -789,18 +789,24 @@ function connectForm(kind: ServerType, at = "") {
 }
 /** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
 async function startPlex(want?: {page: string, address?: string}) {
-  // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does.
-  const mine = await fetch("https://plex.tv/api/v2/pins", {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
-    .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
-  const {key, code} = await api<{key: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
+  // Two ways in, and whichever is used first counts: four letters to type at plex.tv/link, and a long code that is already in the address of Plex's own sign-in page.
+  // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does, for the letters only.
+  const ask = async (strong: boolean) => {
+    const mine = await fetch("https://plex.tv/api/v2/pins" + (strong ? "?strong=true" : ""), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
+      .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
+    return mine || !strong ? api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {}) : null
+  }
+  const [letters, page] = await Promise.all([ask(false), ask(true)]), {key, code} = letters!, keys = [key, ...(page ? [page.key] : [])]
+  const signIn = page ? "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: page.client, code: page.code, "context[device][product]": "Mizly"}) : "https://plex.tv/link"
   want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
   if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
   const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once Plex says yes"), opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent)   // older apps would show Plex's page over this one
-  show(bar("Connect to Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby typed"}, el("p", {}, "Type this at plex.tv/link, on your phone or computer"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()),
-    ...(opens ? [el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Open plex.tv/link")] : []), says))
+  show(bar("Connect to Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {},
+    ...(opens ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Sign in with Plex")] : []),
+    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()), says)))
   const look = async () => {
     if (!says.isConnected) return
-    try { if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(key))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${key}`) : undefined }
+    try { for (const k of keys) if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(k))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${k}`) : undefined }
     catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "New code")) }
     setTimeout(look, 2000)
   }

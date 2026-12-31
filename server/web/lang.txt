@@ -460,9 +460,7 @@ Connect with a code|Conectar con un código|Se connecter avec un code|Mit einem 
 Or with a key|O con una clave|Ou avec une clé|Oder mit einem Schlüssel|Ou com uma chave
 With a short code, on any device|Con un código corto, en cualquier dispositivo|Avec un code court, sur n'importe quel appareil|Mit einem kurzen Code, auf jedem Gerät|Com um código curto, em qualquer aparelho
 Connect to Plex|Conectar con Plex|Se connecter à Plex|Mit Plex verbinden|Conectar ao Plex
-Open plex.tv/link|Abrir plex.tv/link|Ouvrir plex.tv/link|plex.tv/link öffnen|Abrir plex.tv/link
 New code|Código nuevo|Nouveau code|Neuer Code|Novo código
-Type this at plex.tv/link, on your phone or computer|Escribe esto en plex.tv/link, en tu teléfono u ordenador|Tapez ceci sur plex.tv/link, sur votre téléphone ou ordinateur|Gib das auf plex.tv/link ein, am Handy oder Computer|Digite isto em plex.tv/link, no celular ou computador
 Mizly goes on by itself once Plex says yes|Mizly sigue solo en cuanto Plex diga que sí|Mizly continue tout seul dès que Plex dit oui|Mizly macht von selbst weiter, sobald Plex zustimmt|O Mizly continua sozinho assim que o Plex disser sim
 Match the TV's refresh rate|Ajustar la frecuencia del televisor|Adapter la fréquence de la TV|Bildrate des Fernsehers anpassen|Ajustar a frequência da TV
 Smoother movement. The picture can go black for a moment when a film starts|Movimiento más fluido. La imagen puede quedar en negro un momento al empezar|Mouvements plus fluides. L'image peut devenir noire un instant au début|Flüssigere Bewegungen. Das Bild kann beim Start kurz schwarz werden|Movimento mais suave. A imagem pode ficar preta por um momento no início
@@ -490,3 +488,4 @@ Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
 {} is connected|{} está conectado|{} est connecté|{} ist verbunden|{} está conectado
 On this computer|En este ordenador|Sur cet ordinateur|Auf diesem Computer|Neste computador
 Shows your friends there which title you're watching|Muestra a tus amigos de allí qué título estás viendo|Montre à vos amis là-bas quel titre vous regardez|Zeigt deinen Freunden dort, welchen Titel du gerade schaust|Mostra aos seus amigos de lá qual título você está vendo
+Or scan this with your phone, or type these letters at plex.tv/link|O escanéalo con el teléfono, o escribe estas letras en plex.tv/link|Ou scannez ceci avec votre téléphone, ou tapez ces lettres sur plex.tv/link|Oder scanne das mit dem Handy, oder gib diese Buchstaben auf plex.tv/link ein|Ou leia isto com o celular, ou digite estas letras em plex.tv/link
