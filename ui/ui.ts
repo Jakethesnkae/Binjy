@@ -34,11 +34,12 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
+  notOurs(d)
   return d
 }
 
 // ---------- pieces
-const ICONS = {download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+const ICONS = {chat: "M6 5h12a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 16h-6l-4.5 3.5V16H6a2.5 2.5 0 0 1-2.5-2.5v-6A2.5 2.5 0 0 1 6 5zM8 9.5h8M8 12.5h5", download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
   show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
@@ -285,7 +286,7 @@ function sheet(title: string, ...kids: Kid[]) {
 }
 // Asks again on the button itself before doing something that can't be undone.
 function sureButton(label: string, sure: string, act: () => unknown) {
-  const b: HTMLButtonElement = el("button", {type: "button", className: "danger", onclick: () => { if (b.textContent === sure) return act(); b.textContent = sure }, onblur: () => { b.textContent = label }}, label)
+  const b: HTMLButtonElement = el("button", {type: "button", className: "danger", onclick: () => { if (b.dataset.sure) return act(); b.dataset.sure = "yes"; b.textContent = sure }, onblur: () => { delete b.dataset.sure; b.textContent = label }}, label)
   return b
 }
 function linkBox(about: string, url: string) {
@@ -319,10 +320,9 @@ const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const THEMES: Record<string, string> = {charcoal: "Charcoal", black: "Black", midnight: "Midnight"}
 const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
 function applyPrefs() {
-  document.documentElement.dataset.theme = prefs.theme && THEMES[prefs.theme] ? prefs.theme : "charcoal"
+  wearTheme(prefs.theme)
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
@@ -543,7 +543,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
     const open = (n: number | null) => {
       on = n
-      for (const b of tabs.children) b.ariaPressed = String(b.textContent === name(n))
+      for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
       list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
         const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
         return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
@@ -563,7 +563,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
     const fill = (episodes: ReturnType<typeof allEpisodes>) => {
       seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
-      tabs.replaceChildren(...[...seasons.keys()].map(n => el("button", {onclick: () => open(n)}, name(n))))
+      tabs.replaceChildren(...[...seasons.keys()].map(n => { const b = el("button", {onclick: () => open(n)}, name(n)); b.dataset.n = String(n); return b }))
     }
     fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
     copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
@@ -844,9 +844,9 @@ const bar = (title: string, back: string) => el("div", {className: "titlebar"}, 
 const pic = (name: Icon) => el("i", {className: "pic"}, icon(name))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
-const choose = (name: "theme" | "audio" | "subs" | "quality", choices: [string | number, string][]) => el("select", {className: "set", onchange: e => setPref(name, name === "quality" ? +e.target.value : e.target.value)},
+const choose = (name: "audio" | "subs" | "quality", choices: [string | number, string][]) => el("select", {className: "set", onchange: e => setPref(name, name === "quality" ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
-const onOff = (name: "color" | "featured" | "trailers") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
+const onOff = (name: "color" | "featured" | "trailers" | "saver") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
 const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 /** A list people put in their own order. */
@@ -880,7 +880,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     return () => show(el("h1", {}, "Settings"),
       ...expired(home?.errors ?? []),
       group(line({lead: pic("settings"), title: "General", sub: "What opens first", href: "#/settings/general"}),
-        line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
+        line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
         line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
         ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Titles kept on this device", href: "#/settings/downloads"})] : [])),
@@ -893,10 +893,11 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
-    option("Theme", "", choose("theme", Object.entries(THEMES))),
+    line({title: "Theme", sub: (themeOf(prefs.theme) ?? THEMES.charcoal).name, href: "#/settings/themes"}),
+    option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "As on this device"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
-    option("Change featured titles by itself", "The big picture on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers up there", "Without sound, where the media server has one", onOff("trailers"))]))),
+    option("Change featured titles by itself", "The big picture on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers up there", "Without sound, where the media server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Artwork and the time, after three minutes without a button", onOff("saver"))] : []))),
   async playback() {
     const home = await homeOption()
     return () => show(bar("Video playback", "#/settings"), group(
@@ -1013,6 +1014,5 @@ async function route() {
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
-applyPrefs()
 addEventListener("hashchange", route)
-addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); route() })
+addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); void Promise.race([speak().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]).then(() => route()) })

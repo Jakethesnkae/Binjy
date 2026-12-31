@@ -92,6 +92,11 @@ The button with the TV on it, in the player of the phone and desktop apps, finds
 The film goes on there from the same place, and *Mizly Control* pauses, skips and picks the language. The TV gets it straight from the media server; what it can't play is converted there. Two cases go
 through the device with Mizly on it instead, so that has to stay on: a DLNA TV with a media server on https, and a DLNA TV with a film that has to be converted. Downloads play on a TV from their server, not from the device.
 
+## Other languages
+
+`web/lang.txt` has every text of the menus in English, Spanish, French, German and Portuguese, one line each. To correct one, change that line. To add a language, add a column, and its name to `TONGUES` in `ui/words.ts`.
+A text that isn't there stays in English. New themes go into `ui/themes.ts`: a name, a dark background and a color.
+
 ## Downloads
 
 The apps for phones and computers can keep movies, episodes and whole seasons on the device: **Download** on a title's page, and Settings, Downloads for what's there. They play without internet, show up on Home as
