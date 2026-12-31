@@ -135,15 +135,16 @@ const role = person => one("SELECT role FROM user WHERE id = ?", person)?.role
 const mayChange = (person, other) => ({owner: ["admin", "member"], admin: ["member"]})[role(person)]?.includes(role(other)) ?? false
 const people = () => ({
   people: all(`SELECT id, name, email, role, createdAt AS joined, (SELECT MAX(updatedAt) FROM session WHERE userId = user.id) AS seen,
-    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb')) AS servers,
-    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
+    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS servers,
+    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
   invites: all("SELECT id, note FROM invite WHERE expires > ? AND role = 'member' ORDER BY expires", Date.now()),
 })
 const settings = person => {
   if (role(person) !== "owner") return {open: open()}   // the rest can reach everyone's accounts, so it stays with the owner
   const google = setting("google"), m = setting("mail")
-  return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
+  return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, services: Object.fromEntries(Object.entries(setting("services") ?? {}).map(([k, v]) => [k, v.id])), google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
+const SERVICES = ["trakt", "simkl", "mdblist", "discord"]   // where Mizly is known as an app
 const text = (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : ""
 
 const internal = {
@@ -208,6 +209,9 @@ const internal = {
     return {...extra, ...people()}
   },
 
+  // Only the program asks for this, never a page.
+  "GET services": () => setting("services") ?? {},
+
   "GET settings": (_, person) => settings(person),
   "POST settings": async (_, person, d) => {
     if (role(person) !== "owner" && Object.keys(d).some(k => k !== "open")) throw new Refused("Only the owner can change that")
@@ -217,6 +221,15 @@ const internal = {
       const key = text(d.google?.secret) || (saved?.id === id ? saved.secret : "")
       if (d.google && (!id || !key)) throw new Refused("Google sign-in needs both the client ID and the client secret")
       set("google", d.google && {id, secret: key})
+    }
+    if (d.services && typeof d.services === "object") {
+      const now = setting("services") ?? {}
+      for (const name of SERVICES) if (name in d.services) {
+        const id = text(d.services[name]?.id, 200), key = text(d.services[name]?.secret, 300) || (now[name]?.id === id ? now[name].secret : "")
+        if (id && name === "trakt" && !key) throw new Refused("Trakt needs both the client ID and the client secret")
+        if (id) now[name] = {id, secret: key}; else delete now[name]
+      }
+      set("services", now)
     }
     if ("mail" in d) {
       let m = null

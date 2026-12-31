@@ -62,7 +62,9 @@ try:
         with page.context.expect_page() as other: page.click('button:has-text("Trailer")')
         ok('a trailer elsewhere opens there',True)
         # MetaDB. What it's told is tested in metadb_test.go
-        page.goto(base+'/#/settings');page.click('a:has-text("MetaDB")');page.wait_for_selector('button:has-text("Connect with a code")');ok('MetaDB asks for a code or a key',page.locator('input[type=password]').count()==1);picture('metadb');page.goto(base+'/#/')
+        page.goto(base+'/#/settings');page.click('a:has-text("Trackers")');page.wait_for_selector('main button:has-text("MetaDB")');ok('only trackers that Mizly can be connected to',not page.locator('main button:has-text("Trakt")').count());picture('trackers');page.click('main button:has-text("MDBList")');page.wait_for_selector('main input[type=password]');ok('MDBList asks for a key',page.locator('main a:has-text("Open MDBList")').count()==1)
+        js("api=(real=>(path,...more)=>path==='/api/trackers/simkl/code'?Promise.resolve({key:'k',code:'0Q8B-3QTM',url:'https://simkl.com/pin',link:'https://simkl.com/pin?user_code=0Q8B-3QTM'}):real(path,...more))(api),joinTracker({type:'simkl',code:true}).catch(()=>{}),0");page.wait_for_selector('.qr');page.wait_for_timeout(400);picture('tracker-code')
+        import cv2;page.locator('.qr').screenshot(path=T+'/qr.png');ok('a phone can read the square',cv2.QRCodeDetector().detectAndDecode(cv2.imread(T+'/qr.png'))[0]=='https://simkl.com/pin?user_code=0Q8B-3QTM');page.goto(base+'/#/')
         # Calendar
         ok('no calendar before',not page.locator('#side a:has-text("Calendar")').count())
         page.goto(base+'/#/settings/calendar');page.wait_for_selector('main .lead:has-text("Shows which episodes")');page.fill('main input >> nth=0','127.0.0.1:8961');page.fill('main input >> nth=1','wrong');page.click('main form button.main')
@@ -153,6 +155,16 @@ try:
         # Themes, and menus in another language
         fresh();page.wait_for_selector('section .row .card');page.goto(base+'/#/settings/themes');page.click('.themes button:has-text("Ember")');ok('a theme',js("getComputedStyle(document.body).backgroundColor")=='rgb(23, 16, 13)' and js("getComputedStyle(document.documentElement).getPropertyValue('--main')")=='#ff9a5c');picture('themes')
         page.fill('main form input','#ffffff,#000000');page.click('main form button');until('a code of your own, made readable',lambda:js("prefs.theme==='#ffffff,#000000'&&light(themeOf(prefs.theme).ground)<.036&&light(themeOf(prefs.theme).main)>.2"));page.click('.themes button:has-text("Charcoal")');page.wait_for_timeout(600)
+        # Discord, with a made-up player that says it plays
+        page=b.new_context(viewport={'width':1280,'height':720}).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e))
+        page.add_init_script("window.shown=[];window.mizlyPlayer={settings:{},on:f=>{window.tell=f},load(){setTimeout(()=>{for(const [name,data] of [['duration',120],['loaded'],['ready'],['time-pos',30]])tell({name,data})},50)},stop(){},set(){},discord:o=>shown.push(o)}")
+        page.route('**/api/discord',lambda r:r.fulfill(json={'id':'123456789012345678'}));page.goto(at);page.wait_for_selector('section .row .card')
+        page.evaluate("location.hash='#/settings/trackers',0");page.wait_for_selector('main label:has-text("Discord")');picture('discord')
+        start="getItem(home.rows[0].items[0].server,home.rows[0].items[0].id).then(i=>openPlayer('Film',{server:i.server,id:i.id},0,i))"
+        page.evaluate("async()=>{home??=await api('/api/home');await "+start+"}");page.wait_for_timeout(2500);ok('Discord hears nothing unless someone wants it',page.evaluate('shown.length')==0);page.evaluate('closePlayer()')
+        page.check('main label:has-text("Discord") input');page.evaluate("async()=>{await "+start+"}")
+        until('Discord hears what plays',lambda:page.evaluate("shown.length&&shown[0].id==='123456789012345678'&&shown[0].title.length>1&&Math.round((shown[0].end-shown[0].start)/1000)===120&&!JSON.stringify(shown).includes('127.0.0.1')"))
+        page.evaluate('closePlayer()');until('and when it ends',lambda:page.evaluate("shown.at(-1)===null"));page.close()
         page=b.new_context(viewport={'width':1280,'height':720},locale='es-ES').new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);page.wait_for_selector('section .row .card')
         until('the menus are Spanish',lambda:page.inner_text('#side').split('\n')[0]=='Inicio' and page.locator('section[aria-label="Añadido hace poco en Movies"]').count()==1);picture('spanish');page.click('section[aria-label="Añadido hace poco en Movies"] .card >> nth=0');page.wait_for_selector('.cast');until('and a title page',lambda:'Reparto y equipo' in page.inner_text('main') and 'Harbor Lights' in page.inner_text('h1'))
         ok('names stay',js("(theirs.add('Home'),[inTongue('Home'),inTongue('On Golden Pond  1981'),inTongue('Playing On Golden Pond  1981')].join('|'))")=='Home|On Golden Pond  1981|Reproduciendo On Golden Pond  1981');page.click('.hero .main');until('it plays',lambda:js('video.currentTime>.5'));page.click('#more');until('in the player too',lambda:'Temporizador' in page.inner_text('dialog.pop'));picture('spanish-player');js("$('close').click()")

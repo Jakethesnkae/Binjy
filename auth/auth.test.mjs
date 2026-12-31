@@ -140,6 +140,11 @@ test("Google keys and email are set from the page", async () => {
   const saved = (await call(`/internal/settings?user=${bossId}`, {google: {id: "g", secret: "hidden"}})).data
   assert.deepEqual(saved.google, {id: "g"})
   assert.equal((await call("/api/auth/options")).data.google, true)
+  // Trackers: the page gets the ids, and only the program the secret
+  assert.match((await call(`/internal/settings?user=${bossId}`, {services: {trakt: {id: "t"}}})).data.error, /secret/)
+  assert.deepEqual((await call(`/internal/settings?user=${bossId}`, {services: {trakt: {id: "t", secret: "hidden"}, simkl: {id: "s"}, other: {id: "x"}}})).data.services, {trakt: "t", simkl: "s"})
+  assert.deepEqual((await call(`/internal/settings?user=${bossId}`, {services: {trakt: {id: "t", secret: ""}, simkl: {id: ""}}})).data.services, {trakt: "t"})
+  assert.deepEqual((await call("/internal/services")).data, {trakt: {id: "t", secret: "hidden"}})
   assert.match((await call(`/internal/settings?user=${bossId}`, {mail: {host: "127.0.0.1", port: 9, from: "a@b.c"}})).data.error, /mail server/)
   assert.equal((await call(`/internal/settings?user=${bossId}`)).data.mail, null)
   assert.equal((await call("/internal/session", null, owner)).data.role, "owner", "changing settings keeps people signed in")

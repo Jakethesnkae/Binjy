@@ -1,0 +1,70 @@
+// Trackers keep what someone has watched. Mizly tells them when a title ends, and passes on stars and the watchlist.
+type Tracker = {type: string, code: boolean, id?: string, account?: string}
+const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: string} | undefined> = {
+  metadb: {name: "MetaDB", sub: "Movies, shows and anime", key: "On MetaDB under Settings, Imports and apps", keys: "https://metadb.net/settings"},
+  trakt: {name: "Trakt", sub: "Movies and shows. A free account can only have one app"},
+  simkl: {name: "Simkl", sub: "Movies, shows and anime"},
+  mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
+}
+SETTINGS.trackers = async () => {
+  const [all, discord] = await Promise.all([api<Tracker[]>("/api/trackers").catch(async e => {
+    if (!(e instanceof Failure) || e.status !== 404) throw e   // an older app only knows the first
+    return [{type: "metadb", code: true, ...await api<{id?: string, name?: string}>("/api/metadb").then(m => ({id: m.id, account: m.name}))}]
+  }), knowDiscord()])
+  return () => show(bar("Trackers", "#/settings"), el("p", {className: "lead"}, "Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them."),
+    group(...all.map(t => { const about = TRACKERS[t.type]!; return line({lead: pic(t.id ? "check" : "link"), title: about.name, sub: t.id ? t.account || "Connected" : about.sub, trail: t.id ? el("small", {}, "Connected") : undefined, onclick: () => t.id ? leaveTracker(t) : joinTracker(t).catch(fail)}) })),
+    ...(discord ? [el("h2", {}, "On this computer"), group(option("Discord", "Shows your friends there which title you're watching", el("input", {type: "checkbox", role: "switch", checked: store.get("discord") === "on", onchange: e => { store.set("discord", e.target.checked ? "on" : ""); tellDiscord() }})))] : []))
+}
+SETTINGS.metadb = SETTINGS.trackers   // where it was before
+function leaveTracker(t: Tracker) {
+  const box = sheet(TRACKERS[t.type]!.name, el("p", {}, "What's there already stays there."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: t.id}).then(() => { box.close(); route() })))
+}
+async function joinTracker(t: Tracker) {
+  const {name, key, keys} = TRACKERS[t.type]!, at = t.type === "metadb" ? "/api/metadb" : "/api/trackers", done = () => { toast(name + " is connected"); location.hash === "#/settings/trackers" ? route() : location.hash = "#/settings/trackers" }
+  const withKey = () => {
+    const typed = field("API key", {type: "password", autocomplete: "off"}, key)
+    return [form([typed], "Connect", async () => { await api(t.type === "metadb" ? at : at + "/mdblist/key", {key: typed.input.value}); done() }), ...(TV ? [] : [opensAt(keys!, `Open ${name}`)])]
+  }
+  const top = bar(`Connect to ${name}`, "#/settings/trackers"), onlyKey = (...why: Kid[]) => show(top, el("div", {className: "meet"}, ...why, ...withKey()))
+  if (!t.code) return onlyKey()
+  let got: {key: string, code: string, url: string, link?: string}
+  try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
+  const link = got.link ?? got.url
+  const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once you've allowed it there")
+  show(top, el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
+    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [opensAt(link, `Open ${name}`)]), says)),
+    ...(key ? [el("details", {className: "other"}, el("summary", {}, "Use a key instead"), ...withKey())] : []))
+  for (const until = Date.now() + 14 * 60e3; Date.now() < until;) {
+    await new Promise(ok => setTimeout(ok, 5000))
+    if (!says.isConnected) return
+    try { if ((await api<{approved?: boolean}>(`${at}/code/${got.key}`)).approved !== false) return done() }
+    catch (e) { says.className = "bad"; says.textContent = reason(e); return }
+  }
+  says.className = "bad"; says.textContent = "That code is too old. Start again"
+}
+/** Opens in the browser someone uses, not inside the app. */
+const opensAt = (href: string, text: string) => el("a", {href, target: "_blank", rel: "noopener", className: "main"}, icon("link"), text)
+
+/** What someone watches, on Discord. Only in the apps for computers, only if they want it, and nothing about where it comes from. */
+let discordID: string | undefined
+const knowDiscord = async () => OWN?.discord ? discordID ??= await api<{id?: string}>("/api/discord").then(d => d.id ?? "", () => "") : ""
+async function tellDiscord() {
+  if (!OWN?.discord || store.get("discord") !== "on" && !onDiscord) return
+  const id = store.get("discord") === "on" ? await knowDiscord() : "", item = !box.hidden && !me?.kids && watching?.item
+  if (!id || !item || video.paused || !video.duration) { if (onDiscord) OWN.discord(null); onDiscord = false; return }
+  const start = Date.now() - video.currentTime * 1000 / speed
+  onDiscord = true; OWN.discord({id, title: item.title, sub: [item.code, item.sub].filter(Boolean).join("  "), start, end: start + video.duration * 1000 / speed})
+}
+let onDiscord = false
+if (OWN?.discord) for (const e of ["playing", "pause", "seeked", "ended", "emptied"]) video.addEventListener(e, () => void tellDiscord())
+
+/** For the owner: the ids that Mizly has as an app at each of them. */
+function serviceKeys(has: Record<string, string>, save: (s: Record<string, {id: string, secret?: string}>) => Promise<unknown>) {
+  const WHERE: Record<string, [string, string, boolean]> = {trakt: ["https://trakt.tv/oauth/applications/new", "Redirect address: urn:ietf:wg:oauth:2.0:oob", true], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices. It has no secret", false], mdblist: ["https://mdblist.com/developer/", "A Device Code App. It has no secret", false],
+    discord: ["https://discord.com/developers/applications", "What Discord calls the Application ID, for the apps on computers", false]}, nameOf = (type: string) => TRACKERS[type]?.name ?? "Discord"
+  const rows = Object.entries(WHERE).map(([type, [href, help, secret]]) => ({type, href, id: field(nameOf(type) + " client ID", {value: has[type] ?? "", autocomplete: "off", required: false}, help),
+    key: secret ? field("Client secret", {type: "password", autocomplete: "off", required: false, placeholder: has[type] ? "Saved" : ""}) : null}))
+  sheet("Trackers", el("p", {}, "Make Mizly known as an app at each of them, and fill in what they give you. The apps for phones, TVs and computers ask this Mizly for the client IDs. A secret never leaves it."),
+    el("p", {}, ...rows.flatMap(r => [el("a", {href: r.href, target: "_blank", rel: "noopener"}, nameOf(r.type)), " "])),
+    form(rows.flatMap(r => r.key ? [r.id, r.key] : [r.id]), "Save", () => save(Object.fromEntries(rows.map(r => [r.type, {id: r.id.input.value.trim(), ...(r.key && {secret: r.key.input.value.trim()})}])))))
+}

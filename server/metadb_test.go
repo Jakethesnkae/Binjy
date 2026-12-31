@@ -55,9 +55,9 @@ func TestMetaDB(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	defer meta.Close()
-	was, waits := metaDB, metaWaits
-	metaDB, metaWaits = meta.URL, []time.Duration{0, 0}
-	defer func() { metaDB, metaWaits = was, waits }()
+	was, waits := metaDB, trackerWaits
+	metaDB, trackerWaits = meta.URL, []time.Duration{0, 0}
+	defer func() { metaDB, trackerWaits = was, waits }()
 
 	episode := func(id string, n string) string {
 		return `{"Id":"` + id + `","Type":"Episode","Name":"One","SeriesName":"Nice","SeriesId":"s1","ParentIndexNumber":2,"IndexNumber":` + n + `,"ProviderIds":{"Tvdb":"5555"}}`
@@ -149,9 +149,7 @@ func TestMetaDB(t *testing.T) {
 	theirs := func(kind string) *Connection {
 		return a.keptBy(a.local.has.ID, func(c *kept) bool { return c.Type == kind })
 	}
-	if err := theirs("metadb").tellMetaDB(t.Context(), "rate", 4.5, watchedOn{adapterFor(*theirs("jellyfin")), "m1"}); err != nil {
-		t.Error(err)
-	}
+	a.trackersOf(a.local.has.ID).tell("rate", 4.5, watchedOn{adapterFor(*theirs("jellyfin")), "m1"})
 	hears("stars", `PUT movie/603/rating {"score":9}`)
 
 	// Watching

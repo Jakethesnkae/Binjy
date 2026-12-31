@@ -7,8 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
-	"log"
 	"net/http"
 	"regexp"
 	"slices"
@@ -18,12 +16,7 @@ import (
 
 var metaDB = "https://metadb.net" // a variable only so that tests can stand in for it
 
-const (
-	mostEpisodes = 2000 // that it takes at once
-	countsFrom   = .9   // how much of a title someone has to see, as with Plex and Jellyfin
-)
-
-var metaWaits = []time.Duration{0, 5 * time.Second, 30 * time.Second} // before each try
+const mostEpisodes = 2000 // that it takes at once
 
 func (c *Connection) meta(ctx context.Context, method, path string, body, out any) error {
 	return fetch(ctx, anywhere, method, c.URL+"/api/v1/"+path, http.Header{"Authorization": {"Bearer " + c.Token}, "User-Agent": {"Mizly"}}, body, out)
@@ -46,81 +39,15 @@ func metaID(ids []string) string {
 	return ""
 }
 
-type watchedOn struct {
-	on Adapter
-	id string
-}
-
-func (w watchedOn) item(ctx context.Context, id string) (*Item, error) {
-	if here, ok := w.on.(*onDevice); ok { // its server may be out of reach, or gone
-		if id == w.id {
-			return here.d.Item, nil
-		}
-		if here.Adapter == nil {
-			return nil, errBadID
-		}
-	}
-	return w.on.Item(ctx, id)
-}
-
-// tellMetaDB takes the words of Adapter.Mark. The same title on several servers is told once.
-func (c *Connection) tellMetaDB(ctx context.Context, what string, stars float64, all ...watchedOn) error {
-	type title struct{ kind, id string }
-	type episode struct{ season, episode int }
-	found, shows, order := map[title][]episode{}, map[watchedOn]*Item{}, []title{}
-	add := func(kind string, ids []string, more ...episode) {
-		t := title{kind, metaID(ids)}
-		if t.id == "" {
-			return
-		}
-		if _, ok := found[t]; !ok {
-			order = append(order, t)
-		}
-		for _, e := range more {
-			if e.season > 0 && e.episode > 0 && !slices.Contains(found[t], e) { // specials don't count there
-				found[t] = append(found[t], e)
-			}
-		}
-		if found[t] == nil {
-			found[t] = []episode{}
-		}
-	}
-	plays := what == "watched" || what == "unwatched"
+// tellMetaDB passes on what happened with these titles.
+func (c *Connection) tellMetaDB(ctx context.Context, what string, stars float64, all []seenTitle) error {
 	var problems []error
-	for _, one := range all {
-		i, err := one.item(ctx, one.id)
-		if err != nil {
-			problems = append(problems, err)
+	for _, t := range all {
+		id := metaID(t.ids)
+		if id == "" {
 			continue
 		}
-		switch i.Kind {
-		case "movie":
-			add("movie", i.IDs)
-		case "show":
-			var eps []episode
-			for _, e := range i.Episodes {
-				if plays && e.Season != nil && e.Episode != nil {
-					eps = append(eps, episode{*e.Season, *e.Episode})
-				}
-			}
-			add("tv", i.IDs, eps...)
-		case "episode":
-			var e episode
-			if n, _ := fmt.Sscanf(i.Code, "S%d E%d", &e.season, &e.episode); n != 2 || !plays {
-				continue // MetaDB has no stars for a single episode
-			}
-			at := watchedOn{one.on, i.Poster} // an episode has its show's poster
-			if shows[at] == nil {
-				if shows[at], err = one.item(ctx, i.Poster); err != nil {
-					problems = append(problems, err)
-					continue
-				}
-			}
-			add("tv", shows[at].IDs, e)
-		}
-	}
-	for _, t := range order {
-		path := t.kind + "/" + t.id
+		path := map[string]string{"movie": "movie/", "show": "tv/"}[t.kind] + id
 		switch {
 		case what == "save":
 			problems = append(problems, c.tryMeta(ctx, "PUT", "me/watchlist/"+path, nil))
@@ -130,12 +57,12 @@ func (c *Connection) tellMetaDB(ctx context.Context, what string, stars float64,
 			problems = append(problems, c.tryMeta(ctx, "PUT", path+"/rating", object{"score": stars * 2}))
 		case what == "rate":
 			problems = append(problems, c.tryMeta(ctx, "DELETE", path+"/rating", nil))
-		case plays:
+		default:
 			method := map[string]string{"watched": "PUT", "unwatched": "DELETE"}[what]
 			if t.kind == "movie" {
 				problems = append(problems, c.tryMeta(ctx, method, "me/watched/"+path, nil))
 			}
-			for some := range slices.Chunk(found[t], mostEpisodes) {
+			for some := range slices.Chunk(t.eps, mostEpisodes) {
 				eps := []object{}
 				for _, e := range some {
 					eps = append(eps, object{"season": e.season, "episode": e.episode})
@@ -156,46 +83,12 @@ func (c *Connection) episodes(ctx context.Context, method, path string, eps []ob
 	return err
 }
 
-// tryMeta tries again when MetaDB is out of reach or busy. shortcut: after that it's lost, unless it was a download; keep a list if people miss it.
-func (c *Connection) tryMeta(ctx context.Context, method, path string, body any) (err error) {
-	for _, wait := range metaWaits {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(wait):
-		}
-		err = c.meta(ctx, method, path, body, nil)
-		var status statusError
-		if err == nil || errors.As(err, &status) && status < 500 && status != 429 {
-			break
-		}
-	}
+func (c *Connection) tryMeta(ctx context.Context, method, path string, body any) error {
+	err := again(ctx, func() error { return c.meta(ctx, method, path, body, nil) })
 	if method == "DELETE" && errors.Is(err, statusError(404)) { // it wasn't there
 		return nil
 	}
 	return err
-}
-
-// tell does it on the side, so nobody waits for it.
-func (c *Connection) tell(what string, stars float64, all ...watchedOn) {
-	if c == nil || len(all) == 0 {
-		return
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		if err := c.tellMetaDB(ctx, what, stars, all...); err != nil {
-			log.Print("MetaDB didn't take it: ", explain(err))
-		}
-	}()
-}
-
-// track tells MetaDB once, when nearly all of a title has been seen.
-func (p *Play) track(at Place) {
-	if p.metadb == nil || at.Length <= 0 || at.At < at.Length*countsFrom {
-		return
-	}
-	p.counting.Do(func() { p.metadb.tell("watched", 0, watchedOn{p.on, p.item}) })
 }
 
 // ---------- connecting
@@ -268,11 +161,12 @@ func (c *Connection) metaName(ctx context.Context) (string, error) {
 
 // aboutMetaDB is for the settings page: who is connected, and whether it still works.
 func (a *App) aboutMetaDB(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
-	if u.metadb == nil {
+	c := u.trackers.of("metadb")
+	if c == nil {
 		return object{}, nil
 	}
-	out := object{"id": u.metadb.ID, "name": u.metadb.UserID}
-	if _, err := u.metadb.metaName(r.Context()); err != nil {
+	out := object{"id": c.ID, "name": c.UserID}
+	if _, err := c.metaName(r.Context()); err != nil {
 		out["error"] = explain(err)
 	}
 	return out, nil

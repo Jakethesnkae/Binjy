@@ -27,7 +27,7 @@ type Invited = {id: string, note: string}
 type Team = {people: User[], invites: Invited[]}
 type Server = {id: string, type: ServerType, name: string, url: string, account: string, mine: boolean, open: boolean, shared: string[]}
 type SignIns = {google?: boolean, open?: boolean, setup?: false | "open" | "closed"}
-type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id: string} | null, mail?: {host: string, port: number, username: string, from: string} | null}
+type Settings = {open: boolean, address?: string, fixed?: boolean, services?: Record<string, string>, google?: {id: string} | null, mail?: {host: string, port: number, username: string, from: string} | null}
 
 type Tracks = {audio: string | null, sub: string | null}
 type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean, extra?: boolean, second?: string | null}   // extra: a trailer; second: subtitles of another language above
