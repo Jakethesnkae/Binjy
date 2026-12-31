@@ -38,7 +38,7 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
 }
 
 // ---------- pieces
-const ICONS = {wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+const ICONS = {download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
   show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
@@ -168,7 +168,7 @@ function titled(i: Card) {
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
-const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName),
+const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {}, el("b", {}, s.value), " " + s.from)))] : []),
   ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, words(i, ...kids))
@@ -257,8 +257,8 @@ function controls(i: Item, chooseTracks?: boolean) {
     try { await together(i, {audio, sub}) } catch (e) { toast(reason(e)) }
     party.disabled = false
   }
-  if (!chooseTracks) return [el("div", {className: "acts"}, play, party)]
-  const {row, dress} = titleTools(i, party)
+  if (!chooseTracks) return [el("div", {className: "acts"}, play, ...(me?.kids ? [] : [party]))]
+  const {row, dress} = titleTools(i, ...(me?.kids ? [] : [party]))
   onWatched = (id, where) => { if (id === i.id) stopped(where) }
   onMarked = (id, seen) => { if (id === i.id) { i.seen = seen; dress(); stopped(0) } }
   return [el("div", {className: "acts"}, play, again), row, specs(i, audio, sub)]
@@ -344,6 +344,7 @@ function myLibraries(all?: boolean) {
   const order = prefs.order ?? [], place = (l: Library) => { const n = order.indexOf(libraryKey(l)); return n < 0 ? order.length : n }
   return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => turnOf(a.server) - turnOf(b.server) || place(a) - place(b))
 }
+let mayCalendar = false   // an older app has none
 /** Who is here and what they like. Quick, because no media server is asked. */
 async function loadMe() {
   me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
@@ -351,9 +352,10 @@ async function loadMe() {
   const mine = await api<Prefs | null>("/api/prefs")
   if (!saving) prefs = mine ?? {}   // unless a change is still on its way
   applyPrefs()
-  const links: [string, string, Icon][] = [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
-  const draw = () => { $("side").replaceChildren(...links.filter(([name]) => name !== "watchlist" || store.get("watchlist")).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
-  draw(); api<{watchlist?: boolean}>("/api/version").then(({watchlist}) => { if (!!watchlist !== !!store.get("watchlist")) { store.set("watchlist", watchlist ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+  const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
+    : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
+  const draw = () => { $("side").replaceChildren(...links.filter(([name]) => name !== "watchlist" && name !== "calendar" || store.get(name)).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean}>("/api/version").then(has => { mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -385,9 +387,9 @@ async function freshHome(): Promise<Kept> {
 }
 async function homePage({page, top}: Kept) {
   const hero = page.rows.length && await featured(page.rows[0].items.slice(0, 6), top)   // the page still works without it
-  const many = new Set(page.rows.map(r => r.serverName)).size > 1
+  const many = new Set(page.rows.map(r => r.serverName)).size > 1, here = await keptShelf(), first = page.rows[0]?.title === "Continue Watching" ? 1 : 0
   return () => {
-    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...page.rows.map(r => shelf(r, many)))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)))
     if (!page.servers && alone()) {
       frame(false)
       const others = [el("div", {className: "others"})]
@@ -395,7 +397,7 @@ async function homePage({page, top}: Kept) {
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
       return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
-    if (!page.rows.length && !page.errors.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "You turned off a server that may have something."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
+    if (!page.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "You turned off a server that may have something."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
 }
@@ -563,9 +565,9 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }
     fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
     copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole), list, ...castRow(i)) }
+    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i)) }
   },
-  settings: name => (SETTINGS[name] ?? SETTINGS.menu)(),
+  settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
     if (kind in KINDS) return () => connectForm(kind as ServerType, key)
@@ -870,9 +872,11 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       group(line({lead: pic("settings"), title: "General", sub: "What opens first", href: "#/settings/general"}),
         line({lead: pic("look"), title: "Appearance", sub: `${THEMES[prefs.theme ?? "charcoal"] ?? THEMES.charcoal} theme, poster size, artwork colors`, href: "#/settings/appearance"}),
         line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
-        line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"})),
+        line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
+        ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Titles kept on this device", href: "#/settings/downloads"})] : [])),
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
-        ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : [])),
+        ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : []),
+        ...(mayCalendar ? [line({lead: pic("calendar"), title: "Calendar", sub: "What's coming, from Sonarr and Radarr", href: "#/settings/calendar"})] : [])),
       el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
       ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add one for everyone who uses this device", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
@@ -983,6 +987,7 @@ async function route() {
       const to = sessionStorage.getItem("invited")
       if (to) { await loadMe(); sessionStorage.removeItem("invited"); if (mine === visit) location.replace(to); return }
     } catch (e) { if (e instanceof Failure) throw e }
+    if (me?.kids && !["", "lib", "search", "item", "settings"].includes(name)) return location.replace("#/")
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex

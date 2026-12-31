@@ -8,7 +8,8 @@ type Track = {id: string, lang: string, label: string, default: boolean}
 type Episode = {id: string, season: number | null, episode: number | null, title: string, seasonId?: string, seen?: boolean, percent?: number}
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number, rating?: number, people?: {name: string, role: string, picture?: string, id?: string}[],
   file?: {container: string, video: string, range: string, width: number, height: number, kbps: number, size: number},
-  chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[]}
+  chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[],
+  scores?: {from: string, value: string}[], trailer?: {id?: string, url?: string}}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
 type Problem = {server: string, error: string, expired?: ServerType, at?: string, type?: ServerType}
@@ -17,7 +18,7 @@ type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[]}
-type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean}
+type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean, kids?: number}   // kids: up to which age, in a child's profile
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}
 type Machine = {cores: number, load?: number, memory?: number, free?: number, disk?: number, left?: number}
@@ -29,8 +30,8 @@ type SignIns = {google?: boolean, open?: boolean, setup?: false | "open" | "clos
 type Settings = {open: boolean, address?: string, fixed?: boolean, google?: {id: string} | null, mail?: {host: string, port: number, username: string, from: string} | null}
 
 type Tracks = {audio: string | null, sub: string | null}
-type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean}
-type Play = {play: string, way?: "direct" | "home" | "", url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, told?: boolean, allowed?: Promise<boolean>, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, cant?: string, subs: boolean, pick?: {audio: number, sub: number}, broken?: (text: string) => void}
+type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, small?: boolean, extra?: boolean}   // extra: a trailer
+type Play = {play: string, way?: "direct" | "home" | "", url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, here?: boolean, told?: boolean, allowed?: Promise<boolean>, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, cant?: string, subs: boolean, pick?: {audio: number, sub: number}, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,

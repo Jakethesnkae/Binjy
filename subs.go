@@ -83,6 +83,17 @@ func (j *subJob) run(ctx context.Context, c *Connection, h http.Header, s *Subti
 	if res.StatusCode != 200 {
 		return statusError(res.StatusCode)
 	}
+	if !canExtract && s.Stream < 0 {
+		raw, err := io.ReadAll(io.LimitReader(res.Body, maxSubtitle))
+		if err != nil {
+			return err
+		}
+		if !s.Styled {
+			raw = toASS(raw)
+		}
+		_, err = j.Write(raw)
+		return err
+	}
 	args := []string{"-v", "error", "-nostdin", "-protocol_whitelist", "pipe"} // the file can't make ffmpeg open anything else
 	pick, codec := "0:s:0", "ass"
 	if s.Stream >= 0 {

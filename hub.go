@@ -322,7 +322,11 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	play.mine = a.Conn().Own
+	play.mine = a.Conn().Own && !w.Extra
+	if a.Conn().Type == "device" { // the player gets it from here, wherever this is
+		answer["here"] = true
+		return answer, nil
+	}
 	if at := play.direct(ctx); at != "" {
 		answer["direct"], answer["base"] = at, a.Conn().URL
 	}

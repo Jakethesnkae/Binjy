@@ -44,6 +44,7 @@ type local struct {
 	has  struct {
 		person
 		Others []*person `json:"others,omitempty"`
+		Parent []byte    `json:"parent,omitempty"` // the PIN to leave a child's profile, like person.PIN
 	}
 	locked  bool // nobody has said who is watching yet
 	wrong   int  // PINs in a row
@@ -162,7 +163,7 @@ func (l *local) answer(what, cookie string, body []byte) (any, error) {
 			}
 			all = append(all, one)
 		}
-		return object{"id": l.has.ID, "role": "owner", "connections": all}, nil
+		return object{"id": l.has.ID, "role": "owner", "connections": all, "kids": l.has.Kids}, nil
 	case "GET prefs":
 		return l.has.Prefs, nil
 	case "POST prefs":
@@ -289,7 +290,7 @@ func (l *local) routes(mux *http.ServeMux) {
 		if l.locked {
 			return object{"user": nil}, nil
 		}
-		return object{"user": object{"id": l.has.ID, "name": cmp.Or(l.has.Name, "You"), "email": "", "role": "owner", "local": true}}, nil
+		return object{"user": object{"id": l.has.ID, "name": cmp.Or(l.has.Name, "You"), "email": "", "role": "owner", "local": true, "kids": l.has.Kids}}, nil
 	}))
 }
 
@@ -300,6 +301,9 @@ func (a *App) openHere(ctx context.Context, folder, key string) (err error) {
 	}
 	a.pages = newPagesIn(folder, strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
 	go a.pages.keepLooking(ctx, time.Hour)
+	if a.shelf = openShelf(folder); a.shelf != nil {
+		go a.keepLoading(ctx)
+	}
 	videoMost = 1e9 // it never leaves this device
 	return nil
 }

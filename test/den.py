@@ -1,13 +1,15 @@
-# A small Jellyfin with made-up films, for party.py: den.py PORT NAME SECONDS FILMS FILE
-import sys,json,re
+# A small Jellyfin with made-up films, for party.py and extras.py: den.py PORT NAME SECONDS FILMS FILE [TILE]
+# With TILE, a picture of 5 by 5 smaller ones, it has pictures for every 2 seconds. Sonarr answers on it too.
+import sys,json,re,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
 P,N,L,HAS=int(sys.argv[1]),sys.argv[2],float(sys.argv[3]),sys.argv[4].split(',')
-D=open(sys.argv[5],'rb').read()
+D=open(sys.argv[5],'rb').read();TILE=open(sys.argv[6],'rb').read() if len(sys.argv)>6 else b''
 ms=[{"Id":"s","Container":"mp4","SupportsDirectPlay":True,"SupportsDirectStream":True,"MediaStreams":[{"Type":"Video","Codec":"h264","Width":640,"Height":360,"Index":0},{"Type":"Audio","Codec":"aac","Index":1,"Language":"eng","DisplayTitle":"English"},{"Type":"Audio","Codec":"aac","Index":2,"Language":"fre","DisplayTitle":"French"}]}]
 def it(id,t,name,**k): return {"Id":N[0]+id,"Type":t,"Name":name,"RunTimeTicks":int(L*1e7),"UserData":{},"MediaSources":ms,**k}
-films=[it("f1","Movie","Harbor Lights",ProductionYear=2021,ProviderIds={"Tmdb":"101"}),it("f2","Movie","Paper Moons",ProductionYear=2022,ProviderIds={"Tmdb":"102"})]
+films=[it("f1","Movie","Harbor Lights",ProductionYear=2021,ProviderIds={"Tmdb":"101"},OfficialRating="PG",CommunityRating=7.94,CriticRating=91,LocalTrailerCount=1,Trickplay={"s":{"320":{"Width":320,"Height":180,"TileWidth":5,"TileHeight":5,"ThumbnailCount":int(L/2),"Interval":2000}}} if TILE else {}),it("f2","Movie","Paper Moons",ProductionYear=2022,ProviderIds={"Tmdb":"102"},OfficialRating="R",RemoteTrailers=[{"Url":"https://www.youtube.com/watch?v=abcdefghijk"}])]
 films=[f for f in films if f["Id"][1:] in HAS]
+trailer=it("trailer","Trailer","Harbor Lights Trailer")
 show=it("show","Series","Lantern Street",ProductionYear=2023,ProviderIds={"Tvdb":"900"})
 eps=[it(f"e{n}","Episode",f"Part {n}",SeriesName="Lantern Street",SeriesId=N[0]+"show",SeasonId=N[0]+"s1",ParentIndexNumber=1,IndexNumber=n) for n in(1,2,3)]
 class H(BaseHTTPRequestHandler):
@@ -17,7 +19,7 @@ class H(BaseHTTPRequestHandler):
         b=json.dumps(d).encode();s.send_response(c);s.send_header('Content-Type','application/json');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
     def do_GET(s):
         u=urlparse(s.path);q={k.lower():v[0] for k,v in parse_qs(u.query).items()};p=u.path;n=int(s.headers.get('Content-Length') or 0);s.rfile.read(n)
-        if p.endswith('/stream'):
+        if p.endswith('/stream') or p.endswith('/Download'):
             r=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range') or '');a=int(r[1]) if r else 0;b=min(int(r[2]) if r and r[2] else len(D)-1,len(D)-1)
             s.send_response(206 if r else 200);s.send_header('Content-Type','video/mp4');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Accept-Ranges','bytes');s.send_header('Content-Length',str(b-a+1))
             if r:s.send_header('Content-Range',f'bytes {a}-{b}/{len(D)}')
@@ -28,11 +30,20 @@ class H(BaseHTTPRequestHandler):
         if p=='/System/Info/Public':return s.j({"ServerName":N,"Version":"10.11","Id":(N[0].lower()*32),"ProductName":"Jellyfin Server"})
         if p.endswith('AuthenticateByName'):return s.j({"AccessToken":"tok","User":{"Id":"u1","Name":"x"}})
         if p=='/UserViews':return s.j({"Items":[{"Name":"Movies","Id":"m","CollectionType":"movies"},{"Name":"Shows","Id":"t","CollectionType":"tvshows"}]})
+        if '/Trickplay/320/' in p and TILE:
+            s.send_response(200);s.send_header('Content-Type','image/jpeg');s.send_header('Content-Length',str(len(TILE)));s.end_headers();s.wfile.write(TILE);return
+        if p.endswith('/LocalTrailers'):return s.j([trailer])
+        if p=='/ping':return s.j({"status":"OK"})
+        if p.startswith('/api/v3/'):
+            if s.headers.get('X-Api-Key')!='key':return s.j({},401)
+            if p.endswith('/status'):return s.j({"appName":"Sonarr"})
+            now=time.time();at=lambda d:time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime(now+d*86400))
+            return s.j([{"title":f"Part {n}","seasonNumber":1,"episodeNumber":n,"airDateUtc":at(d),"hasFile":d==0,"series":{"title":"Lantern Street","tvdbId":900,"images":[]}} for n,d in((4,0),(5,1),(6,9))])
         if '/Images/' in p:return s.j({},404)
         if p.endswith('/Episodes'):return s.j({"Items":eps})
         if p.endswith('PlaybackInfo'):return s.j({"PlaySessionId":"x","MediaSources":ms})
         if p=='/Items':
-            if 'ids' in q:return s.j({"Items":[i for i in films+[show]+eps if i["Id"]==q['ids']]})
+            if 'ids' in q:return s.j({"Items":[i for i in films+[show,trailer]+eps if i["Id"] in q['ids'].split(",")]})
             w=q.get('searchterm','').lower();a=films+[show]
             if q.get('parentid')=='m':a=films
             if q.get('parentid')=='t':a=[show]

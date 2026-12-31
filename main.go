@@ -33,7 +33,7 @@ import (
 var webFiles embed.FS
 
 const csp = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob: https: http:; connect-src 'self' https: http: wss://*.openwatch.party; worker-src 'self' blob:; " + // video may come straight from the media server
-	"img-src 'self' data: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	"img-src 'self' data: blob: https: http:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // User comes from the sign-in service, with the servers this person may use.
 type User struct {
@@ -41,9 +41,11 @@ type User struct {
 	Role        string       `json:"role"`
 	Connections []Connection `json:"connections"`
 	OwnerURLs   []string     `json:"ownerUrls"`
+	Kids        int          `json:"kids"` // up to which age, in a child's profile
 	plex        *Connection  // their Plex account itself, or nil
 	all         sources
-	seerr       *Connection // where they ask for what's missing, or nil
+	seerr       *Connection   // where they ask for what's missing, or nil
+	arrs        []*Connection // their Sonarr and Radarr
 }
 
 var (
@@ -63,6 +65,7 @@ type App struct {
 	pins       map[string]*plexPin
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
+	shelf      *shelf    // inside an app: what's downloaded
 	pages      *newPages // inside an app: newer pages than its own. Elsewhere: a copy of them for the apps
 }
 
@@ -95,18 +98,31 @@ func (a *App) user(r *http.Request) (*User, error) {
 		}
 		for _, c := range u.Connections {
 			c.user = u.ID
-			if c.Type == "seerr" || c.Type == "plexaccount" { // have nothing to watch
-				if c.Own && c.Type == "seerr" {
+			switch c.Type { // these have nothing to watch
+			case "seerr":
+				if c.Own {
 					u.seerr = &c
-				} else if c.Own {
+				}
+			case "plexaccount":
+				if c.Own {
 					u.plex = &c
 				}
-				continue
+			case "sonarr", "radarr":
+				if c.Own {
+					u.arrs = append(u.arrs, &c)
+				}
+			default:
+				u.all = append(u.all, adapterFor(c))
 			}
-			u.all = append(u.all, adapterFor(c))
 		}
 		for _, on := range u.all {
 			on.Conn().account = u.plex
+		}
+		if u.Kids > 0 {
+			u.seerr, u.arrs = nil, nil
+			for i, on := range u.all {
+				u.all[i] = &forKids{on, u.Kids}
+			}
 		}
 		return u, nil
 	})
@@ -184,6 +200,9 @@ func (a *App) member(next userHandler) handler {
 		if err != nil {
 			return nil, err
 		}
+		if u.Kids > 0 && !kidsMay(r) {
+			return nil, errKids
+		}
 		return next(w, r, u)
 	}
 }
@@ -252,7 +271,7 @@ type playRequest struct {
 	Delay                                                     int    // seconds before a room moves on to this
 	Quality                                                   int    // kbps, 0 for the original
 	Can                                                       []string
-	Draw                                                      bool
+	Draw, Extra                                               bool
 }
 
 func (d playRequest) title(on Adapter) roomTitle {
@@ -263,7 +282,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request, u *User) Want {
-	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -292,6 +311,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
 	mux.Handle("GET /play/{key}/-/fonts", handler(a.fonts))
 	mux.Handle("GET /play/{key}/-/font/{n}", handler(a.font))
+	mux.Handle("GET /play/{key}/-/looks", handler(a.looks))
+	mux.Handle("GET /play/{key}/-/look/{n}", handler(a.lookAt))
 	mux.Handle("POST /api/room/events", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) {
 		a.roomEvents(w, r)
 		return nil, nil
@@ -328,8 +349,16 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		start, _ := strconv.Atoi(q.Get("start"))
+		kids, _ := on.(*forKids)
+		if kids != nil {
+			on = kids.Adapter // so the next page still starts after this one
+		}
 		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), Look{q.Get("sort"), short(q.Get("genre"), 100), q.Has("unseen")}, max(0, start), 60)
-		return object{"items": tag(on, items), "more": len(items) == 60}, err
+		read := len(items)
+		if kids != nil {
+			items = kids.fit(r.Context(), items)
+		}
+		return object{"items": tag(on, items), "more": read == 60, "next": max(0, start) + read}, err
 	}))
 	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		q := r.URL.Query()
@@ -344,10 +373,16 @@ func (a *App) routes() http.Handler {
 		id := r.URL.Query().Get("id")
 		on, err := u.all.find(r.URL.Query().Get("server"), id)
 		if err != nil {
+			if here := a.shelf.instead(u, r.URL.Query().Get("server"), id); here != nil {
+				return here, nil
+			}
 			return nil, err
 		}
 		item, err := on.Item(r.Context(), id)
 		if err != nil {
+			if here := a.shelf.instead(u, on.Conn().ID, id); here != nil { // without internet, or without that server
+				return here, nil
+			}
 			return nil, err
 		}
 		item.Server, item.ServerName = on.Conn().ID, on.Conn().Name
@@ -366,6 +401,9 @@ func (a *App) routes() http.Handler {
 				return nil, err
 			}
 			on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+			if here := a.shelf.find(u, d.Server, d.ID); here != nil && r.URL.Path == "/api/play" && here.plays(d.Audio, d.Sub) {
+				on, err = a.shelf.adapter(here, on), nil
+			}
 			if err != nil || d.ID == "" {
 				return nil, errBadID
 			}
@@ -382,8 +420,8 @@ func (a *App) routes() http.Handler {
 		return a.hub.PickForRoom(d.Room, d.Host, d.title(on), d.Delay)
 	}))
 
-	mux.Handle("GET /api/version", a.member(func(http.ResponseWriter, *http.Request, *User) (any, error) {
-		return object{"version": version, "watchlist": true}, nil
+	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -404,6 +442,9 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 
 	a.seerrRoutes(mux)
+	a.downloadRoutes(mux)
+	mux.Handle("GET /api/calendar", a.member(a.calendar))
+	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
 	mux.Handle("GET /api/saved", a.member(a.isSaved))
 	mux.Handle("POST /api/watchlist/drop", a.member(a.dropLater))
@@ -547,7 +588,20 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, erro
 	if err != nil || id == "" {
 		return nil, errBadID
 	}
-	return picture(w, r, on, id)
+	got, err := picture(w, r, on, id)
+	if err != nil && a.shelf != nil {
+		a.shelf.mu.Lock()
+		at := slices.IndexFunc(a.shelf.all, func(d *download) bool { return d.User == u.ID && d.Server == on.Conn().ID && d.Item.Poster == id })
+		var here *download
+		if at >= 0 {
+			here = a.shelf.all[at]
+		}
+		a.shelf.mu.Unlock()
+		if here != nil {
+			return nil, a.shelf.picture(w, here, r.URL.Query().Get("size"))
+		}
+	}
+	return got, err
 }
 
 // roomPicture lets members see what the room is watching, also when it is on a server they do not have.

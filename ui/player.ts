@@ -36,6 +36,7 @@ function reachable(address: string, app = false) {
 
 // The same server at home first, if it answers there.
 async function whereFrom(p: Play) {
+  if (p.here) return {from: new URL(p.url, location.href).href, how: "on this device"}
   const home = p.home && (byApp(p) || !OWN) && await (p.found ??= HOME!.home(p.home).catch(() => ""))
   if (home && await reachable(home, true)) return {from: home + p.home!.at, how: "from your home network"}
   return p.direct && await reachable(p.direct, byApp(p)) ? {from: p.direct, how: "direct"} : {from: p.url, how: ""}
@@ -105,12 +106,12 @@ function take(source: Source) {
 }
 
 // ---------- player
-let hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   pressed = performance.now()
   closePlayer(true)
-  watching = item ? {item, source} : null
+  watching = item ? {item, source} : null; trailer = !!source.extra
   if (item) askFinder(item.server)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
   box.hidden = false; box.classList.add("busy"); wake(); document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
@@ -186,7 +187,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   }
   video.addEventListener("playing", () => {
     if (play === p) $("how").textContent = `${HOW[p.how] ?? ""}, ${((performance.now() - pressed) / 1000).toFixed(1)} s to start${how && ", " + how}`
-    dressBar(); tell()
+    dressBar(); tell(); void knowLooks(p)
   }, {once: true})
   if (p.subs && (!own || EXO)) draws(p).catch(e => { console.warn("subtitles", e); if (play === p) broken("The subtitles couldn't be shown.") })
   pinger = setInterval(tell, 10000)
@@ -198,7 +199,7 @@ function unload() {
   drawing?.stop(); drawing = null
   hls?.destroy(); hls = null;
   video.onerror = null; video.removeAttribute("src"); video.load()
-  void forget(play, at); play = null; $("how").textContent = ""
+  forgetLooks(); void forget(play, at); play = null; $("how").textContent = ""
 }
 function closePlayer(another?: boolean) {
   session++
@@ -255,6 +256,7 @@ function stay() { if (upNext) { clearInterval(upNext.timer); upNext = null; $("p
 video.addEventListener("pause", tell)
 video.addEventListener("ended", async () => {
   const mine = session, was = watching
+  if (!room && trailer) return closePlayer()
   if (room || was?.item.kind !== "episode") return
   const {item, source} = was
   try {
@@ -296,7 +298,7 @@ function toggle() {
   share({do: go ? "play" : "pause", at: video.currentTime})
 }
 const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); video.currentTime = at; share({do: "seek", at}) }
-const skip = (s: number) => seekTo((room ? roomPlace() : video.currentTime) + s)
+const skip = (s: number) => aimed(s) || seekTo((room ? roomPlace() : video.currentTime) + s)
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
   // iPhones only let the video itself go full screen.
@@ -392,7 +394,7 @@ async function lookForSubs(lang?: string): Promise<void> {
 }
 // ---------- without borders: the picture fills the screen, unless someone turns that off
 let borderless = store.get("borderless") !== "off", visible = 1   // visible: how much of the film's height is picture. Many wide films have black bars in the file itself
-const canZoom = () => own ? !!OWN?.zoom : !TV
+const canZoom = () => own ? !!OWN?.zoom : true
 /** How much bigger than whole the picture shows. If more than a third would be lost, such as on a phone held upright, only the bars in the file go. */
 function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth, H = box.clientHeight) {
   if (!borderless || !canZoom() || !(w > 0 && h > 0 && W > 0 && H > 0)) return 1
@@ -401,7 +403,9 @@ function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth
 }
 function fit() {
   const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Show the whole picture" : "Fill the screen"); b.ariaPressed = String(borderless)
-  if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) } else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
+  if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) }
+  else if (TV) video.style.objectFit = closer() > 1.001 ? "cover" : ""   // LG's screen saver comes on over a film that a page made bigger another way
+  else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
 }
 for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
 new ResizeObserver(fit).observe(box)
@@ -434,6 +438,7 @@ setInterval(() => {
   if (box.hidden || document.hidden || !borderless || !canZoom() || blind || video.paused || video.seeking || video.readyState < 3 || seen.length === 3 && (visible === 1 || performance.now() - glanced < (own && !EXO ? 15000 : 5000))) return
   glanced = performance.now()
   if (own) return OWN!.set("glimpse", 1)   // it answers as "glimpse", or tells the bars itself
+  if (TV) return   // a TV draws films where the page can't look
   try {
     const pen = sketch.getContext("2d", {willReadFrequently: true})!; pen.drawImage(video, 0, 0, ACROSS, DOWN)
     glimpsed(pen.getImageData(0, 0, ACROSS, DOWN).data.filter((_, n) => n % 4 === 1))
@@ -451,7 +456,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
-    ...(watching && !room ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
+    ...(watching && !room && !me?.kids ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
     ...(watching?.item.kind === "episode" ? [{title: "Go to show", act: () => { const {item} = watching!; location.hash = itemLink({server: item.server, id: item.poster}) }}] : []),
   ])}
 const QUALITIES: Record<number, string> = {0: "The file as it is", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
@@ -474,19 +479,72 @@ function drawMarks() {
 video.addEventListener("durationchange", drawMarks)
 // Pointing at the line tells which moment and chapter that is.
 $("line").addEventListener("pointermove", e => {
-  const {left, width} = seek.getBoundingClientRect(), at = Math.max(0, Math.min(1, (e.clientX - left - 9) / (width - 18))) * (video.duration || 0), peek = $("peek")
-  if (!Number.isFinite(at) || !at) return
-  peek.hidden = false; peek.textContent = [chaptersNow().findLast(c => c.at <= at)?.title, clock(at)].filter(Boolean).join("  ")
-  peek.style.left = Math.max(peek.offsetWidth / 2, Math.min(width - peek.offsetWidth / 2, e.clientX - left)) + "px"
+  const {left, width} = seek.getBoundingClientRect()
+  if (!dragging) peekAt(Math.max(0, Math.min(1, (e.clientX - left - 9) / (width - 18))) * (video.duration || 0))
 })
-for (const e of ["pointerleave", "pointerup", "pointercancel"]) $("line").addEventListener(e, () => { $("peek").hidden = true })
+const unpeek = () => { $("peek").hidden = true }
+for (const e of ["pointerleave", "pointerup", "pointercancel"]) $("line").addEventListener(e, unpeek)
+/** Shows what's at this moment, above that place on the line. */
+function peekAt(at: number) {
+  const peek = $("peek"), {width} = seek.getBoundingClientRect(), long = video.duration
+  if (!Number.isFinite(at) || !at || !(long > 0)) return
+  peek.hidden = false; peek.lastElementChild!.textContent = [chaptersNow().findLast(c => c.at <= at)?.title, clock(at)].filter(Boolean).join("  ")
+  lookAt(at)
+  peek.style.left = Math.max(peek.offsetWidth / 2, Math.min(width - peek.offsetWidth / 2, 9 + at / long * (width - 18))) + "px"
+}
+// ---------- small pictures of what's there, where the media server made them
+type Looks = {every: number, count: number, wide: number, high: number, shape: number}
+let strip: {of: Play, is: Looks, images: Map<number, Promise<{url: string, shape: number} | null>>} | null = null, onStrip = -1, resting: number | undefined
+async function knowLooks(p: Play) {
+  if (strip?.of === p) return
+  const is = await api<Looks>(`/play/${p.play}/-/looks`).catch(() => null)   // an older Mizly doesn't know this
+  if (play === p && is && is.every > 0) strip = {of: p, is, images: new Map()}
+}
+function forgetLooks() {
+  for (const one of strip?.images.values() ?? []) one.then(i => i && URL.revokeObjectURL(i.url))
+  strip = null; onStrip = -1; $("peek").firstElementChild!.removeAttribute("style"); unpeek(); clearTimeout(aim?.timer); aim = null; dragging = false
+}
+/** One image from the server, which can hold many of them. */
+async function lookImage(p: Play, n: number, {wide, high, shape}: Looks) {
+  try {
+    const r = await fetch(`/play/${p.play}/-/look/${n}`)
+    if (!r.ok) return null
+    const url = URL.createObjectURL(await r.blob()), img = new Image()
+    img.src = url; await img.decode()
+    return {url, shape: shape || img.naturalWidth / wide / (img.naturalHeight / high)}
+  } catch { return null }
+}
+function lookAt(at: number) {
+  if (!strip) return
+  const mine = strip, {is, images, of} = mine, n = Math.min(is.count - 1, Math.floor(at / is.every)), per = is.wide * is.high, image = Math.floor(n / per), place = n % per
+  if (n === onStrip) return
+  onStrip = n; clearTimeout(resting)
+  const get = () => { if (!images.has(image)) images.set(image, lookImage(of, image, is)); return images.get(image)! }
+  const draw = () => get().then(got => {
+    if (strip !== mine || onStrip !== n) return
+    const part = (k: number, all: number) => all > 1 ? k / (all - 1) * 100 : 0, box = $("peek").firstElementChild as HTMLElement
+    if (!got) return box.removeAttribute("style")
+    box.style.cssText = `display:block;height:0;padding-bottom:${100 / got.shape}%;background-image:url(${got.url});background-size:${is.wide * 100}% ${is.high * 100}%;background-position:${part(place % is.wide, is.wide)}% ${part(Math.floor(place / is.wide), is.high)}%`
+  })
+  if (images.has(image)) draw(); else resting = setTimeout(draw, 80)   // only where the pointer rests, not everything it passes
+}
+/** On a TV, left and right first only move along the line while the pictures show where that is. The film follows once the remote rests. */
+let aim: {at: number, timer: number} | null = null
+function aimed(by: number) {
+  if (!TV || room || !strip || !(video.duration > 0)) return false
+  const at = Math.max(0, Math.min(video.duration - 1, (aim?.at ?? video.currentTime) + by))
+  clearTimeout(aim?.timer)
+  aim = {at, timer: setTimeout(() => { aim = null; dragging = false; unpeek(); seekTo(at) }, 700)}
+  dragging = true; seek.value = String(at); draw(); peekAt(at); wake()
+  return true
+}
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.querySelector<HTMLDialogElement>("#player > dialog.pop")?.close(); label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen") })
 
 // Whatever a browser forgets to say: a video that moves on isn't waiting.
 let moved = 0
 video.addEventListener("timeupdate", () => { if (!video.seeking && video.currentTime > moved && video.currentTime - moved < 1) box.classList.remove("busy"); moved = video.currentTime })
-seek.oninput = () => { dragging = true; draw(); wake() }
-seek.onchange = () => { dragging = false; seekTo(+seek.value); seek.blur() }
+seek.oninput = () => { dragging = true; draw(); peekAt(+seek.value); wake() }
+seek.onchange = () => { dragging = false; unpeek(); seekTo(+seek.value); seek.blur() }
 label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 30 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
 $("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(30); $("mute").onclick = quietly; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.

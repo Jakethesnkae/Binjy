@@ -25,7 +25,7 @@ function titleMenu(i: Card, {done, whole, resumable}: {done?(what: Deed): void, 
   const resume = act("play", i.percent ? "Resume" : "Play", play())
   const list = group(
     ...(whole ? [] : i.kind === "show" ? [act("show", "See episodes", () => { location.hash = itemLink(i) })]
-      : [resume, ...(i.percent ? [act("again", "Restart", play(0))] : []), act("people", hosting ? "Pick for the room" : "Watch together", using(w => together(w, usualTracks(w))))]),
+      : [resume, ...(i.percent ? [act("again", "Restart", play(0))] : []), ...(me?.kids ? [] : [act("people", hosting ? "Pick for the room" : "Watch together", using(w => together(w, usualTracks(w))))])]),
     ...(i.kind === "episode" && !location.hash.startsWith(show) ? [act("show", "Go to show", () => { location.hash = show }), ...(season ? [act("library", "Go to season " + season, () => { location.hash = show + "/" + season })] : [])] : []),
     ...(resumable ? [deed("close", "Remove from Continue Watching", "forget")] : []),
     deed("check", `Mark ${it}as watched`, "watched"), deed("unseen", `Mark ${it}as unwatched`, "unwatched"))
@@ -77,13 +77,18 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
 /** A round button with its name below. */
 const labelled = (name: Icon, label: string, onclick: () => unknown) => el("button", {type: "button", className: "labelled", onclick}, el("i", {}, icon(name)), el("span", {}, label))
 const relabel = (b: HTMLElement, on: boolean, label: string) => { b.classList.toggle("on", on); b.querySelector("span")!.textContent = label }
+/** A trailer the media server has plays here. One on YouTube opens there, which a TV can't. */
+function trailerTool({server, title, trailer: t}: Item) {
+  if (!t || !t.id && TV) return []
+  return [labelled("video", "Trailer", () => t.id ? openPlayer(title + "  Trailer", {server, id: t.id, extra: true}).catch(playerFail) : APP ? location.href = t.url! : open(t.url, "_blank", "noopener"))]
+}
 /** The row of buttons on a title's page. `dress` shows whether it's watched. */
 function titleTools(i: Item, ...first: Node[]) {
   const seen: HTMLButtonElement = labelled("check", "", async () => { seen.disabled = true; await marked(i, i.seen ? "unwatched" : "watched"); seen.disabled = false })
   const rated: HTMLButtonElement = labelled("star", "", () => rate(i, stars)), stars = () => relabel(rated, !!i.rating, i.rating ? rating(i.rating) : "Rate")
   const dress = () => relabel(seen, !!i.seen, i.seen ? "Watched" : "Mark as watched")
   dress(); stars()
-  return {row: el("div", {className: "labels"}, ...first, ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
+  return {row: el("div", {className: "labels"}, ...first, ...trailerTool(i), ...keepTool(i), ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
 }
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {

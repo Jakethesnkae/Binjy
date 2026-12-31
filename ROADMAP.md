@@ -2,7 +2,7 @@
 
 Goal: one place to browse, play and watch together across Plex, Jellyfin, Emby and Silo.
 
-Order matters more than dates. Each step is worth having on its own. Updated December 28, 2026.
+Order matters more than dates. Each step is worth having on its own. Updated December 31, 2026.
 
 ## Done
 
@@ -18,6 +18,11 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Profiles in the apps, with PINs and Plex Home
 - [x] Tests on GitHub for every change
 - [x] Requests through Seerr, for what isn't on any server yet
+- [x] Watch parties across different servers, straight between the apps
+- [x] iPhone, Linux, Roku, LG, Samsung, Vizio and Xbox apps
+- [x] Films fill the screen, and a small window keeps playing outside the app
+- [x] Pictures while skipping, ratings, trailers, a calendar from Sonarr and Radarr, and kids mode
+- [x] Downloads in the phone and desktop apps, to watch without internet
 
 ## 1. Prove it on real devices
 
@@ -55,6 +60,7 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
+- [ ] Dolby Vision profile 7 shown as Dolby Vision on Android, not only as HDR10
 - [ ] Vote on what to watch, chat and reactions in a room
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 
@@ -63,7 +69,7 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 - [ ] Limits on how many connections and conversions one person can start
 - [ ] Try it with thousands of made-up users
 - [ ] Security review, and the Google keys encrypted on the server
-- [ ] Choose a license
+- [x] Choose a license
 - [ ] Windows app signed, so Windows doesn't warn about it
 
 Done when: strangers can sign up without it getting slow or anyone seeing what isn't theirs.
@@ -72,4 +78,4 @@ Done when: strangers can sign up without it getting slow or anyone seeing what i
 
 - An H.265 decoder that runs on the processor in the page: it was too heavy and is out
 - Storing media on Mizly's server
-- Live TV, music and downloads
+- Live TV and music

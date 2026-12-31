@@ -135,12 +135,12 @@ function readLibraries(libraries: Library[], {sort, genre, unseen}: Look) {
     while (changed.size < most) {
       await Promise.all(from.filter(f => f.more && !f.next.length).map(async f => {
         try {
-          const d = await api<{items: Card[], more: boolean}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""})})}`)
-          f.next = d.items; f.start += d.items.length; f.more = d.more && !!d.items.length
+          const d = await api<{items: Card[], more: boolean, next?: number}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""})})}`)
+          f.next = d.items; f.more = d.more && (d.next ?? f.start + d.items.length) > f.start; f.start = d.next ?? f.start + d.items.length
         } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`${f.lib.serverName} isn't answering, so its titles are missing here`) }
       }))
       const ready = from.filter(f => f.next.length)
-      if (!ready.length) break
+      if (!ready.length) { if (from.some(f => f.more)) continue; break }   // in kids mode a whole page can be left out
       const n = all.add(ready.reduce((a, b) => goesFirst(b.next[0], a.next[0]) ? b : a).next.shift()!)
       if (n !== null) changed.add(n)
     }

@@ -32,6 +32,10 @@ Everything else is on the page:
 - **A switch next to each server** hides it from Home, Libraries, Search and the Watchlist, and keeps the sign-in. Mizly doesn't ask a server that's off, so one that's down doesn't slow the others.
 - **Settings, Requests:** your [Seerr](https://seerr.dev), Overseerr or Jellyseerr, with your own sign-in there. Search then also shows what isn't on your servers, to ask for it, and
   Settings shows how far your requests are. Mizly keeps that sign-in but not your password. The limits and approvals set on Seerr count here too.
+- **Pictures while you skip:** pointing at the line in the player, dragging along it or using a TV's remote shows what's there. The media server makes those pictures: turn on *Video preview thumbnails* on Plex or Emby,
+  or *Trickplay* on Jellyfin.
+- **Ratings and trailers** on a title's page are the ones the media server knows. A trailer it has itself plays in Mizly. One that's on YouTube opens there, except on a TV.
+- **Settings, Calendar:** your own Sonarr and Radarr, with their API key. The Calendar page then shows what comes out in the next four weeks. Mizly only reads it.
 - **Find more online,** under Subtitles in the player: your own media server looks for subtitles and adds the one you choose. Plex does that by itself. On Jellyfin and Emby the owner sets up a
   service such as OpenSubtitles first, and allows each person to add subtitles.
 - **Watchlist:** titles kept for later. On Jellyfin, Emby and Silo these are the person's favorites. Plex keeps a watchlist with the account instead of the server, so the
@@ -74,6 +78,23 @@ Mizly handles sign-in, browsing and rooms. Video goes straight from your media s
 
 So with a public Plex, Jellyfin, Emby or Silo, Mizly can run on a small host elsewhere, and friends who connect with their own logins cost it no video
 traffic, in rooms too. Shared servers and people without a login on that server do. The player says "direct" next to the time when Mizly isn't in between. Text subtitles inside an MKV are read along with the film. Other text subtitles come through Mizly.
+
+## Kids mode
+
+In the apps, a profile can be a child's: Settings, Profiles, Kids mode. It only shows what's rated for the age you choose, and leaving it takes a PIN that a parent picks. The ratings are the ones on your
+media servers, so a title without one stays hidden. Settings, requests, trailers and watch parties are gone there. Mizly itself holds all of this back, not only its pages.
+
+It guards what's in Mizly, not the rest of the device. Someone who forgets the PIN has to install the app again.
+
+## Downloads
+
+The apps for phones and computers can keep movies, episodes and whole seasons on the device: **Download** on a title's page, and Settings, Downloads for what's there. They play without internet, show up on Home as
+*On this device*, and the media server hears where someone stopped once it can be reached again. While a download is there, Mizly plays that instead of asking the server.
+
+- **Original** is the file as it is, with all its languages and subtitles. It goes on where it was after a lost connection.
+- **1080p, 720p and 480p** are converted by the media server, with one language and its subtitles in the picture. Plex only gives the original, because smaller ones are part of its Plex Pass.
+- Whoever runs a server decides whether people may download from it. Mizly asks for that permission and follows it.
+- Each profile has its own, and they go away with it. TVs, the website and Mizly on a server of your own have none.
 
 ## The Android app
 
