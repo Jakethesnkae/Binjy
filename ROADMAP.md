@@ -28,6 +28,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] "More like this" on a title's page, and what else someone in it is in
 - [x] Signing in to Jellyfin with a short code (Quick Connect)
 - [x] A sleep timer
+- [x] MetaDB hears what's been seen, stars and the watchlist, whichever server it was on
 - [x] Extras on a title's page: deleted scenes, interviews and the like
 - [x] Subtitles and, in the apps, sound moved earlier or later
 - [x] Subtitle size and color
@@ -77,6 +78,7 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
+- [ ] Trakt, Simkl, AniList and MyAnimeList, once Mizly is registered with them
 - [ ] Chat, reactions and voting in rooms with a code too, which openwatch.party doesn't carry
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 

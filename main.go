@@ -46,6 +46,7 @@ type User struct {
 	all         sources
 	seerr       *Connection   // where they ask for what's missing, or nil
 	arrs        []*Connection // their Sonarr and Radarr
+	metadb      *Connection   // their account there, or nil
 }
 
 var (
@@ -105,6 +106,10 @@ func (a *App) user(r *http.Request) (*User, error) {
 				if c.Own {
 					u.seerr = &c
 				}
+			case "metadb":
+				if c.Own {
+					u.metadb = &c
+				}
 			case "plexaccount":
 				if c.Own {
 					u.plex = &c
@@ -121,7 +126,7 @@ func (a *App) user(r *http.Request) (*User, error) {
 			on.Conn().account = u.plex
 		}
 		if u.Kids > 0 {
-			u.seerr, u.arrs = nil, nil
+			u.seerr, u.arrs, u.metadb = nil, nil, nil
 			for i, on := range u.all {
 				u.all[i] = &forKids{on, u.Kids}
 			}
@@ -284,7 +289,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request, u *User) Want {
-	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+	return Want{metadb: u.metadb, User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -450,6 +455,10 @@ func (a *App) routes() http.Handler {
 	a.seerrRoutes(mux)
 	a.downloadRoutes(mux)
 	a.castRoutes(mux)
+	mux.Handle("GET /api/metadb", a.member(a.aboutMetaDB))
+	mux.Handle("POST /api/metadb", a.member(a.connectMetaDB))
+	mux.Handle("POST /api/metadb/code", a.member(a.startMetaDB))
+	mux.Handle("GET /api/metadb/code/{key}", a.member(a.checkMetaDB))
 	mux.Handle("GET /api/calendar", a.member(a.calendar))
 	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
@@ -499,6 +508,7 @@ func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	a.hub.report(play, at.Place, at.From, false)
+	play.track(at.Place)
 	if at.Told {
 		return object{}, nil
 	}
@@ -518,6 +528,7 @@ func (a *App) stop(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	a.hub.report(play, at.Place, at.From, true)
+	play.track(at.Place)
 	a.hub.mu.Lock()
 	delete(a.hub.plays, r.PathValue("key"))
 	a.hub.mu.Unlock()
@@ -571,6 +582,7 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 		return nil, errBadID
 	}
 	var ask []job[any]
+	var told []watchedOn
 	for _, one := range d.Items {
 		on, err := u.all.find(one.Server, one.ID)
 		if err != nil || one.ID == "" {
@@ -578,6 +590,7 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 		}
 		if on.Conn().Own { // on a shared one it would change what its owner has seen
 			ask = append(ask, job[any]{on, func(ctx context.Context) (any, error) { return nil, on.Mark(ctx, one.ID, d.What, d.Stars) }})
+			told = append(told, watchedOn{on, one.ID})
 		}
 	}
 	if len(ask) == 0 {
@@ -585,6 +598,9 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 	}
 	if _, failed := gather(r.Context(), ask); len(failed) == len(ask) {
 		return nil, userError(failed[0].Server + ": " + failed[0].Error)
+	}
+	if d.What != "forget" {
+		u.metadb.tell(d.What, d.Stars, told...)
 	}
 	return object{}, nil
 }

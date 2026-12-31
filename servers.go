@@ -30,12 +30,13 @@ const convertKbps = 20000 // for video the server has to convert when no limit w
 type Want struct {
 	User                   string // whose account asks
 	ID, Audio, Sub, Device string
-	Kbps                   int      // 0 for the original, whatever its size
-	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4. "nothing" means it couldn't play the file itself
-	Draw                   bool     // the browser draws text subtitles itself
-	Extra                  bool     // a trailer: nobody goes on with one later
-	On                     string   // which of Mizly's apps asks: a key of screens
-	About                  string   // what else is known about that device, from aboutDevice
+	Kbps                   int         // 0 for the original, whatever its size
+	Can                    []string    // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4. "nothing" means it couldn't play the file itself
+	Draw                   bool        // the browser draws text subtitles itself
+	Extra                  bool        // a trailer: nobody goes on with one later
+	On                     string      // which of Mizly's apps asks: a key of screens
+	metadb                 *Connection // who to tell what was seen, or nil
+	About                  string      // what else is known about that device, from aboutDevice
 }
 
 // screens is what a media server's own dashboard calls each of Mizly's apps.
@@ -348,6 +349,8 @@ type Play struct {
 	asked      string // what Plex was asked to allow the original, so the viewer's own device can ask it again
 	mine       bool   // the viewer's own sign-in, so the server may remember where they stopped
 	telling    sync.Mutex
+	metadb     *Connection // who to tell once it's been seen, or nil
+	counting   sync.Once
 	told, done bool // whether the server knows it started, and that it stopped
 	looking    sync.Mutex
 	looks      *Looks // nil until someone asked
@@ -362,6 +365,7 @@ type Place struct {
 
 // remember tells the media server where its own person is, for Continue Watching and for what they have seen.
 func (p *Play) remember(ctx context.Context, at Place, stopped bool) error {
+	p.track(at)
 	p.telling.Lock() // so a late report never follows the last one
 	defer p.telling.Unlock()
 	if !p.mine || p.done || at.At < 0 || at.Length <= 0 || stopped && !p.told {
