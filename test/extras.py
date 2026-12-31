@@ -84,6 +84,17 @@ try:
         js("$('shrink').click()");page.click('.grid .card:has-text("Paper Moons")');page.wait_for_selector('h1:has-text("Paper Moons")');page.click('.hero .main');until('another film is big',lambda:js("!mini&&watching.item.id==='Df2'&&video.currentTime>.3"));js("$('shrink').click()");page.hover('#player');page.click('.small button >> nth=2');ok('or it stops',js('box.hidden&&!mini'))
         page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.click('.hero .main');until('plays',lambda:js('video.currentTime>.5'));js("setSecond('3')");until('a second language',lambda:js("!!above?.pen&&!drawing"),20);js("box.classList.add('quiet')");page.wait_for_timeout(400);picture('second')
         js('setNight(true)');until('night mode',lambda:js("!!sound&&sound.ctx.state==='running'&&!video.paused&&video.currentTime>.5&&new URL(video.src).origin===location.origin"),20);ok('the second language stays',js("watching.source.second==='3'&&!!above"));js('setNight(false)');js("$('close').click()")
+        # A room on a Mizly server: talking, faces, and voting on what to watch
+        anna=page;page.goto(base+'/#/');page.wait_for_selector('section .row .card');room=js("getItem(home.rows[0].items[0].server,'Df1').then(async i=>{const made=await api('/api/room/new',roomPick(i));setHosting({...made,name:'Anna',server:i.server,id:i.id,show:null});location.hash='#/room/'+made.room;return made.room})")
+        page.wait_for_selector('.lobby');ben=fresh();page.goto(base+'/#/room/'+room);page.wait_for_selector('form.gate input');page.fill('form.gate input','Ben');page.click('form.gate button.main');page.wait_for_selector('.talk')
+        page.fill('.say input','Hello <b>Anna</b>');page.press('.say input','Enter');page=anna;until('the other one reads it',lambda:'Hello <b>Anna</b>' in page.inner_text('.lines') and 'Ben' in page.inner_text('.lines'))
+        page.fill('.say input','half a sen');page.evaluate("0");ben.click('.faces button >> nth=0');until('a face floats by',lambda:js("!!document.querySelector('.lobby .face')"));ok('nothing typed gets lost',js("talkWords.value==='half a sen'&&document.activeElement===talkWords"))
+        ben.click('button:has-text("Suggest something")');ben.fill('dialog input','moons');ben.wait_for_selector('dialog .group button');ben.click('dialog .group button >> nth=0');until('a suggestion',lambda:'Paper Moons' in page.inner_text('.wishes'))
+        page.click('.wishes button[data-wish]');until('votes',lambda:ben.inner_text('.wishes button[data-wish]').strip()=='2');picture('lobby');page.set_viewport_size({'width':390,'height':800});picture('lobby-phone');page.set_viewport_size({'width':1280,'height':720})
+        page.click('.wishes button:has-text("Pick")');until('the host picks it',lambda:'Paper Moons' in ben.inner_text('.lobby h1') and not page.locator('.wishes [data-wish]').count())
+        page.fill('.say input','');page.click('.lobby .main');until('it starts for both',lambda:js('video.currentTime>.5') and ben.evaluate('video.currentTime>.5'),25)
+        page.click('#chat');page.fill('#player .say input','Here it comes');page.press('#player .say input','Enter');until('a bubble over the film',lambda:'Here it comes' in ben.inner_text('.bubbles') and ben.inner_text('#chat').strip()=='1');ben.evaluate("$('chat').click()");ben.click('#player .faces button >> nth=1');until('a face over the film',lambda:js("!!document.querySelector('.floats .face')"));picture('chat')
+        page.keyboard.press('Space');page.wait_for_timeout(300);ok('a space is only a space',js('!video.paused'));js("location.hash='#/'");page.wait_for_timeout(300);js("leaveRoom();setHosting(null)");ben.close();page=anna;page.goto(base+'/#/');page.reload();page.wait_for_selector('section .row .card')
         # Playing on a TV that has no Mizly
         bg('python3',HERE+'/tv.py','Bedroom TV')
         page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.click('.hero .main');until('plays here first',lambda:js('video.currentTime>.5'));js('video.currentTime=50');until('further on',lambda:js('video.currentTime>50.2'))
@@ -124,6 +135,12 @@ try:
         page.goto(base+'/#/settings/downloads');page.wait_for_selector('main .group');page.click('main .group button:has-text("Paper Moons")');page.click('dialog .danger');page.click('dialog .danger')
         until('removing one',lambda:page.locator('main .group button').count()==3)
         den=bg('python3',HERE+'/den.py','8961','Den','120','f1,f2',T+'/film.mp4',T+'/tile.jpg');time.sleep(1)
+        # Themes, and menus in another language
+        fresh();page.wait_for_selector('section .row .card');page.goto(base+'/#/settings/themes');page.click('.themes button:has-text("Ember")');ok('a theme',js("getComputedStyle(document.body).backgroundColor")=='rgb(23, 16, 13)' and js("getComputedStyle(document.documentElement).getPropertyValue('--main')")=='#ff9a5c');picture('themes')
+        page.fill('main form input','#ffffff,#000000');page.click('main form button');until('a code of your own, made readable',lambda:js("prefs.theme==='#ffffff,#000000'&&light(themeOf(prefs.theme).ground)<.036&&light(themeOf(prefs.theme).main)>.2"));page.click('.themes button:has-text("Charcoal")');page.wait_for_timeout(600)
+        page=b.new_context(viewport={'width':1280,'height':720},locale='es-ES').new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);page.wait_for_selector('section .row .card')
+        until('the menus are Spanish',lambda:page.inner_text('#side').split('\n')[0]=='Inicio' and page.locator('section[aria-label="Añadido hace poco en Movies"]').count()==1);picture('spanish');page.click('section[aria-label="Añadido hace poco en Movies"] .card >> nth=0');page.wait_for_selector('.cast');until('and a title page',lambda:'Reparto y equipo' in page.inner_text('main') and 'Harbor Lights' in page.inner_text('h1'))
+        ok('names stay',js("(theirs.add('Home'),[inTongue('Home'),inTongue('On Golden Pond  1981'),inTongue('Playing On Golden Pond  1981')].join('|'))")=='Home|On Golden Pond  1981|Reproduciendo On Golden Pond  1981');page.click('.hero .main');until('it plays',lambda:js('video.currentTime>.5'));page.click('#more');until('in the player too',lambda:'Temporizador' in page.inner_text('dialog.pop'));picture('spanish-player');js("$('close').click()")
         # A TV's remote moves along the pictures first, and the film follows
         fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/9 TV');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.keyboard.press('Enter')
         if js('box.hidden'):page.click('.hero .main')
@@ -131,6 +148,8 @@ try:
         for _ in range(2):page.keyboard.press('ArrowRight')
         ok('waits with the picture',js("video.currentTime<10&&!$('peek').hidden&&+seek.value>58"));until('its picture',lambda:js("$('peek').firstElementChild.style.backgroundImage.includes('blob:')"));picture('tv')
         until('then goes there',lambda:js("video.currentTime>59&&$('peek').hidden"))
+        # A TV's screensaver. These pretend servers have no artwork, so it gets some
+        js("scene=async()=>{const i=new Image;i.className='scene';i.src='/icon.svg';await i.decode();return i};video.pause();rest()");until('the screensaver',lambda:page.locator('.saver .still').count()==1 and page.inner_text('.saver b')!='');picture('saver');page.keyboard.press('Enter');page.wait_for_timeout(200);ok('any button ends it and does nothing else',js("!saver&&!document.querySelector('.saver')&&video.paused&&!box.hidden"))
         b.close()
 finally:
     for p in kill:p.kill()

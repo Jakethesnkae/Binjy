@@ -35,6 +35,7 @@ type member struct {
 	left     time.Time
 	held     time.Time // when they last made the room wait
 	changed  chan struct{}
+	spoke    []time.Time // lately
 }
 
 type Room struct {
@@ -54,6 +55,9 @@ type Room struct {
 	nextAt   time.Time
 	used     time.Time
 	members  []*member
+	talk     []said // the last ones
+	wishes   []*wish
+	count    int // of both, so each has a number of its own
 }
 
 func (r *Room) position(t time.Time) float64 {
@@ -122,7 +126,7 @@ func (h *Hub) settle(r *Room) {
 }
 
 func (h *Hub) load(r *Room, t roomTitle) {
-	r.now, r.next, r.started = t, nil, true
+	r.now, r.next, r.started, r.wishes = t, nil, true, nil
 	r.take++
 	h.wait(r, 0, true)
 }
@@ -214,7 +218,7 @@ func (r *Room) view(me *member) any {
 		}
 	}
 	v := object{"now": now.UnixMilli(), "title": r.now.title, "poster": r.now.poster, "started": r.started, "take": r.take, "step": r.step, "playing": r.playing, "pos": r.pos,
-		"at": r.at.UnixMilli(), "waiting": r.waiting, "missing": missing, "everyone": r.everyone, "host": me.host, "people": people}
+		"talk": r.talkFor(me), "wishes": r.wishesFor(me), "at": r.at.UnixMilli(), "waiting": r.waiting, "missing": missing, "everyone": r.everyone, "host": me.host, "people": people}
 	if r.next != nil {
 		v["next"] = object{"title": r.next.title, "at": r.nextAt.UnixMilli()}
 	}
@@ -226,6 +230,10 @@ type roomCall struct {
 	Pos                          float64
 	Step                         int
 	On                           bool
+	// For talking, and for voting on what to watch.
+	Text, Title, Kind, Sub string
+	IDs                    []string
+	N                      int
 }
 
 // roomAct is one thing a member does. It answers with the room as it is afterwards.
@@ -308,7 +316,7 @@ func (a *App) roomAct(w http.ResponseWriter, req *http.Request) (any, error) {
 			h.wait(r, r.position(now), true)
 		}
 	default:
-		err = userError("Bad request")
+		err = r.party(m, d, now)
 	}
 	if err != nil {
 		return nil, err

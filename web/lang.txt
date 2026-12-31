@@ -1,0 +1,441 @@
+en|es|fr|de|pt
+Home|Inicio|Accueil|Start|Início
+Libraries|Bibliotecas|Bibliothèques|Bibliotheken|Bibliotecas
+Watchlist|Mi lista|Ma liste|Merkliste|Minha lista
+Calendar|Calendario|Calendrier|Kalender|Calendário
+Search|Buscar|Rechercher|Suche|Buscar
+Settings|Ajustes|Réglages|Einstellungen|Ajustes
+Profiles|Perfiles|Profils|Profile|Perfis
+Profile|Perfil|Profil|Profil|Perfil
+Requests|Solicitudes|Demandes|Wünsche|Pedidos
+Movies|Películas|Films|Filme|Filmes
+Shows|Series|Séries|Serien|Séries
+TV Shows|Series|Séries|Serien|Séries
+Movie|Película|Film|Film|Filme
+TV show|Serie|Série|Serie|Série
+Episode|Episodio|Épisode|Folge|Episódio
+Episode {}|Episodio {}|Épisode {}|Folge {}|Episódio {}
+Season {}|Temporada {}|Saison {}|Staffel {}|Temporada {}
+Specials|Especiales|Épisodes spéciaux|Specials|Especiais
+Continue Watching|Seguir viendo|Reprendre|Weiterschauen|Continuar assistindo
+Recently Added in {}|Añadido hace poco en {}|Ajouts récents dans {}|Neu in {}|Adicionados recentemente em {}
+On this device|En este dispositivo|Sur cet appareil|Auf diesem Gerät|Neste aparelho
+Featured|Destacados|À la une|Empfohlen|Destaques
+Show {}|Mostrar {}|Afficher {}|{} zeigen|Mostrar {}
+Stop changing titles|No cambiar los títulos|Ne plus changer de titre|Titel nicht mehr wechseln|Parar de trocar os títulos
+Change titles by itself|Cambiar los títulos solo|Changer de titre tout seul|Titel von selbst wechseln|Trocar os títulos sozinho
+Scroll back|Atrás|Reculer|Zurück|Voltar
+Scroll forward|Adelante|Avancer|Weiter|Avançar
+Search movies and shows|Busca películas y series|Rechercher films et séries|Filme und Serien suchen|Buscar filmes e séries
+Movies and shows|Películas y series|Films et séries|Filme und Serien|Filmes e séries
+Search all servers|Buscar en todos los servidores|Rechercher sur tous les serveurs|Alle Server durchsuchen|Buscar em todos os servidores
+Searching…|Buscando…|Recherche…|Suche…|Buscando…
+Nothing found for “{}”|Nada encontrado para «{}»|Rien trouvé pour « {} »|Nichts gefunden für „{}“|Nada encontrado para “{}”
+Nothing found for “{}”. Check the spelling, or try fewer words.|Nada encontrado para «{}». Revisa la ortografía o prueba con menos palabras.|Rien trouvé pour « {} ». Vérifiez l’orthographe ou essayez moins de mots.|Nichts gefunden für „{}“. Prüfe die Schreibweise oder versuch es mit weniger Wörtern.|Nada encontrado para “{}”. Confira a grafia ou tente menos palavras.
+See all {} so far|Ver los {} hasta ahora|Voir les {} trouvés jusqu’ici|Alle {} bisher zeigen|Ver os {} até agora
+See all {}|Ver los {}|Voir les {}|Alle {} zeigen|Ver todos os {}
+Open the search page|Abrir la página de búsqueda|Ouvrir la page de recherche|Suchseite öffnen|Abrir a página de busca
+See if you can request it|Mira si puedes pedirlo|Voir si vous pouvez le demander|Schau, ob du es dir wünschen kannst|Veja se dá para pedir
+Play|Reproducir|Lire|Abspielen|Assistir
+Pause|Pausa|Pause|Pause|Pausar
+Resume|Reanudar|Reprendre|Fortsetzen|Continuar
+Resume, {}|Reanudar, {}|Reprendre, {}|Fortsetzen, {}|Continuar, {}
+Restart|Desde el principio|Depuis le début|Von vorn|Do começo
+Play all|Reproducir todo|Tout lire|Alle abspielen|Assistir tudo
+Shuffle|Aleatorio|Aléatoire|Zufällig|Aleatório
+{} min left|Quedan {} min|Encore {} min|Noch {} Min.|Faltam {} min
+{} hr {} min left|Quedan {} h {} min|Encore {} h {} min|Noch {} Std. {} Min.|Faltam {} h {} min
+{} hr left|Quedan {} h|Encore {} h|Noch {} Std.|Faltam {} h
+Watch together|Ver juntos|Regarder ensemble|Zusammen schauen|Assistir juntos
+Pick for the room|Elegir para la sala|Choisir pour le salon|Für den Raum wählen|Escolher para a sala
+Trailer|Tráiler|Bande-annonce|Trailer|Trailer
+Download|Descargar|Télécharger|Herunterladen|Baixar
+Downloaded|Descargado|Téléchargé|Heruntergeladen|Baixado
+Didn't work|No funcionó|Échec|Hat nicht geklappt|Não deu certo
+Waiting|En espera|En attente|Wartet|Aguardando
+Waiting: {}|En espera: {}|En attente : {}|Wartet: {}|Aguardando: {}
+Download season|Descargar temporada|Télécharger la saison|Staffel herunterladen|Baixar temporada
+Get new ones|Bajar los nuevos|Prendre les nouveaux|Neue laden|Baixar os novos
+Getting new ones|Bajando los nuevos|Prend les nouveaux|Lädt neue|Baixando os novos
+Rate|Valorar|Noter|Bewerten|Avaliar
+Watched|Visto|Vu|Gesehen|Assistido
+Mark as watched|Marcar como visto|Marquer comme vu|Als gesehen markieren|Marcar como assistido
+Mark as unwatched|Marcar como no visto|Marquer comme non vu|Als ungesehen markieren|Marcar como não assistido
+Mark season as watched|Marcar temporada como vista|Marquer la saison comme vue|Staffel als gesehen markieren|Marcar temporada como assistida
+Mark season as unwatched|Marcar temporada como no vista|Marquer la saison comme non vue|Staffel als ungesehen markieren|Marcar temporada como não assistida
+Mark specials as watched|Marcar especiales como vistos|Marquer les épisodes spéciaux comme vus|Specials als gesehen markieren|Marcar especiais como assistidos
+Mark specials as unwatched|Marcar especiales como no vistos|Marquer les épisodes spéciaux comme non vus|Specials als ungesehen markieren|Marcar especiais como não assistidos
+Marked as watched|Marcado como visto|Marqué comme vu|Als gesehen markiert|Marcado como assistido
+Marked as unwatched|Marcado como no visto|Marqué comme non vu|Als ungesehen markiert|Marcado como não assistido
+Removed from Continue Watching|Quitado de Seguir viendo|Retiré de Reprendre|Aus Weiterschauen entfernt|Removido de Continuar assistindo
+Remove from Continue Watching|Quitar de Seguir viendo|Retirer de Reprendre|Aus Weiterschauen entfernen|Remover de Continuar assistindo
+Add to watchlist|Añadir a mi lista|Ajouter à ma liste|Auf die Merkliste|Adicionar à minha lista
+Remove from watchlist|Quitar de mi lista|Retirer de ma liste|Von der Merkliste nehmen|Remover da minha lista
+On your watchlist|En tu lista|Dans votre liste|Auf deiner Merkliste|Na sua lista
+Off your watchlist|Fuera de tu lista|Hors de votre liste|Nicht mehr auf deiner Merkliste|Fora da sua lista
+More|Más|Plus|Mehr|Mais
+More for {}|Más sobre {}|Plus pour {}|Mehr zu {}|Mais sobre {}
+See episodes|Ver episodios|Voir les épisodes|Folgen zeigen|Ver episódios
+Go to show|Ir a la serie|Aller à la série|Zur Serie|Ir para a série
+Go to season {}|Ir a la temporada {}|Aller à la saison {}|Zu Staffel {}|Ir para a temporada {}
+File info|Datos del archivo|Infos du fichier|Dateiinfos|Dados do arquivo
+Rating saved|Valoración guardada|Note enregistrée|Bewertung gespeichert|Avaliação salva
+Remove my rating|Quitar mi valoración|Retirer ma note|Meine Bewertung löschen|Remover minha avaliação
+Rate {}|Valorar {}|Noter {}|{} bewerten|Avaliar {}
+1 star|1 estrella|1 étoile|1 Stern|1 estrela
+{} stars|{} estrellas|{} étoiles|{} Sterne|{} estrelas
+{} of 5 stars|{} de 5 estrellas|{} étoiles sur 5|{} von 5 Sternen|{} de 5 estrelas
+Video|Vídeo|Vidéo|Video|Vídeo
+Audio|Audio|Audio|Ton|Áudio
+Subtitles|Subtítulos|Sous-titres|Untertitel|Legendas
+None|Ninguno|Aucun|Keine|Nenhuma
+Off|No|Désactivé|Aus|Desligado
+On|Sí|Activé|An|Ligado
+Cast & Crew|Reparto y equipo|Distribution|Besetzung|Elenco e equipe
+More like this|Más como esto|Dans le même genre|Ähnliche Titel|Mais como este
+Nothing else with them on your servers.|No hay nada más con esta persona en tus servidores.|Rien d’autre avec cette personne sur vos serveurs.|Sonst nichts mit dieser Person auf deinen Servern.|Nada mais com essa pessoa nos seus servidores.
+Ratings|Valoraciones|Notes|Bewertungen|Avaliações
+Viewers|Público|Public|Publikum|Público
+Critics|Crítica|Critiques|Kritik|Crítica
+Collections|Colecciones|Collections|Sammlungen|Coleções
+Playlists|Listas|Playlists|Playlists|Playlists
+1 title|1 título|1 titre|1 Titel|1 título
+{} titles|{} títulos|{} titres|{} Titel|{} títulos
+Your servers have no collections.|Tus servidores no tienen colecciones.|Vos serveurs n’ont pas de collections.|Deine Server haben keine Sammlungen.|Seus servidores não têm coleções.
+Your servers have no playlists.|Tus servidores no tienen listas.|Vos serveurs n’ont pas de playlists.|Deine Server haben keine Playlists.|Seus servidores não têm playlists.
+Nothing in here that Mizly can play.|Aquí no hay nada que Mizly pueda reproducir.|Rien ici que Mizly puisse lire.|Hier ist nichts, was Mizly abspielen kann.|Nada aqui que o Mizly possa reproduzir.
+Sort by|Ordenar por|Trier par|Sortieren nach|Ordenar por
+By name|Por nombre|Par nom|Nach Name|Por nome
+Recently added|Añadido hace poco|Ajouts récents|Zuletzt hinzugefügt|Adicionados recentemente
+Newest first|Lo más nuevo primero|Plus récents d’abord|Neueste zuerst|Mais novos primeiro
+Highest rated|Mejor valorados|Mieux notés|Am besten bewertet|Mais bem avaliados
+Genre|Género|Genre|Genre|Gênero
+All genres|Todos los géneros|Tous les genres|Alle Genres|Todos os gêneros
+Not watched yet|Sin ver|Pas encore vus|Noch nicht gesehen|Ainda não assistidos
+Show more|Mostrar más|Afficher plus|Mehr zeigen|Mostrar mais
+Nothing matches. Choose another genre, or show watched ones too.|Nada coincide. Elige otro género o muestra también lo visto.|Rien ne correspond. Choisissez un autre genre, ou affichez aussi ce qui est vu.|Nichts passt. Wähle ein anderes Genre oder zeig auch Gesehenes.|Nada corresponde. Escolha outro gênero ou mostre também os assistidos.
+No libraries yet|Aún no hay bibliotecas|Pas encore de bibliothèque|Noch keine Bibliotheken|Ainda não há bibliotecas
+Poster size|Tamaño de los pósters|Taille des affiches|Größe der Poster|Tamanho dos pôsteres
+Nothing yet. Open a title and press Watchlist to keep it for later.|Aún nada. Abre un título y pulsa Mi lista para guardarlo.|Rien pour l’instant. Ouvrez un titre et appuyez sur Ma liste pour le garder.|Noch nichts. Öffne einen Titel und drück auf Merkliste, um ihn aufzuheben.|Nada ainda. Abra um título e toque em Minha lista para guardar.
+Nothing here yet|Aún no hay nada|Rien ici pour l’instant|Hier ist noch nichts|Nada aqui ainda
+Still loading…|Cargando…|Chargement…|Lädt noch…|Carregando…
+Something went wrong|Algo salió mal|Un problème est survenu|Etwas ist schiefgegangen|Algo deu errado
+Back|Atrás|Retour|Zurück|Voltar
+Close|Cerrar|Fermer|Schließen|Fechar
+Cancel|Cancelar|Annuler|Abbrechen|Cancelar
+Save|Guardar|Enregistrer|Speichern|Salvar
+Saved|Guardado|Enregistré|Gespeichert|Salvo
+Add|Añadir|Ajouter|Hinzufügen|Adicionar
+Next|Siguiente|Suivant|Weiter|Avançar
+Later|Más tarde|Plus tard|Später|Mais tarde
+Try again|Reintentar|Réessayer|Nochmal versuchen|Tentar de novo
+Start again|Empezar de nuevo|Recommencer|Neu anfangen|Começar de novo
+Checking…|Comprobando…|Vérification…|Wird geprüft…|Verificando…
+Adding…|Añadiendo…|Ajout…|Wird hinzugefügt…|Adicionando…
+Yes|Sí|Oui|Ja|Sim
+Today|Hoy|Aujourd’hui|Heute|Hoje
+Tomorrow|Mañana|Demain|Morgen|Amanhã
+Yesterday|Ayer|Hier|Gestern|Ontem
+{}, Ready to watch|{}, listo para ver|{}, prêt à voir|{}, bereit|{}, pronto para assistir
+Ready to watch|Listo para ver|Prêt à voir|Bereit|Pronto para assistir
+Nothing in the next four weeks.|Nada en las próximas cuatro semanas.|Rien dans les quatre prochaines semaines.|Nichts in den nächsten vier Wochen.|Nada nas próximas quatro semanas.
+In cinemas|En cines|Au cinéma|Im Kino|Nos cinemas
+Digital release|Estreno digital|Sortie numérique|Digital erhältlich|Lançamento digital
+On disc|En disco|En disque|Auf Disc|Em disco
+Original|Original|Original|Original|Original
+Converted|Convertido|Converti|Umgewandelt|Convertido
+High|Alta|Haute|Hoch|Alta
+Medium|Media|Moyenne|Mittel|Média
+Low|Baja|Basse|Niedrig|Baixa
+Quality|Calidad|Qualité|Qualität|Qualidade
+The file as it is|El archivo tal cual|Le fichier tel quel|Die Datei, wie sie ist|O arquivo como é
+Speed|Velocidad|Vitesse|Tempo|Velocidade
+Normal|Normal|Normale|Normal|Normal
+Volume|Volumen|Volume|Lautstärke|Volume
+Position|Posición|Position|Position|Posição
+Chapters|Capítulos|Chapitres|Kapitel|Capítulos
+Chapter {}|Capítulo {}|Chapitre {}|Kapitel {}|Capítulo {}
+Ends {}|Termina a las {}|Fin à {}|Endet {}|Termina às {}
+Skip intro|Saltar intro|Passer l’intro|Intro überspringen|Pular abertura
+Skip credits|Saltar créditos|Passer le générique|Abspann überspringen|Pular créditos
+Back 10 seconds|Atrás 10 segundos|Reculer de 10 secondes|10 Sekunden zurück|Voltar 10 segundos
+Forward 30 seconds|Adelante 30 segundos|Avancer de 30 secondes|30 Sekunden vor|Avançar 30 segundos
+Turn sound on|Activar sonido|Activer le son|Ton an|Ligar o som
+Turn sound off|Quitar sonido|Couper le son|Ton aus|Desligar o som
+Full screen|Pantalla completa|Plein écran|Vollbild|Tela cheia
+Leave full screen|Salir de pantalla completa|Quitter le plein écran|Vollbild verlassen|Sair da tela cheia
+Fill the screen|Llenar la pantalla|Remplir l’écran|Bild füllen|Preencher a tela
+Fills the screen|Llena la pantalla|Remplit l’écran|Füllt das Bild|Preenche a tela
+Show the whole picture|Mostrar la imagen entera|Afficher toute l’image|Ganzes Bild zeigen|Mostrar a imagem inteira
+Whole picture|Imagen entera|Image entière|Ganzes Bild|Imagem inteira
+Keep browsing|Seguir navegando|Continuer à parcourir|Weiter stöbern|Continuar navegando
+Back to the film|Volver a la película|Revenir au film|Zurück zum Film|Voltar ao filme
+Stop the film|Detener la película|Arrêter le film|Film beenden|Parar o filme
+Up next in {} s: {}|A continuación en {} s: {}|Ensuite dans {} s : {}|Als Nächstes in {} s: {}|A seguir em {} s: {}
+Play now|Reproducir ya|Lire maintenant|Jetzt abspielen|Assistir agora
+Stay here|Quedarse aquí|Rester ici|Hier bleiben|Ficar aqui
+The next episode couldn't be found|No se encontró el siguiente episodio|L’épisode suivant est introuvable|Die nächste Folge wurde nicht gefunden|O próximo episódio não foi encontrado
+Size and color|Tamaño y color|Taille et couleur|Größe und Farbe|Tamanho e cor
+Second language|Segundo idioma|Deuxième langue|Zweite Sprache|Segundo idioma
+The second language couldn't be read|No se pudo leer el segundo idioma|La deuxième langue n’a pas pu être lue|Die zweite Sprache konnte nicht gelesen werden|Não foi possível ler o segundo idioma
+Find more online|Buscar más en línea|En trouver d’autres en ligne|Online weitere finden|Encontrar mais online
+{} looks for them and adds the one you choose|{} los busca y añade el que elijas|{} les cherche et ajoute celui que vous choisissez|{} sucht danach und fügt den gewählten hinzu|{} procura e adiciona a que você escolher
+Find subtitles in|Buscar subtítulos en|Chercher des sous-titres en|Untertitel suchen auf|Buscar legendas em
+Looking for {} subtitles…|Buscando subtítulos en {}…|Recherche de sous-titres en {}…|Suche Untertitel auf {}…|Buscando legendas em {}…
+{} subtitles|Subtítulos en {}|Sous-titres en {}|Untertitel auf {}|Legendas em {}
+No {} subtitles found|No hay subtítulos en {}|Aucun sous-titre en {}|Keine Untertitel auf {} gefunden|Nenhuma legenda em {}
+Another language|Otro idioma|Une autre langue|Andere Sprache|Outro idioma
+Adding the subtitles…|Añadiendo los subtítulos…|Ajout des sous-titres…|Untertitel werden hinzugefügt…|Adicionando as legendas…
+Sleep timer|Temporizador|Minuteur de sommeil|Schlaftimer|Temporizador
+After this one|Después de este|Après celui-ci|Nach diesem|Depois deste
+After this episode|Después de este episodio|Après cet épisode|Nach dieser Folge|Depois deste episódio
+In {} minutes|En {} minutos|Dans {} minutes|In {} Minuten|Em {} minutos
+In 1 minute|En 1 minuto|Dans 1 minute|In 1 Minute|Em 1 minuto
+Pauses in {} minutes|Se pausa en {} minutos|Pause dans {} minutes|Pausiert in {} Minuten|Pausa em {} minutos
+Stops after this one|Se detiene después de este|S’arrête après celui-ci|Stoppt nach diesem|Para depois deste
+Paused by the sleep timer|En pausa por el temporizador|Mis en pause par le minuteur|Vom Schlaftimer pausiert|Pausado pelo temporizador
+Stopped by the sleep timer|Detenido por el temporizador|Arrêté par le minuteur|Vom Schlaftimer beendet|Parado pelo temporizador
+Night mode|Modo noche|Mode nuit|Nachtmodus|Modo noturno
+Makes loud scenes quieter|Baja las escenas ruidosas|Baisse les scènes bruyantes|Macht laute Szenen leiser|Abaixa as cenas barulhentas
+Loud scenes are quieter now|Las escenas ruidosas suenan más bajo|Les scènes bruyantes sont plus douces|Laute Szenen sind jetzt leiser|As cenas barulhentas estão mais baixas
+Night mode is off|Modo noche desactivado|Mode nuit désactivé|Nachtmodus ist aus|Modo noturno desligado
+Playback stats|Datos de reproducción|Infos de lecture|Wiedergabeinfos|Dados da reprodução
+Picture in picture|Imagen en imagen|Image dans l’image|Bild im Bild|Picture-in-picture
+A small window on top of everything|Una ventanita encima de todo|Une petite fenêtre au-dessus de tout|Ein kleines Fenster über allem|Uma janelinha sobre tudo
+Opens a room for this title|Abre una sala para este título|Ouvre un salon pour ce titre|Öffnet einen Raum für diesen Titel|Abre uma sala para este título
+This browser can't play the video.|Este navegador no puede reproducir el vídeo.|Ce navigateur ne peut pas lire la vidéo.|Dieser Browser kann das Video nicht abspielen.|Este navegador não consegue reproduzir o vídeo.
+The video stopped loading. Go back and try again.|El vídeo dejó de cargar. Vuelve atrás e inténtalo de nuevo.|La vidéo ne charge plus. Revenez en arrière et réessayez.|Das Video lädt nicht weiter. Geh zurück und versuch es nochmal.|O vídeo parou de carregar. Volte e tente de novo.
+The subtitles couldn't be shown.|No se pudieron mostrar los subtítulos.|Les sous-titres n’ont pas pu être affichés.|Die Untertitel konnten nicht gezeigt werden.|Não foi possível mostrar as legendas.
+Your media server didn't allow the original ({}), so it is converting it.|Tu servidor no permitió el original ({}), así que lo convierte.|Votre serveur n’a pas permis l’original ({}), il le convertit donc.|Dein Server hat das Original nicht erlaubt ({}) und wandelt es um.|Seu servidor não permitiu o original ({}), então está convertendo.
+Play on a TV|Ver en una tele|Lire sur une télé|Auf einem Fernseher abspielen|Assistir numa TV
+Looking for TVs…|Buscando teles…|Recherche de télés…|Suche Fernseher…|Procurando TVs…
+No TV found. It has to be on, and on the same network as this device.|No se encontró ninguna tele. Tiene que estar encendida y en la misma red que este dispositivo.|Aucune télé trouvée. Elle doit être allumée et sur le même réseau que cet appareil.|Kein Fernseher gefunden. Er muss an sein und im selben Netz wie dieses Gerät.|Nenhuma TV encontrada. Ela precisa estar ligada e na mesma rede que este aparelho.
+TV on your network|Tele en tu red|Télé sur votre réseau|Fernseher in deinem Netz|TV na sua rede
+Apple TV and TVs that know AirPlay|Apple TV y teles con AirPlay|Apple TV et télés avec AirPlay|Apple TV und Fernseher mit AirPlay|Apple TV e TVs com AirPlay
+Someone else is watching there|Otra persona está viendo algo ahí|Quelqu’un d’autre y regarde|Dort schaut gerade jemand anderes|Outra pessoa está assistindo ali
+Starting…|Empezando…|Démarrage…|Startet…|Começando…
+Playing {}|Reproduciendo {}|Lit {}|Spielt {}|Reproduzindo {}
+Playing on {}|En {}|Sur {}|Läuft auf {}|Em {}
+Playing on {} screens|En {} pantallas|Sur {} écrans|Läuft auf {} Bildschirmen|Em {} telas
+On {}|En {}|Sur {}|Auf {}|Em {}
+Move here|Traer aquí|Continuer ici|Hierher holen|Trazer para cá
+Stop|Detener|Arrêter|Beenden|Parar
+Devices|Dispositivos|Appareils|Geräte|Aparelhos
+This device|Este dispositivo|Cet appareil|Dieses Gerät|Este aparelho
+Ready|Listo|Prêt|Bereit|Pronto
+Playing along|Reproduciendo a la vez|Lit en même temps|Spielt mit|Reproduzindo junto
+Play here|Reproducir aquí|Lire ici|Hier abspielen|Assistir aqui
+Play here?|¿Reproducir aquí?|Lire ici ?|Hier abspielen?|Assistir aqui?
+Not now|Ahora no|Pas maintenant|Jetzt nicht|Agora não
+Press play to start here|Pulsa reproducir para empezar aquí|Appuyez sur lecture pour commencer ici|Drück auf Abspielen, um hier zu starten|Toque em reproduzir para começar aqui
+Downloads|Descargas|Téléchargements|Downloads|Downloads
+Titles kept on this device|Títulos guardados en este dispositivo|Titres gardés sur cet appareil|Titel auf diesem Gerät|Títulos guardados neste aparelho
+Downloading. You find it under Settings, Downloads|Descargando. Lo encuentras en Ajustes, Descargas|Téléchargement en cours. Vous le trouverez dans Réglages, Téléchargements|Wird heruntergeladen. Du findest es unter Einstellungen, Downloads|Baixando. Você encontra em Ajustes, Downloads
+Download {}|Descargar {}|Télécharger {}|{} herunterladen|Baixar {}
+You're on mobile data, and this can use a lot of it.|Estás con datos móviles, y esto puede gastar muchos.|Vous êtes en données mobiles, et cela peut en consommer beaucoup.|Du bist über mobile Daten verbunden, und das kann viel verbrauchen.|Você está nos dados móveis, e isso pode gastar bastante.
+{}, with every language and subtitle|{}, con todos los idiomas y subtítulos|{}, avec toutes les langues et tous les sous-titres|{}, mit allen Sprachen und Untertiteln|{}, com todos os idiomas e legendas
+{}, with your usual language|{}, con tu idioma habitual|{}, avec votre langue habituelle|{}, in deiner üblichen Sprache|{}, com seu idioma de costume
+About {}|Unos {}|Environ {}|Etwa {}|Cerca de {}
+{} free on this device.|{} libres en este dispositivo.|{} libres sur cet appareil.|{} frei auf diesem Gerät.|{} livres neste aparelho.
+{} used, {} free.|{} usados, {} libres.|{} utilisés, {} libres.|{} belegt, {} frei.|{} usados, {} livres.
+{}% of {}|{} % de {}|{} % de {}|{} % von {}|{}% de {}
+Nothing yet. Open a title and press Download to keep it for when you have no internet.|Aún nada. Abre un título y pulsa Descargar para tenerlo cuando no haya internet.|Rien pour l’instant. Ouvrez un titre et appuyez sur Télécharger pour l’avoir sans internet.|Noch nichts. Öffne einen Titel und drück auf Herunterladen, um ihn ohne Internet zu haben.|Nada ainda. Abra um título e toque em Baixar para ter quando não houver internet.
+Remove from this device|Quitar de este dispositivo|Retirer de cet appareil|Von diesem Gerät entfernen|Remover deste aparelho
+Tap again to remove it|Toca otra vez para quitarlo|Touchez encore pour le retirer|Zum Entfernen nochmal tippen|Toque de novo para remover
+Tap again to cancel|Toca otra vez para cancelar|Touchez encore pour annuler|Zum Abbrechen nochmal tippen|Toque de novo para cancelar
+Open its page|Abrir su página|Ouvrir sa page|Seite öffnen|Abrir a página
+These are all here already|Ya están todos aquí|Ils sont déjà tous ici|Die sind alle schon hier|Já estão todos aqui
+New episodes|Episodios nuevos|Nouveaux épisodes|Neue Folgen|Episódios novos
+In original quality|En calidad original|En qualité originale|In Originalqualität|Em qualidade original
+In {}|En {}|En {}|In {}|Em {}
+New episodes come by themselves|Los episodios nuevos llegan solos|Les nouveaux épisodes arrivent tout seuls|Neue Folgen kommen von selbst|Os episódios novos chegam sozinhos
+New episodes don't come by themselves any more|Los episodios nuevos ya no llegan solos|Les nouveaux épisodes n’arrivent plus tout seuls|Neue Folgen kommen nicht mehr von selbst|Os episódios novos não chegam mais sozinhos
+When a new episode of {} comes out, Mizly downloads it to this device while it's open, and removes it a day after you've watched it. Not over mobile data, where Mizly can tell.|Cuando sale un episodio nuevo de {}, Mizly lo descarga en este dispositivo mientras está abierto, y lo quita un día después de que lo veas. No con datos móviles, si Mizly puede saberlo.|Quand un nouvel épisode de {} sort, Mizly le télécharge sur cet appareil tant qu’il est ouvert, et le retire un jour après que vous l’avez vu. Pas en données mobiles, quand Mizly peut le savoir.|Wenn eine neue Folge von {} erscheint, lädt Mizly sie auf dieses Gerät, solange es offen ist, und entfernt sie einen Tag, nachdem du sie gesehen hast. Nicht über mobile Daten, wo Mizly das erkennt.|Quando sai um episódio novo de {}, o Mizly baixa neste aparelho enquanto está aberto, e remove um dia depois de você assistir. Não nos dados móveis, quando o Mizly consegue saber.
+Mizly Control|Mando de Mizly|Télécommande Mizly|Mizly-Fernbedienung|Controle do Mizly
+All your media servers in one place|Todos tus servidores en un solo sitio|Tous vos serveurs au même endroit|Alle deine Medienserver an einem Ort|Todos os seus servidores num só lugar
+Continue with Plex|Continuar con Plex|Continuer avec Plex|Weiter mit Plex|Continuar com o Plex
+or connect|o conecta|ou connectez|oder verbinde|ou conecte
+Add your first server|Añade tu primer servidor|Ajoutez votre premier serveur|Füge deinen ersten Server hinzu|Adicione seu primeiro servidor
+Add a server|Añadir un servidor|Ajouter un serveur|Server hinzufügen|Adicionar um servidor
+Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here.|Conecta Plex, Jellyfin, Emby o Silo, y tus películas y series aparecen aquí.|Connectez Plex, Jellyfin, Emby ou Silo, et vos films et séries apparaissent ici.|Verbinde Plex, Jellyfin, Emby oder Silo, dann erscheinen hier deine Filme und Serien.|Conecte Plex, Jellyfin, Emby ou Silo, e seus filmes e séries aparecem aqui.
+Connect|Conectar|Connecter|Verbinden|Conectar
+Connected|Conectado|Connecté|Verbunden|Conectado
+Disconnect|Desconectar|Déconnecter|Trennen|Desconectar
+Tap again to disconnect|Toca otra vez para desconectar|Touchez encore pour déconnecter|Zum Trennen nochmal tippen|Toque de novo para desconectar
+Connect to {}|Conectar con {}|Se connecter à {}|Mit {} verbinden|Conectar ao {}
+Sign in with Plex|Entrar con Plex|Se connecter avec Plex|Mit Plex anmelden|Entrar com o Plex
+Approve Mizly on Plex's own site|Aprueba Mizly en la web de Plex|Approuvez Mizly sur le site de Plex|Erlaube Mizly auf der Seite von Plex|Aprove o Mizly no site do Plex
+With your {} username and password|Con tu usuario y contraseña de {}|Avec votre nom et mot de passe {}|Mit deinem Benutzernamen und Passwort von {}|Com seu usuário e senha do {}
+Server address|Dirección del servidor|Adresse du serveur|Serveradresse|Endereço do servidor
+The address you use at home works too|También vale la dirección que usas en casa|L’adresse que vous utilisez chez vous marche aussi|Die Adresse von zu Hause geht auch|O endereço que você usa em casa também funciona
+Address|Dirección|Adresse|Adresse|Endereço
+Username|Usuario|Nom d’utilisateur|Benutzername|Usuário
+Password|Contraseña|Mot de passe|Passwort|Senha
+Used once to sign in. Mizly doesn't keep it.|Se usa una vez para entrar. Mizly no la guarda.|Utilisé une fois pour la connexion. Mizly ne le garde pas.|Wird einmal zum Anmelden benutzt. Mizly behält es nicht.|Usada uma vez para entrar. O Mizly não guarda.
+Use a code instead|Usar un código|Utiliser un code|Stattdessen einen Code benutzen|Usar um código
+No typing of a password: Jellyfin on your phone or computer lets you in with a short code.|Sin escribir la contraseña: Jellyfin en tu móvil u ordenador te deja entrar con un código corto.|Sans taper de mot de passe : Jellyfin sur votre téléphone ou ordinateur vous laisse entrer avec un code court.|Ohne Passwort zu tippen: Jellyfin auf deinem Handy oder Computer lässt dich mit einem kurzen Code rein.|Sem digitar senha: o Jellyfin no seu celular ou computador deixa você entrar com um código curto.
+Fill in the server address first|Primero escribe la dirección del servidor|Indiquez d’abord l’adresse du serveur|Gib zuerst die Serveradresse ein|Preencha primeiro o endereço do servidor
+Open Jellyfin where you're signed in already, tap your picture, then Quick Connect, and enter|Abre Jellyfin donde ya has entrado, toca tu foto, luego Quick Connect, y escribe|Ouvrez Jellyfin là où vous êtes déjà connecté, touchez votre photo, puis Quick Connect, et entrez|Öffne Jellyfin, wo du schon angemeldet bist, tippe auf dein Bild, dann auf Quick Connect, und gib ein|Abra o Jellyfin onde você já entrou, toque na sua foto, depois em Quick Connect, e digite
+Waiting for you to approve it there…|Esperando a que lo apruebes allí…|En attente de votre approbation là-bas…|Wartet, bis du es dort erlaubst…|Esperando você aprovar por lá…
+Looking on your network…|Buscando en tu red…|Recherche sur votre réseau…|Sucht in deinem Netz…|Procurando na sua rede…
+On your network|En tu red|Sur votre réseau|In deinem Netz|Na sua rede
+Choose a server|Elige un servidor|Choisissez un serveur|Wähle einen Server|Escolha um servidor
+Your server|Tu servidor|Votre serveur|Dein Server|Seu servidor
+Shared with you|Compartido contigo|Partagé avec vous|Mit dir geteilt|Compartilhado com você
+Media servers|Servidores|Serveurs|Medienserver|Servidores
+Turned off|Desactivado|Désactivé|Ausgeschaltet|Desligado
+Sign in again|Entrar de nuevo|Se reconnecter|Neu anmelden|Entrar de novo
+Session expired for {}|La sesión de {} caducó|La session de {} a expiré|Die Anmeldung bei {} ist abgelaufen|A sessão de {} expirou
+Mizly isn't answering, so this may be out of date|Mizly no responde, así que esto puede no estar al día|Mizly ne répond pas, ceci n’est donc peut-être pas à jour|Mizly antwortet nicht, das hier ist also vielleicht veraltet|O Mizly não responde, então isto pode estar desatualizado
+{} isn't answering, so its titles are missing here|{} no responde, así que faltan sus títulos|{} ne répond pas, ses titres manquent donc ici|{} antwortet nicht, deshalb fehlen seine Titel hier|{} não responde, então faltam os títulos dele aqui
+{} couldn't play this, so it comes from {}|{} no pudo reproducirlo, así que viene de {}|{} n’a pas pu le lire, il vient donc de {}|{} konnte das nicht abspielen, also kommt es von {}|{} não conseguiu reproduzir, então vem de {}
+General|General|Général|Allgemein|Geral
+Appearance|Apariencia|Apparence|Aussehen|Aparência
+Theme, language, poster size, artwork colors|Tema, idioma, tamaño de los pósters, colores|Thème, langue, taille des affiches, couleurs|Design, Sprache, Postergröße, Farben|Tema, idioma, tamanho dos pôsteres, cores
+Theme|Tema|Thème|Design|Tema
+Themes|Temas|Thèmes|Designs|Temas
+Language|Idioma|Langue|Sprache|Idioma
+Of the menus|De los menús|Des menus|Der Menüs|Dos menus
+As on this device|Como en este dispositivo|Comme sur cet appareil|Wie auf diesem Gerät|Como neste aparelho
+Make your own|Crea el tuyo|Créez le vôtre|Mach dein eigenes|Crie o seu
+Your own|El tuyo|Le vôtre|Dein eigenes|O seu
+Background|Fondo|Fond|Hintergrund|Fundo
+Stays dark, because the words are white|Se queda oscuro, porque las letras son blancas|Reste sombre, car les mots sont blancs|Bleibt dunkel, weil die Schrift weiß ist|Fica escuro, porque as letras são brancas
+Buttons and highlights|Botones y resaltados|Boutons et accents|Knöpfe und Hervorhebungen|Botões e destaques
+Theme code|Código del tema|Code du thème|Design-Code|Código do tema
+Send this to a friend, or enter the one they sent you|Envíaselo a un amigo, o escribe el que te mandaron|Envoyez-le à un ami, ou entrez celui qu’on vous a envoyé|Schick ihn Freunden, oder gib den ein, den du bekommen hast|Envie a um amigo, ou digite o que mandaram para você
+Use this code|Usar este código|Utiliser ce code|Diesen Code benutzen|Usar este código
+Your new theme is on|Tu nuevo tema está puesto|Votre nouveau thème est en place|Dein neues Design ist an|Seu novo tema está ativo
+Colors from artwork|Colores de las imágenes|Couleurs des images|Farben aus den Bildern|Cores das imagens
+Tints the page to match what you're looking at|Tiñe la página según lo que ves|Teinte la page selon ce que vous regardez|Färbt die Seite passend zu dem, was du siehst|Colore a página conforme o que você vê
+Change featured titles by itself|Cambiar los destacados solo|Changer les titres à la une tout seul|Empfohlene Titel von selbst wechseln|Trocar os destaques sozinho
+The big picture on Home|La imagen grande de Inicio|La grande image de l’accueil|Das große Bild auf der Startseite|A imagem grande do Início
+Play trailers up there|Poner tráileres ahí arriba|Y lire les bandes-annonces|Dort Trailer abspielen|Passar trailers ali
+Without sound, where the media server has one|Sin sonido, si el servidor tiene uno|Sans le son, si le serveur en a une|Ohne Ton, wo der Server einen hat|Sem som, quando o servidor tem um
+Screensaver|Salvapantallas|Économiseur d’écran|Bildschirmschoner|Protetor de tela
+Artwork and the time, after three minutes without a button|Imágenes y la hora, tras tres minutos sin tocar nada|Images et heure, après trois minutes sans toucher à rien|Bilder und die Uhrzeit, nach drei Minuten ohne Tastendruck|Imagens e a hora, após três minutos sem apertar nada
+Video playback|Reproducción|Lecture vidéo|Videowiedergabe|Reprodução
+Quality, audio and subtitle language|Calidad, idioma del audio y de los subtítulos|Qualité, langue audio et des sous-titres|Qualität, Sprache von Ton und Untertiteln|Qualidade, idioma do áudio e das legendas
+Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.|Original empieza antes en casa. Alta es 1080p a 8 Mbps, Media 720p a 4, Baja 480p a 1,5.|Original démarre le plus vite chez vous. Haute : 1080p à 8 Mbps, Moyenne : 720p à 4, Basse : 480p à 1,5.|Original startet zu Hause am schnellsten. Hoch ist 1080p mit 8 Mbit/s, Mittel 720p mit 4, Niedrig 480p mit 1,5.|Original começa mais rápido em casa. Alta é 1080p a 8 Mbps, Média 720p a 4, Baixa 480p a 1,5.
+Audio language|Idioma del audio|Langue audio|Sprache des Tons|Idioma do áudio
+Used when a title has it|Se usa cuando el título lo tiene|Utilisée quand le titre l’a|Wird benutzt, wenn ein Titel sie hat|Usado quando o título tem
+Used when a title has them|Se usan cuando el título los tiene|Utilisés quand le titre les a|Werden benutzt, wenn ein Titel sie hat|Usadas quando o título tem
+Server's choice|Lo que elija el servidor|Choix du serveur|Wahl des Servers|Escolha do servidor
+Subtitle size|Tamaño de los subtítulos|Taille des sous-titres|Größe der Untertitel|Tamanho das legendas
+Subtitle color|Color de los subtítulos|Couleur des sous-titres|Farbe der Untertitel|Cor das legendas
+Styled subtitles, as in anime, keep their own look|Los subtítulos con estilo, como en el anime, conservan el suyo|Les sous-titres stylés, comme dans les animés, gardent leur apparence|Gestaltete Untertitel, wie in Anime, behalten ihr Aussehen|Legendas estilizadas, como em animes, mantêm o próprio visual
+Small|Pequeño|Petite|Klein|Pequeno
+Large|Grande|Grande|Groß|Grande
+Very large|Muy grande|Très grande|Sehr groß|Muito grande
+Huge|Enorme|Énorme|Riesig|Enorme
+White|Blanco|Blanc|Weiß|Branco
+Yellow|Amarillo|Jaune|Gelb|Amarelo
+Gray|Gris|Gris|Grau|Cinza
+Green|Verde|Vert|Grün|Verde
+Blue|Azul|Bleu|Blau|Azul
+Loud scenes are quieter, and voices easier to hear|Las escenas ruidosas suenan más bajo y las voces se oyen mejor|Les scènes bruyantes sont plus douces et les voix plus claires|Laute Szenen sind leiser, und Stimmen besser zu verstehen|Cenas barulhentas ficam mais baixas e as vozes mais claras
+Skip intros by itself|Saltar las intros solo|Passer les intros tout seul|Intros von selbst überspringen|Pular aberturas sozinho
+Where the server knows where one is. Not while watching together|Si el servidor sabe dónde está. No al ver juntos|Quand le serveur sait où elle est. Pas en regardant ensemble|Wo der Server weiß, wo es ist. Nicht beim gemeinsamen Schauen|Quando o servidor sabe onde fica. Não ao assistir juntos
+Controls|Controles|Commandes|Steuerung|Controles
+Player controls|Controles del reproductor|Commandes du lecteur|Steuerung des Players|Controles do player
+Reorder and hide|Ordenar y ocultar|Réorganiser et masquer|Ordnen und ausblenden|Ordenar e ocultar
+What opens first|Lo que se abre primero|Ce qui s’ouvre d’abord|Was zuerst aufgeht|O que abre primeiro
+Connections|Conexiones|Connexions|Verbindungen|Conexões
+Ask for titles you don't have, with Seerr|Pide títulos que no tienes, con Seerr|Demandez des titres que vous n’avez pas, avec Seerr|Wünsch dir Titel, die du nicht hast, mit Seerr|Peça títulos que você não tem, com o Seerr
+What's coming, from Sonarr and Radarr|Lo que viene, de Sonarr y Radarr|Ce qui arrive, de Sonarr et Radarr|Was kommt, aus Sonarr und Radarr|O que vem aí, do Sonarr e Radarr
+For a room that a friend made|Para una sala que hizo un amigo|Pour un salon créé par un ami|Für einen Raum von Freunden|Para uma sala que um amigo criou
+Switch, rename or add a PIN|Cambiar, renombrar o poner un PIN|Changer, renommer ou ajouter un code|Wechseln, umbenennen oder PIN setzen|Trocar, renomear ou pôr um PIN
+Add one for everyone who uses this device|Añade uno para cada persona que use este dispositivo|Ajoutez-en un par personne qui utilise cet appareil|Füge eins für alle hinzu, die dieses Gerät benutzen|Adicione um para cada pessoa que usa este aparelho
+Advanced|Avanzado|Avancé|Erweitert|Avançado
+Backup|Copia de seguridad|Sauvegarde|Sicherung|Backup
+Export settings|Exportar ajustes|Exporter les réglages|Einstellungen exportieren|Exportar ajustes
+Import settings|Importar ajustes|Importer les réglages|Einstellungen importieren|Importar ajustes
+Reset settings|Restablecer ajustes|Réinitialiser les réglages|Einstellungen zurücksetzen|Redefinir ajustes
+Reset|Restablecer|Réinitialiser|Zurücksetzen|Redefinir
+View logs|Ver registros|Voir les journaux|Protokolle ansehen|Ver registros
+What went wrong on this device|Lo que falló en este dispositivo|Ce qui a échoué sur cet appareil|Was auf diesem Gerät schiefging|O que deu errado neste aparelho
+Clear image cache|Vaciar la caché de imágenes|Vider le cache des images|Bildspeicher leeren|Limpar o cache de imagens
+Cleared|Vaciada|Vidé|Geleert|Limpo
+About|Acerca de|À propos|Über|Sobre
+Version, updates and licenses|Versión, actualizaciones y licencias|Version, mises à jour et licences|Version, Updates und Lizenzen|Versão, atualizações e licenças
+Source code|Código fuente|Code source|Quellcode|Código-fonte
+New version ready|Nueva versión lista|Nouvelle version prête|Neue Version bereit|Nova versão pronta
+Who's watching?|¿Quién va a ver?|Qui regarde ?|Wer schaut?|Quem está assistindo?
+Switch profile|Cambiar de perfil|Changer de profil|Profil wechseln|Trocar de perfil
+Add a profile|Añadir un perfil|Ajouter un profil|Profil hinzufügen|Adicionar um perfil
+Your profile|Tu perfil|Votre profil|Dein Profil|Seu perfil
+This is you|Este eres tú|C’est vous|Das bist du|Este é você
+Name|Nombre|Nom|Name|Nome
+Kids mode|Modo infantil|Mode enfants|Kindermodus|Modo infantil
+Kids|Niños|Enfants|Kinder|Crianças
+Turn off kids mode|Quitar el modo infantil|Quitter le mode enfants|Kindermodus beenden|Desligar o modo infantil
+Takes the parent's PIN|Pide el PIN de los padres|Demande le code des parents|Braucht die PIN der Eltern|Pede o PIN dos pais
+Enter the parent's PIN|Escribe el PIN de los padres|Entrez le code des parents|Gib die PIN der Eltern ein|Digite o PIN dos pais
+Delete|Borrar|Effacer|Löschen|Apagar
+Forgot the PIN?|¿Olvidaste el PIN?|Code oublié ?|PIN vergessen?|Esqueceu o PIN?
+Turn on|Activar|Activer|Einschalten|Ligar
+Remove this profile|Quitar este perfil|Retirer ce profil|Dieses Profil entfernen|Remover este perfil
+Tap again to remove this profile|Toca otra vez para quitar este perfil|Touchez encore pour retirer ce profil|Zum Entfernen nochmal tippen|Toque de novo para remover este perfil
+Your name|Tu nombre|Votre nom|Dein Name|Seu nome
+Make a room|Crear una sala|Créer un salon|Raum öffnen|Criar uma sala
+Room code|Código de la sala|Code du salon|Raumcode|Código da sala
+Join with a code|Entrar con un código|Rejoindre avec un code|Mit einem Code beitreten|Entrar com um código
+Join the room|Entrar en la sala|Rejoindre le salon|Dem Raum beitreten|Entrar na sala
+Back to Home|Volver a Inicio|Retour à l’accueil|Zurück zum Start|Voltar ao Início
+Go to Home|Ir a Inicio|Aller à l’accueil|Zum Start|Ir para o Início
+Back to your room|Volver a tu sala|Retour à votre salon|Zurück zu deinem Raum|Voltar à sua sala
+Start|Empezar|Commencer|Starten|Começar
+Starts when {} presses Start.|Empieza cuando {} pulse Empezar.|Commence quand {} appuie sur Commencer.|Startet, wenn {} auf Starten drückt.|Começa quando {} apertar Começar.
+Waiting for {}|Esperando a {}|En attente de {}|Warten auf {}|Esperando {}
+Waiting for {} to choose something.|Esperando a que {} elija algo.|En attente que {} choisisse quelque chose.|Warten, bis {} etwas auswählt.|Esperando {} escolher algo.
+Choose something to watch.|Elige algo para ver.|Choisissez quelque chose à regarder.|Wähl etwas zum Schauen.|Escolha algo para assistir.
+Choose something else|Elegir otra cosa|Choisir autre chose|Etwas anderes wählen|Escolher outra coisa
+Choose something|Elegir algo|Choisir quelque chose|Etwas wählen|Escolher algo
+Send the link to your friends, then start when everyone is here. They can also type this code.|Manda el enlace a tus amigos y empieza cuando estén todos. También pueden escribir este código.|Envoyez le lien à vos amis, puis commencez quand tout le monde est là. Ils peuvent aussi taper ce code.|Schick den Link an deine Freunde und starte, wenn alle da sind. Sie können auch diesen Code eintippen.|Mande o link aos seus amigos e comece quando todos chegarem. Eles também podem digitar este código.
+Just you so far|Solo tú por ahora|Vous seul pour l’instant|Bisher nur du|Só você por enquanto
+{} here|{} aquí|{} ici|{} hier|{} aqui
+{} (you)|{} (tú)|{} (vous)|{} (du)|{} (você)
+{} watching|{} viendo|{} regardent|{} schauen zu|{} assistindo
+Host|Anfitrión|Hôte|Gastgeber|Anfitrião
+I'm ready|Estoy listo|Je suis prêt|Ich bin bereit|Estou pronto
+Not ready yet|Aún no|Pas encore prêt|Noch nicht bereit|Ainda não
+Has it|Lo tiene|L’a|Hat es|Tem
+Doesn't have it|No lo tiene|Ne l’a pas|Hat es nicht|Não tem
+Looking for it|Lo está buscando|Le cherche|Sucht danach|Procurando
+Looking for it on your servers…|Buscándolo en tus servidores…|Recherche sur vos serveurs…|Wird auf deinen Servern gesucht…|Procurando nos seus servidores…
+Everyone has the remote|Todos tienen el mando|Tout le monde a la télécommande|Alle haben die Fernbedienung|Todos têm o controle
+Off: only you can play, pause and skip|No: solo tú puedes reproducir, pausar y saltar|Désactivé : vous seul pouvez lire, mettre en pause et avancer|Aus: Nur du kannst abspielen, pausieren und springen|Desligado: só você pode reproduzir, pausar e pular
+Invite|Invitar|Inviter|Einladen|Convidar
+Share link|Compartir enlace|Partager le lien|Link teilen|Compartilhar link
+Copy link|Copiar enlace|Copier le lien|Link kopieren|Copiar link
+Link copied. Send it to your friends|Enlace copiado. Mándaselo a tus amigos|Lien copié. Envoyez-le à vos amis|Link kopiert. Schick ihn deinen Freunden|Link copiado. Mande aos seus amigos
+Leave|Salir|Quitter|Verlassen|Sair
+This room has ended|Esta sala ha terminado|Ce salon est fermé|Dieser Raum ist beendet|Esta sala acabou
+Reconnecting…|Reconectando…|Reconnexion…|Verbindet neu…|Reconectando…
+Press play to join in|Pulsa reproducir para unirte|Appuyez sur lecture pour rejoindre|Drück auf Abspielen, um mitzumachen|Toque em reproduzir para entrar
+Chat|Chat|Discussion|Chat|Chat
+Close the chat|Cerrar el chat|Fermer la discussion|Chat schließen|Fechar o chat
+Say something|Di algo|Dites quelque chose|Sag etwas|Diga algo
+Send|Enviar|Envoyer|Senden|Enviar
+What shall we watch?|¿Qué vemos?|On regarde quoi ?|Was schauen wir?|O que vamos ver?
+Suggest something|Proponer algo|Proposer quelque chose|Etwas vorschlagen|Sugerir algo
+Pick|Elegir|Choisir|Wählen|Escolher
+{}, from {}|{}, de {}|{}, de {}|{}, von {}|{}, de {}
+from {}|de {}|de {}|von {}|de {}
+Request|Pedir|Demander|Wünschen|Pedir
+Request {}|Pedir {}|Demander {}|{} wünschen|Pedir {}
+Requested|Pedido|Demandé|Gewünscht|Pedido
+Popular now|Popular ahora|Populaire en ce moment|Gerade beliebt|Popular agora
+Not on your servers|No está en tus servidores|Pas sur vos serveurs|Nicht auf deinen Servern|Não está nos seus servidores
+Waiting for approval|Esperando aprobación|En attente d’approbation|Wartet auf Zustimmung|Esperando aprovação
+On its way|En camino|En route|Unterwegs|A caminho
+Declined|Rechazado|Refusé|Abgelehnt|Recusado
+English|Inglés|Anglais|Englisch|Inglês
+Japanese|Japonés|Japonais|Japanisch|Japonês
+Spanish|Español|Espagnol|Spanisch|Espanhol
+French|Francés|Français|Französisch|Francês
+German|Alemán|Allemand|Deutsch|Alemão
+Italian|Italiano|Italien|Italienisch|Italiano
+Portuguese|Portugués|Portugais|Portugiesisch|Português
+Korean|Coreano|Coréen|Koreanisch|Coreano
+Chinese|Chino|Chinois|Chinesisch|Chinês

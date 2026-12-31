@@ -28,8 +28,8 @@ function usePrefs(next: Prefs) { prefs = next; setPref("theme", next.theme) }
 function checkPrefs(from: unknown): Prefs {
   const yes = (v: unknown) => typeof v === "boolean", list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
-    theme: v => v in THEMES, poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
-    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, night: yes, trailers: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list, off: list,
+    theme: v => !!themeOf(v), poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
+    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, night: yes, trailers: yes, saver: yes, lang: v => v in TONGUES, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list, off: list,
     wordSize: v => WORD_SIZES.some(([s]) => s === v), wordColor: v => WORD_COLORS.some(([c]) => c === v),
     groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}

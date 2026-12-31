@@ -34,6 +34,10 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Night mode: loud scenes quieter, voices easier to hear
 - [x] Trailers from the media server playing in the banner on Home
 - [x] New episodes of a show downloaded by themselves, and removed once watched
+- [x] Rooms on a Mizly server: chat, reactions, and voting on what to watch
+- [x] Sixteen themes, and your own with a code to share
+- [x] A screensaver on TVs
+- [x] Menus in Spanish, French, German and Portuguese
 
 ## 1. Prove it on real devices
 
@@ -71,7 +75,7 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
-- [ ] Vote on what to watch, chat and reactions in a room
+- [ ] Chat, reactions and voting in rooms with a code too, which openwatch.party doesn't carry
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 
 ## 5. Many people

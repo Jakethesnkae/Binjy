@@ -62,7 +62,7 @@ function leaveRoom() {
   if (!room) return
   room.stop.abort(); clearInterval(room.beat); clearInterval(room.tick)
   if (room.club) { setDown(); if (!hosting) void shutClub() }
-  room = null; clocks.length = 0
+  room = null; clocks.length = 0; forgetTalk()
 }
 function roomOver(what = "This room has ended", then = "Ask for a new link, or go to your own Mizly.") {
   if (hosting?.room === room?.me.room) setHosting(null)
@@ -88,6 +88,7 @@ function heard(is: RoomView) {
     r.club ? openClubFilm() : openPlayer(is.title, {room: r.me.room}, roomPlace()).catch(playerFail)
   }
   dress(); state(); follow()
+  drawWishes(); heardTalk()
 }
 // Names, notes and who may press what, on top of the player.
 function dress() {

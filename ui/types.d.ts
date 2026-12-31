@@ -17,7 +17,7 @@ type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: nu
 type Watching = Card & {user: string, device: string, paused: boolean}
 
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
-  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean}
+  start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean, saver?: boolean, lang?: string}
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean, kids?: number}   // kids: up to which age, in a child's profile
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}
@@ -34,7 +34,7 @@ type Source = Partial<Tracks> & {server?: string, id?: string, room?: string, sm
 type Play = {play: string, way?: "direct" | "home" | "", url: string, direct?: string, base?: string, plex?: {timeline: string, ask?: string, ping?: string, stop?: string}, here?: boolean, told?: boolean, allowed?: Promise<boolean>, left?: "low" | "full", home?: {type: ServerType, id: string, tried: string[], at: string}, found?: Promise<string>, hls: boolean, how: string, why?: string, cant?: string, subs: boolean, pick?: {audio: number, sub: number}, broken?: (text: string) => void}
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
-type RoomView = {now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,
+type RoomView = {talk?: Said[], wishes?: Hoped[], now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,
   people: Person[], missing: string[], host: boolean, everyone: boolean, next?: {title: string, at: number} | null}
 type Room = {me: {room: string, member: string, name: string, host: string}, is: RoomView | null, take: number, stop: AbortController, beat?: number, tick?: number, soon?: number,
   jumped?: number, told?: number, leapt?: number, going?: boolean, refused?: boolean, names?: string, drawn?: string, club?: boolean}   // club: one with a code, kept by party.js

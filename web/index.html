@@ -15,15 +15,15 @@
 <section id="player" aria-label="Player" hidden>
   <video id="video" playsinline></video>
   <div class="busy-ring" aria-hidden="true"></div>
-  <div id="stats" aria-hidden="true" hidden></div>
+  <div id="stats" translate="no" aria-hidden="true" hidden></div>
   <div class="over">
-    <div class="bar"><button id="close" class="round"></button><span id="what"></span><div id="seats"></div><button id="share" class="main" hidden>Invite</button><button id="shrink" class="round" hidden></button></div>
+    <div class="bar"><button id="close" class="round"></button><span id="what" translate="no"></span><div id="seats"></div><button id="share" class="main" hidden>Invite</button><button id="chat" class="round" hidden></button><button id="shrink" class="round" hidden></button></div>
     <div class="foot">
       <p id="people" role="status"></p>
       <button id="jump" class="main" hidden></button>
       <div id="line"><input id="seek" type="range" min="0" max="0" step="any" value="0" aria-label="Position"><div id="marks" aria-hidden="true"></div><output id="peek" aria-hidden="true" hidden><i></i><span></span></output></div>
       <div class="under">
-        <div class="info"><b id="name"></b><small id="facts"></small><small id="time"></small><small id="how" hidden></small></div>
+        <div class="info"><b id="name" translate="no"></b><small id="facts"></small><small id="time"></small><small id="how" translate="no" hidden></small></div>
         <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
         <div class="tools">
           <button id="mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
@@ -35,7 +35,9 @@
 </section>
 <script src="/lib/hls-1.7.5.js"></script>
 <script src="/ui.js"></script>
+<script src="/words.js"></script>
 <script src="/player.js"></script>
+<script src="/saver.js"></script>
 <script src="/mpv.js"></script>
 <script src="/extras.js"></script>
 <script src="/home.js"></script>
@@ -43,6 +45,7 @@
 <script src="/menu.js"></script>
 <script src="/profiles.js"></script>
 <script src="/room.js"></script>
+<script src="/talk.js"></script>
 <script src="/party.js"></script>
 <script src="/remote.js"></script>
 <script src="/devices.js"></script>
@@ -51,6 +54,7 @@
 <script src="/seerr.js"></script>
 <script src="/watchlist.js"></script>
 <script src="/more-like.js"></script>
+<script src="/themes.js"></script>
 <script src="/calendar.js"></script>
 <script src="/downloads.js"></script>
 <script src="/admin.js"></script>
