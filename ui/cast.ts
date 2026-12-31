@@ -3,14 +3,14 @@
 type Cast = {id: string, name: string, how: "chromecast" | "dlna", taken: boolean, state?: Playing & {loading?: boolean}}
 let mayCast = false, casts: Cast[] = [], casting = false, askedCasts = 0, redrawCasts: (() => void) | null = null   // casting: whether something played on a TV when last asked
 /** What an iPhone's app does by itself, because Apple lets no page or server look around: it finds Chromecasts and opens the AirPlay list. */
-const native = (window as {mizlyCast?: {look(): void, airplay?(): void}}).mizlyCast
+const native = () => (window as {mizlyCast?: {look(): void, airplay?(): void}}).mizlyCast
 Object.assign(window, {mizlyCasts: (found: {id: string, name: string, model: string, address: string}[]) => mayCast && api("/api/cast/found", {found}).then(() => heedCasts(), () => {})})
 
 async function heedCasts(look = false) {
   if (!mayCast || TV) return
   askedCasts = performance.now()
-  if (look) native?.look()
-  const got = await api<{tvs: Cast[], looking: boolean}>("/api/cast" + (look && !native ? "?look" : "")).catch(() => null)
+  if (look) native()?.look()
+  const got = await api<{tvs: Cast[], looking: boolean}>("/api/cast" + (look && !native() ? "?look" : "")).catch(() => null)
   if (!got) return
   casts = got.tvs; casting = casts.some(c => c.state)
   devices = casts.filter(c => !c.taken).map(c => ({id: c.id, name: c.name, kind: "tv" as const, age: 0, heard: performance.now(), ...(c.state && {state: c.state})}))
@@ -36,7 +36,7 @@ function castMenu() {
     const key = JSON.stringify([casts.map(c => [c.id, c.name, c.state?.title, c.taken]), starting, performance.now() - began > 5000])
     if (key === drawn) return
     drawn = key
-    list.replaceChildren(...(native?.airplay ? [line({lead: pic("cast"), title: "AirPlay", sub: "Apple TV and TVs that know AirPlay", onclick: () => { menu.close(); native!.airplay!() }})] : []),
+    list.replaceChildren(...(native()?.airplay ? [line({lead: pic("cast"), title: "AirPlay", sub: "Apple TV and TVs that know AirPlay", onclick: () => { menu.close(); native()!.airplay!() }})] : []),
       ...casts.map(c => line({lead: pic("cast"), title: c.name, sub: c.id === starting ? "Starting…" : c.state ? `Playing ${c.state.title}` : c.taken ? "Someone else is watching there" : c.how === "chromecast" ? "Chromecast" : "TV on your network", onclick: () => {
         if (starting) return
         starting = c.id; redrawCasts?.()
