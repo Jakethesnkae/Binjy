@@ -49,7 +49,8 @@ async function speak() {
   const to = tongue()
   if (to === speaking) return
   if (to === "en" || speaking !== "en") return location.reload()
-  const lines = (await fetch("/lang.txt").then(r => r.ok ? r.text() : "")).split("\n"), at = lines[0]?.split("|").indexOf(to) ?? -1
+  const all = (window as {mizlyWords?: string}).mizlyWords ?? await fetch("/lang.txt").then(r => r.ok ? r.text() : "")   // apps on TVs bring it along
+  const lines = all.split("\n"), at = lines[0]?.split("|").indexOf(to) ?? -1
   if (at < 1) return
   exact = new Map(); loose = []
   for (const line of lines.slice(1)) {
