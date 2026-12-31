@@ -469,3 +469,7 @@ Type this at plex.tv/link, on your phone or computer|Escribe esto en plex.tv/lin
 Mizly goes on by itself once Plex says yes|Mizly sigue solo en cuanto Plex diga que sí|Mizly continue tout seul dès que Plex dit oui|Mizly macht von selbst weiter, sobald Plex zustimmt|O Mizly continua sozinho assim que o Plex disser sim
 Match the TV's refresh rate|Ajustar la frecuencia del televisor|Adapter la fréquence de la TV|Bildrate des Fernsehers anpassen|Ajustar a frequência da TV
 Smoother movement. The picture can go black for a moment when a film starts|Movimiento más fluido. La imagen puede quedar en negro un momento al empezar|Mouvements plus fluides. L'image peut devenir noire un instant au début|Flüssigere Bewegungen. Das Bild kann beim Start kurz schwarz werden|Movimento mais suave. A imagem pode ficar preta por um momento no início
+Someone else|Otra persona|Quelqu'un d'autre|Jemand anderes|Outra pessoa
+Who are you?|¿Quién eres?|Qui êtes-vous ?|Wer bist du?|Quem é você?
+Let me in|Entrar|Entrer|Rein|Entrar
+Back to everyone|Volver a todos|Retour à tout le monde|Zurück zu allen|Voltar a todos

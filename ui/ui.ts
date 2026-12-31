@@ -747,19 +747,36 @@ function nearby(kind?: ServerType) {
     OWN.near().then(async found => {
       const [{near}, {connections}] = await Promise.all([api<{near: (Near & {name: string})[]}>("/api/connect/near", {found}), api<{connections: Server[]}>("/api/connections")])
       const fresh = near.filter(n => (!kind || n.type === kind) && !connections.some(c => c.mine && (c.url === n.address || !!n.id && c.url.endsWith(`.${n.id}.home.mizly`))))
-      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => connectForm(n.type, n.address, n.name)})))] : []))
+      box.replaceChildren(...(fresh.length ? [el("div", {className: "head"}, el("h2", {}, "On your network")), group(...fresh.map(n => line({lead: badge(n.type), title: n.name, sub: KINDS[n.type][0], onclick: () => meet(n)})))] : []))
     }).catch(() => box.replaceChildren())
   }
   return box
 }
-function connectForm(kind: ServerType, at = "", name = "") {   // name: of one that was found, so nobody has to know its address
+async function enter(type: ServerType, address: string, username: string, password: string) {
+  const there = await HOME?.who(address).catch(() => null)   // Mizly itself may be somewhere else
+  await api("/api/connect", {type, address, home: there?.id, username, password})
+  forgetHome(); location.hash === "#/" ? route() : location.hash = "#/"
+}
+/** A server that was found at home. It says who watches there, so most people only type a password. */
+async function meet(n: Near & {name: string}) {
+  const {people} = await api<{people: {name: string, open: boolean}[]}>("/api/connect/people", {address: n.address}).catch(() => ({people: []}))
+  const page = (...kids: Kid[]) => show(bar(n.name, "#/connect"), el("div", {className: "meet"}, ...kids))
+  const code = n.type === "jellyfin" ? [el("button", {type: "button", onclick: () => quickConnect(n.address).catch(e => toast(reason(e)))}, icon("keys"), "Use a code instead")] : []
+  const everyone = () => page(el("h2", {}, "Who's watching?"), el("div", {className: "faces"},
+    ...people.map(p => el("button", {type: "button", onclick: () => p.open ? enter(n.type, n.address, p.name, "").catch(() => ask(p.name)) : ask(p.name)}, avatar(p.name), el("b", {translate: false}, p.name))),
+    el("button", {type: "button", onclick: () => ask()}, el("i", {className: "badge plain"}, icon("plus")), el("b", {}, "Someone else"))), ...code)
+  const ask = (name = "") => {
+    const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Mizly doesn't keep it.")
+    page(name ? avatar(name) : badge(n.type), el("h2", {translate: !name}, name || "Who are you?"), form([...(name ? [] : [who]), password], "Let me in", () => enter(n.type, n.address, name || who.input.value, password.input.value)),
+      ...(people.length ? [el("button", {type: "button", onclick: everyone}, "Back to everyone")] : code));
+    (name ? password : who).input.focus()
+  }
+  people.length ? everyone() : ask()
+}
+function connectForm(kind: ServerType, at = "") {
   const address = field("Server address", {value: at, placeholder: "192.168.1.20:8096", autocapitalize: "none", inputMode: "url"}, kind === "silo" ? "The port Silo uses for Jellyfin apps, 8096 unless you changed it" : HOME ? `The address you use at home works too${OWN ? "" : ". If your browser asks to look on your network, choose Allow"}` : "The address you open it at in a browser")
   const who = field("Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Mizly doesn't keep it.")
-  show(bar(`Connect to ${name || KINDS[kind][0]}`, "#/connect"), form([...(name ? [] : [address]), who, password], "Connect", async () => {
-    const there = await HOME?.who(address.input.value).catch(() => null)   // Mizly itself may be somewhere else
-    await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
-    forgetHome(); location.hash = "#/"
-  }), ...(kind === "jellyfin" ? [quick()] : []), ...(at ? [] : [nearby(kind)]))
+  show(bar(`Connect to ${KINDS[kind][0]}`, "#/connect"), form([address, who, password], "Connect", () => enter(kind, address.input.value, who.input.value, password.input.value)), ...(kind === "jellyfin" ? [quick()] : []), ...(at ? [] : [nearby(kind)]))
   function quick() {
     const note = el("p", {role: "status"}), button = el("button", {type: "button", onclick: async () => {
       if (!address.input.value.trim()) { note.className = "bad"; note.textContent = "Fill in the server address first"; return address.input.focus() }

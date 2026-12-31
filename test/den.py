@@ -34,6 +34,7 @@ class H(BaseHTTPRequestHandler):
             s.send_response(200);s.send_header('Content-Type','image/jpeg');s.send_header('Content-Length',str(len(TILE)));s.end_headers();s.wfile.write(TILE);return
         if p.endswith('/LocalTrailers'):return s.j([trailer])
         if p.endswith('/SpecialFeatures'):return s.j([{**trailer,"Id":N[0]+"extra","Name":"The pier at night","Type":"Video","ExtraType":"DeletedScene"}] if 'f1' in p else [])
+        if p=='/Users/Public':return s.j([{"Name":"Ann","HasPassword":True},{"Name":"Den kids","HasPassword":False}])
         if p=='/ping':return s.j({"status":"OK"})
         if p.startswith('/api/v3/'):
             if s.headers.get('X-Api-Key')!='key':return s.j({},401)
