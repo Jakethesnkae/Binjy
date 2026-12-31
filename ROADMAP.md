@@ -23,6 +23,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Films fill the screen, and a small window keeps playing outside the app
 - [x] Pictures while skipping, ratings, trailers, a calendar from Sonarr and Radarr, and kids mode
 - [x] Downloads in the phone and desktop apps, to watch without internet
+- [x] Playing on a TV without Mizly: Chromecast and DLNA from the apps, and AirPlay from an iPhone
 
 ## 1. Prove it on real devices
 

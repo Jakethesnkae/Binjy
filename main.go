@@ -65,6 +65,7 @@ type App struct {
 	pins       map[string]*plexPin
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
+	casts      *casts    // inside an app: the TVs at home
 	shelf      *shelf    // inside an app: what's downloaded
 	pages      *newPages // inside an app: newer pages than its own. Elsewhere: a copy of them for the apps
 }
@@ -421,7 +422,7 @@ func (a *App) routes() http.Handler {
 	}))
 
 	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
-		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil}, nil
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil, "cast": a.casts != nil}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -443,6 +444,7 @@ func (a *App) routes() http.Handler {
 
 	a.seerrRoutes(mux)
 	a.downloadRoutes(mux)
+	a.castRoutes(mux)
 	mux.Handle("GET /api/calendar", a.member(a.calendar))
 	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))

@@ -86,6 +86,12 @@ media servers, so a title without one stays hidden. Settings, requests, trailers
 
 It guards what's in Mizly, not the rest of the device. Someone who forgets the PIN has to install the app again.
 
+## Playing on a TV without Mizly
+
+The button with the TV on it, in the player of the phone and desktop apps, finds Chromecasts and TVs that take films over DLNA (most from Samsung, LG and Sony) on the same network.
+The film goes on there from the same place, and *Mizly Control* pauses, skips and picks the language. The TV gets it straight from the media server; what it can't play is converted there. Two cases go
+through the device with Mizly on it instead, so that has to stay on: a DLNA TV with a media server on https, and a DLNA TV with a film that has to be converted. Downloads play on a TV from their server, not from the device.
+
 ## Downloads
 
 The apps for phones and computers can keep movies, episodes and whole seasons on the device: **Download** on a title's page, and Settings, Downloads for what's there. They play without internet, show up on Home as

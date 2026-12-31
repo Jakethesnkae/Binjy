@@ -29,7 +29,7 @@ let devices: Device[] = [], line_: AbortController | null = null, speed = 1, tog
 const others = () => devices.filter(d => d.id !== thisDevice.id)
 const placeOf = (d: Device) => { const s = d.state!; return Math.min(s.length || Infinity, s.at + (s.paused ? 0 : (d.age + performance.now() - d.heard) / 1000 * s.rate)) }
 const partners = () => together_ ? others().filter(d => d.state?.group === together_) : []
-const tellTo = (to: Device[], order: Order) => to.length ? api("/api/devices/do", {to: to.map(d => d.id), order}).catch(e => toast(reason(e))) : null
+const tellTo = (to: Device[], order: Order) => to.length ? api(alone() ? "/api/cast/do" : "/api/devices/do", {to: to.map(d => d.id), order}).catch(e => toast(reason(e))) : null
 /** What someone does here, the other screens of the group do too. */
 const share = (order: Order) => { settled = performance.now() + 2500; if (!room) tellTo(partners(), order) }
 let settled = 0   // until then the others may still be on their way to the same place
@@ -176,8 +176,8 @@ let remote: {device: string, box: HTMLDialogElement, fresh(): void} | null = nul
 const elsewhere = () => others().filter(d => d.state)
 function drawDevices() {
   const button = $("devices"), playing = elsewhere(), control = $("control")
-  button.hidden = !others().length || !!room
-  button.replaceChildren(icon("cast"), ...(partners().length ? [el("span", {}, `${partners().length + 1} screens`)] : [])); button.ariaLabel = button.title = "Devices"
+  button.hidden = !!room || !(mayCast ? watching : others().length)
+  button.replaceChildren(icon("cast"), ...(partners().length ? [el("span", {}, `${partners().length + 1} screens`)] : [])); button.ariaLabel = button.title = mayCast ? "Play on a TV" : "Devices"
   control.hidden = TV || !playing.length || !!remote
   if (playing.length) control.replaceChildren(icon("cast"), el("span", {}, el("b", {}, playing[0].state!.title), el("small", {}, playing.length > 1 ? `Playing on ${playing.length} screens` : `Playing on ${playing[0].name}`)))
   redrawMenu?.(); remote?.fresh()
@@ -205,7 +205,7 @@ function openRemote(first?: string) {
     const at = el("span"), left = el("span"), button = el("button", {type: "button", className: "round main big", onclick: () => go({do: state().paused ? "play" : "pause", at: placeOf(where())})})
     const jump = (by: number) => go({do: "seek", at: Math.max(0, Math.min(state().length || Infinity, placeOf(where()) + by))})
     const pick = (label: string, choices: [string | number, string][], value: () => string | number, act: (v: string) => void) => { const c: HTMLSelectElement = el("select", {className: "set", ariaLabel: label, onchange: (): void => act(c.value)}, ...choices.map(([v, text]) => el("option", {value: v}, text))); return {row: option(label, "", c), show: () => { if (document.activeElement !== c) c.value = String(value()) }} }
-    const picks = [pick("Speed", SPEEDS.map(v => [v, v === 1 ? "Normal" : v + "×"]), () => state().rate, v => go({do: "rate", to: +v})), pick("Quality", QUALITY, () => state().quality, v => tellTo([where()], {do: "quality", to: +v})),
+    const picks = [...(mayCast ? [] : [pick("Speed", SPEEDS.map(v => [v, v === 1 ? "Normal" : v + "×"]), () => state().rate, v => go({do: "rate", to: +v}))]), pick("Quality", QUALITY, () => state().quality, v => tellTo([where()], {do: "quality", to: +v})),
       ...(s.sounds.length > 1 ? [pick("Audio", s.sounds, () => state().audio ?? "", v => tellTo([where()], {do: "tracks", audio: v}))] : []), ...(s.texts.length ? [pick("Subtitles", [["", "Off"], ...s.texts], () => state().sub ?? "", v => tellTo([where()], {do: "tracks", sub: v || null}))] : [])]
     const clocks = () => { const p = dragging ? +line.value : placeOf(where()); if (!dragging) line.value = String(p); at.textContent = clock(p); left.textContent = "-" + clock(Math.max(0, state().length - p)); line.style.setProperty("--at", String(state().length ? p / state().length : 0)) }
     update = () => { clocks(); const still = state().paused; button.replaceChildren(icon(still ? "play" : "pause")); button.ariaLabel = still ? "Play" : "Pause"; if (document.activeElement !== loud) loud.value = String(state().volume); loud.style.setProperty("--at", loud.value); picks.forEach(p => p.show()) }
@@ -229,5 +229,4 @@ async function obeyHere(s: Playing) {
   await openPlayer(titleOf(i), {server: s.server, id: s.id, audio: s.audio, sub: s.sub}, s.at, i)
 }
 $("control").onclick = () => openRemote()
-$("devices").onclick = devicesMenu
-drawDevices()
+$("devices").onclick = () => mayCast ? castMenu() : devicesMenu()

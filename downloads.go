@@ -597,8 +597,6 @@ func (s *shelf) over(d *download, f *os.File, why string) error {
 	return nil
 }
 
-var streamLine = regexp.MustCompile(`(?m)^#EXT-X-STREAM-INF`)
-
 // loadSmaller has the media server convert it, and puts the pieces it makes behind each other. That can't go on later, so it starts over when the app was closed.
 func (s *shelf) loadSmaller(ctx context.Context, on Adapter, d *download) error {
 	play, err := on.Play(ctx, Want{User: d.User, ID: d.Item.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Kbps, Device: "mizly-download~" + rand.Text() + ".web"})
@@ -609,56 +607,9 @@ func (s *shelf) loadSmaller(ctx context.Context, on Adapter, d *download) error 
 		return s.loadWhole(ctx, on, d, on.Conn().URL+play.Entry)
 	}
 	defer func() { on.Stop(context.WithoutCancel(ctx), play) }()
-	c := on.Conn()
-	base, err := url.Parse(c.URL + play.Entry)
+	list, err := openPieces(ctx, on, play)
 	if err != nil {
 		return err
-	}
-	get := func(at *url.URL, wait time.Duration) (*http.Response, error) {
-		if at.Host != base.Host || at.Scheme != base.Scheme { // the sign-in goes along
-			return nil, userError("The server sent this somewhere else")
-		}
-		ctx, cancel := context.WithTimeout(ctx, wait)
-		h := on.Headers(play.Device)
-		h.Set("Accept", "*/*")
-		res, err := send(ctx, c.client(), "GET", at.String(), h, nil)
-		if err != nil {
-			cancel()
-			return nil, err
-		}
-		if res.StatusCode != 200 {
-			res.Body.Close()
-			cancel()
-			return nil, statusError(res.StatusCode)
-		}
-		res.Body = closing{res.Body, cancel}
-		return res, nil
-	}
-	list := func(at *url.URL) (string, error) {
-		res, err := get(at, time.Minute)
-		if err != nil {
-			return "", err
-		}
-		defer res.Body.Close()
-		raw, err := io.ReadAll(limited(res.Body))
-		return strings.ReplaceAll(string(raw), "\r\n", "\n"), err
-	}
-	text, err := list(base)
-	if err != nil {
-		return err
-	}
-	if streamLine.MatchString(text) {
-		for _, line := range strings.Split(text, "\n") {
-			if line != "" && !strings.HasPrefix(line, "#") {
-				if base, err = base.Parse(line); err != nil {
-					return err
-				}
-				if text, err = list(base); err != nil {
-					return err
-				}
-				break
-			}
-		}
 	}
 	f, err := os.OpenFile(s.path(d, d.File), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -668,67 +619,41 @@ func (s *shelf) loadSmaller(ctx context.Context, on Adapter, d *download) error 
 	s.mu.Lock()
 	d.Have = 0
 	s.mu.Unlock()
-	pinged := time.Now()
-	for done := 0; ; {
-		var parts []string
-		for _, line := range strings.Split(text, "\n") {
-			if m := uriInLine.FindStringSubmatch(line); m != nil && strings.HasPrefix(line, "#EXT-X-MAP") {
-				parts = append(parts, m[1])
-			} else if line != "" && !strings.HasPrefix(line, "#") {
-				parts = append(parts, line)
-			}
-		}
-		before := done
-		for ; done < len(parts); done++ {
-			at, err := base.Parse(parts[done])
-			if err != nil {
-				return err
-			}
-			for try := 0; ; try++ {
-				from, start := int64(0), d.Have
-				if from, err = f.Seek(0, io.SeekCurrent); err != nil {
-					return err
-				}
-				var res *http.Response
-				if res, err = get(at, 3*time.Minute); err == nil {
-					err = s.write(d, f, res.Body)
-					res.Body.Close()
-				}
-				if err == nil {
-					break
-				}
-				if try == 3 || ctx.Err() != nil || errors.Is(err, errNoSpace) {
-					return err
-				}
-				if bad := errors.Join(f.Truncate(from), seekTo(f, from)); bad != nil { // half a piece
-					return bad
-				}
-				s.mu.Lock()
-				d.Have = start
-				s.mu.Unlock()
-				time.Sleep(time.Second)
-			}
-			s.mu.Lock()
-			d.Size = d.Have * int64(len(parts)) / int64(done+1) // what it will be about
-			s.mu.Unlock()
-			if time.Since(pinged) > 20*time.Second {
-				on.Ping(ctx, play)
-				pinged = time.Now()
-			}
-		}
-		if strings.Contains(text, "#EXT-X-ENDLIST") {
+	for {
+		at, err := list.next(ctx)
+		if err == io.EOF {
 			break
 		}
-		if before == done {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(3 * time.Second):
-			}
-		}
-		if text, err = list(base); err != nil {
+		if err != nil {
 			return err
 		}
+		for try := 0; ; try++ {
+			from, start := int64(0), d.Have
+			if from, err = f.Seek(0, io.SeekCurrent); err != nil {
+				return err
+			}
+			var res *http.Response
+			if res, err = list.get(ctx, at, 3*time.Minute); err == nil {
+				err = s.write(d, f, res.Body)
+				res.Body.Close()
+			}
+			if err == nil {
+				break
+			}
+			if try == 3 || ctx.Err() != nil || errors.Is(err, errNoSpace) {
+				return err
+			}
+			if bad := errors.Join(f.Truncate(from), seekTo(f, from)); bad != nil { // half a piece
+				return bad
+			}
+			s.mu.Lock()
+			d.Have = start
+			s.mu.Unlock()
+			time.Sleep(time.Second)
+		}
+		s.mu.Lock()
+		d.Size = d.Have * int64(len(list.parts)) / int64(list.at) // what it will be about
+		s.mu.Unlock()
 	}
 	if d.Have == 0 {
 		return statusError(502)
@@ -740,13 +665,6 @@ func (s *shelf) loadSmaller(ctx context.Context, on Adapter, d *download) error 
 }
 
 func seekTo(f *os.File, at int64) error { _, err := f.Seek(at, io.SeekStart); return err }
-
-type closing struct {
-	io.ReadCloser
-	then func()
-}
-
-func (c closing) Close() error { defer c.then(); return c.ReadCloser.Close() }
 
 // ---------- what each kind of server says to it
 

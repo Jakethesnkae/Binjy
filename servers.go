@@ -31,7 +31,7 @@ type Want struct {
 	User                   string // whose account asks
 	ID, Audio, Sub, Device string
 	Kbps                   int      // 0 for the original, whatever its size
-	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
+	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4. "nothing" means it couldn't play the file itself
 	Draw                   bool     // the browser draws text subtitles itself
 	Extra                  bool     // a trailer: nobody goes on with one later
 	On                     string   // which of Mizly's apps asks: a key of screens
@@ -1187,7 +1187,7 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 			}
 		}
 	}
-	untouched := playable && !burn && small
+	untouched := playable && !burn && small && !w.can("nothing")
 	plays := audioCodec == "aac" || audioCodec == "mp3" || w.can(audioCodec)
 	first := w.Audio == "" && (audioNow == "" || audioNow == firstAudio) || w.Audio == firstAudio || firstAudio == "" // browsers only play the first
 	original := untouched && plays && first && (media.Container == "mp4" || media.Container == "mkv" && w.can("mkv:"+media.VideoCodec))
@@ -1439,6 +1439,9 @@ func (e *EmbyFamily) browserProfile(w Want) object {
 	}
 	if len(mkv) > 0 {
 		direct = append(direct, object{"Type": "Video", "Container": "mkv", "VideoCodec": strings.Join(mkv, ","), "AudioCodec": audio})
+	}
+	if w.can("nothing") {
+		direct = []object{}
 	}
 	hls := object{"Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": w.among("aac,mp3", "ac3", "eac3"),
 		"MaxAudioChannels": "6", "MinSegments": 1, "SegmentLength": 3, "BreakOnNonKeyFrames": false}
