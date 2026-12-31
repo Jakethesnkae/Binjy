@@ -28,7 +28,7 @@ try:
     app=bg(T+'/mizly',env={**os.environ,'MIZLY_LOCAL':'1','DATA_DIR':T+'/data','MIZLY_PAGES':'http://127.0.0.1:9/'},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
     at=app.stdout.readline().split()[1];base=re.match(r'https?://[^/]+',at)[0]
     with sync_playwright() as w:
-        b=w.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+        b=w.chromium.launch(executable_path=os.environ.get('CHROME') or shutil.which('google-chrome'))
         def fresh(**k):
             global page
             page=b.new_context(viewport={'width':1280,'height':720},**k).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);return page
