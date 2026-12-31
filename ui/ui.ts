@@ -803,7 +803,8 @@ async function startPlex(want?: {page: string, address?: string}) {
   const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once Plex says yes"), opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent)   // older apps would show Plex's page over this one
   show(bar("Connect to Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {},
     ...(opens ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Sign in with Plex")] : []),
-    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()), says)))
+    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()),
+    ...(opens && page ? [el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "plain"}, icon("link"), "Open plex.tv/link")] : []), says)))
   const look = async () => {
     if (!says.isConnected) return
     try { for (const k of keys) if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(k))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${k}`) : undefined }

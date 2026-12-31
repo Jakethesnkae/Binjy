@@ -26,6 +26,8 @@ try:
         c.route('https://app.plex.tv/**',lambda r:r.fulfill(body='Plex'))
         with c.expect_page() as other:g.click('text=Sign in with Plex')
         ok('Plex opens in the browser, and the app stays',other.value.url.startswith('https://app.plex.tv/auth#?clientID=mizly-') and 'code=longcode123' in other.value.url and g.url.startswith(base),other.value.url)
+        with c.expect_page() as other:g.click('text=Open plex.tv/link')
+        ok('and the page for the letters too',other.value.url=='https://plex.tv/link',other.value.url)
         g.wait_for_timeout(4500);ok('it keeps asking',asked[0]>=2,asked[0]);approved[0]=True
         g.wait_for_selector('text=Shed');ok('and goes on once it is approved',True)
         approved[0]=False;g.goto(base+'/#/settings/profiles');g.wait_for_selector('text=Shed',state='detached');g.wait_for_selector('.titlebar');g.wait_for_timeout(500);g.evaluate("void startPlex({page:'settings/profiles'})");g.wait_for_selector('text=ABCD')
