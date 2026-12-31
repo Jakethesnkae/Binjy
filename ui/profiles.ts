@@ -70,7 +70,7 @@ SETTINGS.profiles = async () => {
   const kids = () => {
     const age = el("select", {className: "set", ariaLabel: "Shows titles rated for"}, ...AGES.map(([n, text]) => el("option", {value: n}, text))), pin = pinField(all.parent ? "The one you chose for kids mode before" : "4 digits that your child doesn't know. It's needed to leave this profile")
     pin.input.required = true
-    const box = sheet("Kids mode", el("p", {}, `Makes ${nameOf(mine)} a child's profile. It only shows what's rated for the age you choose. Titles without a rating stay hidden, and so do settings, requests and watch parties.`),
+    const box = sheet("Kids mode", el("p", {}, `Makes ${mine.name || "this"} a child's profile. It only shows what's rated for the age you choose. Titles without a rating stay hidden, and so do settings, requests and watch parties.`),
       form([el("label", {}, "Shows titles rated for", age), pin], "Turn on", async () => { await api("/api/profiles/kids", {age: +age.value, pin: pin.input.value}); box.close(); goOn() }))
   }
   return () => show(top, el("p", {className: "lead"}, "Everyone has their own servers, Continue Watching and settings. With more than one profile, Mizly asks who's watching when it opens."),

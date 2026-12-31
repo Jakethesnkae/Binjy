@@ -168,7 +168,8 @@ type Connection struct {
 	// account is the Plex account of whoever uses this, or nil.
 	account *Connection
 	// Machine is what a Plex server calls itself. Only the apps keep it, because their network changes.
-	Machine string `json:"machine,omitempty"`
+	Machine string            `json:"machine,omitempty"`
+	files   http.RoundTripper // for what's on this device
 }
 
 func (c *Connection) Conn() *Connection { return c }
@@ -217,6 +218,9 @@ type Track struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
 	Default bool   `json:"default"`
+	// From is where subtitles are that aren't inside the film, on their server.
+	From  string `json:"from,omitempty"`
+	codec string
 }
 
 type Episode struct {
@@ -391,6 +395,9 @@ type Adapter interface {
 	Remember(ctx context.Context, play *Play, at Place, state string) error
 	// Looks finds the small pictures of a title.
 	Looks(ctx context.Context, id string) (*Looks, error)
+	// These two are for keeping a title on a device: whether the owner allows it, and where the file is.
+	MayDownload(context.Context) (bool, error)
+	Original(ctx context.Context, id string) (string, error)
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -451,6 +458,9 @@ func publicAddress(ip netip.Addr) bool {
 }
 
 func (c *Connection) client() *http.Client {
+	if c.files != nil {
+		return &http.Client{Transport: c.files}
+	}
 	if id, at := c.home(); id != "" {
 		return &http.Client{Transport: throughApp{c.user, c.Type, id, at}, CheckRedirect: outside.CheckRedirect}
 	}
@@ -1028,7 +1038,10 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 					out.File.Range = fmt.Sprintf("Dolby Vision %d", t.DOVIProfile)
 				}
 			}
-			track := Track{ID: t.ID.String(), Label: t.ExtendedDisplayTitle, Default: t.Selected, Lang: t.LanguageCode}
+			track := Track{ID: t.ID.String(), Label: t.ExtendedDisplayTitle, Default: t.Selected, Lang: t.LanguageCode, codec: t.Codec}
+			if t.StreamType == 3 {
+				track.From = t.Key
+			}
 			if track.Label == "" {
 				track.Label = t.DisplayTitle
 			}
@@ -1663,7 +1676,13 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		source := i.MediaSources[0]
 		is := func(d *int, n int) bool { return d != nil && *d == n }
 		for _, t := range source.MediaStreams {
-			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language}
+			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language, codec: t.Codec}
+			if t.Type == "Subtitle" && t.IsExternal {
+				track.From = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.%s", id, source.ID, t.Index, map[string]string{"ass": "ass", "ssa": "ass", "vtt": "vtt", "webvtt": "vtt"}[t.Codec])
+				if strings.HasSuffix(track.From, ".") {
+					track.From += "srt"
+				}
+			}
 			if track.Label == "" {
 				track.Label = t.Language
 			}

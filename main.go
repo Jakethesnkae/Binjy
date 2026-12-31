@@ -65,6 +65,7 @@ type App struct {
 	pins       map[string]*plexPin
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
+	shelf      *shelf    // inside an app: what's downloaded
 	pages      *newPages // inside an app: newer pages than its own. Elsewhere: a copy of them for the apps
 }
 
@@ -370,12 +371,19 @@ func (a *App) routes() http.Handler {
 	}))
 	mux.Handle("GET /api/item", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		id := r.URL.Query().Get("id")
+		here := a.shelf.find(u, r.URL.Query().Get("server"), id)
 		on, err := u.all.find(r.URL.Query().Get("server"), id)
 		if err != nil {
+			if here != nil {
+				return a.shelf.stored(here), nil
+			}
 			return nil, err
 		}
 		item, err := on.Item(r.Context(), id)
 		if err != nil {
+			if here != nil { // without internet, or without that server
+				return a.shelf.stored(here), nil
+			}
 			return nil, err
 		}
 		item.Server, item.ServerName = on.Conn().ID, on.Conn().Name
@@ -394,6 +402,9 @@ func (a *App) routes() http.Handler {
 				return nil, err
 			}
 			on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+			if here := a.shelf.find(u, d.Server, d.ID); here != nil && r.URL.Path == "/api/play" && here.plays(d.Audio, d.Sub) {
+				on, err = a.shelf.adapter(here, on), nil
+			}
 			if err != nil || d.ID == "" {
 				return nil, errBadID
 			}
@@ -411,7 +422,7 @@ func (a *App) routes() http.Handler {
 	}))
 
 	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
-		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0}, nil
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -432,6 +443,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 
 	a.seerrRoutes(mux)
+	a.downloadRoutes(mux)
 	mux.Handle("GET /api/calendar", a.member(a.calendar))
 	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
@@ -577,7 +589,20 @@ func (a *App) poster(w http.ResponseWriter, r *http.Request, u *User) (any, erro
 	if err != nil || id == "" {
 		return nil, errBadID
 	}
-	return picture(w, r, on, id)
+	got, err := picture(w, r, on, id)
+	if err != nil && a.shelf != nil {
+		a.shelf.mu.Lock()
+		at := slices.IndexFunc(a.shelf.all, func(d *download) bool { return d.User == u.ID && d.Server == on.Conn().ID && d.Item.Poster == id })
+		var here *download
+		if at >= 0 {
+			here = a.shelf.all[at]
+		}
+		a.shelf.mu.Unlock()
+		if here != nil {
+			return nil, a.shelf.picture(w, here, r.URL.Query().Get("size"))
+		}
+	}
+	return got, err
 }
 
 // roomPicture lets members see what the room is watching, also when it is on a server they do not have.

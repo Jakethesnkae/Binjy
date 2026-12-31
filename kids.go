@@ -142,10 +142,10 @@ func kidsMay(r *http.Request) bool {
 	case "/api/home", "/api/search", "/api/library", "/api/genres", "/api/item", "/api/watched", "/api/mark", "/api/pictures", "/poster", "/api/play", "/api/version",
 		"/api/prefs", "/api/renew", "/api/devices/events", "/api/devices/state", "/api/devices/do":
 		return true
-	case "/api/connections", "/api/subs", "/api/seerr", "/api/calendar":
+	case "/api/connections", "/api/subs", "/api/seerr", "/api/calendar", "/api/downloads":
 		return r.Method == "GET"
 	}
-	return false
+	return r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/api/downloads/")
 }
 
 // ---------- the profile

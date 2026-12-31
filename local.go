@@ -301,6 +301,9 @@ func (a *App) openHere(ctx context.Context, folder, key string) (err error) {
 	}
 	a.pages = newPagesIn(folder, strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
 	go a.pages.keepLooking(ctx, time.Hour)
+	if a.shelf = openShelf(folder); a.shelf != nil {
+		go a.keepLoading(ctx)
+	}
 	videoMost = 1e9 // it never leaves this device
 	return nil
 }
