@@ -63,6 +63,7 @@ type App struct {
 	trustProxy bool
 	mu         sync.Mutex
 	pins       map[string]*plexPin
+	quick      map[string]*quickCode
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
 	casts      *casts    // inside an app: the TVs at home
@@ -361,6 +362,7 @@ func (a *App) routes() http.Handler {
 		}
 		return object{"items": tag(on, items), "more": read == 60, "next": max(0, start) + read}, err
 	}))
+	mux.Handle("GET /api/more", a.member(a.more))
 	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		q := r.URL.Query()
 		on, err := u.all.find(q.Get("server"), q.Get("id"))
@@ -441,6 +443,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/connect/near", a.member(a.near))
 	mux.Handle("POST /api/connect/plex", a.member(a.startPlex))
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
+	mux.Handle("POST /api/connect/quick", a.member(a.startQuick))
+	mux.Handle("GET /api/connect/quick/{key}", a.member(a.checkQuick))
 
 	a.seerrRoutes(mux)
 	a.downloadRoutes(mux)

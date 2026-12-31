@@ -58,6 +58,24 @@ try:
         page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
         until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
         page.set_viewport_size({'width':360,'height':740});picture('phone');ok('the menu fits on a small phone',js("[...document.querySelectorAll('#side a')].every(a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().right<=innerWidth)&&document.documentElement.scrollWidth<=innerWidth"));page.set_viewport_size({'width':1280,'height':720})
+        # From one title to the next: others like it, the people in it, collections and playlists
+        page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.wait_for_selector('.cast a')
+        until('others like it',lambda:page.locator('section[aria-label="More like this"] .card').count()==2);picture('like')
+        page.click('.cast a:has-text("Ann Lee")');until('what else someone is in',lambda:page.inner_text('h1')=='Ann Lee' and page.locator('.grid .card').count()==3);picture('person')
+        page.goto(base+'/#/lib');page.wait_for_selector('nav.tabs a:has-text("Playlists")');page.click('nav.tabs a:has-text("Collections")');page.wait_for_selector('.card:has-text("Harbor Saga")');ok('collections',page.locator('nav.tabs a').count()==4);picture('collections')
+        page.click('.card:has-text("Harbor Saga")');until('what is in one',lambda:page.locator('.grid .card').count()==3)
+        page.goto(base+'/#/sets/playlist');page.click('.card:has-text("Friday night")');page.wait_for_selector('button:has-text("Play all")');picture('playlist');page.click('button:has-text("Play all")')
+        until('a playlist plays',lambda:js("video.currentTime>.5&&watching.item.id==='Df1'"));js('video.currentTime=119.5');until('and says what is next',lambda:'Up next' in page.inner_text('#people'),20);js('upNext.go()');until('goes on with it',lambda:js("video.currentTime>.3&&watching.item.id==='Df2'"))
+        # The sleep timer
+        js('MENUS.more()');page.click('dialog.pop button:has-text("Sleep timer")');picture('sleep');page.click('dialog.pop button:has-text("In 15 minutes")');ok('says when',js('sleepSays()')=='In 15 minutes');js('sleepAt=Date.now()-1');until('it stops by itself',lambda:js('video.paused&&sleepAt===null'));js("video.play();sleepAt='end';video.currentTime=119.6;1")
+        until('or after this one',lambda:js('video.ended&&sleepAt===null'),20);page.wait_for_timeout(800);ok('without a next one',js("!upNext"));js("$('close').click()")
+        # How subtitles look
+        page.goto(base+'/#/settings/playback');page.wait_for_selector('label:has-text("Subtitle size") select');page.select_option('label:has-text("Subtitle size") select','200');page.select_option('label:has-text("Subtitle color") select','#ffe566');picture('words')
+        ok('big and yellow',js("inLook('x\\nStyle: Default,Arial,16,&Hffffff,&Hffffff,&H0')").endswith('Style: Default,Arial,32,&H66e5ff,&Hffffff,&H0'),js("inLook('x\\nStyle: Default,Arial,16,&Hffffff,&Hffffff,&H0')"));ok('styled ones stay',js("inLook('Style: Sign,Arial,16,&Hffffff,')")=='Style: Sign,Arial,16,&Hffffff,')
+        # Signing in with a code
+        page.goto(base+'/#/connect/jellyfin');page.wait_for_selector('button:has-text("Use a code")');page.click('button:has-text("Use a code")');ok('asks for the address first','address first' in page.inner_text('main'));page.fill('main input >> nth=0','127.0.0.1:8961');page.click('button:has-text("Use a code")')
+        page.wait_for_selector('.code');ok('shows the code',page.inner_text('.code')=='482 913');picture('code');until('and comes in by itself',lambda:js("location.hash==='#/'&&api('/api/connections').then(d=>d.connections.length===2)"),20)
+        js("api('/api/connections').then(d=>api('/api/connections',{remove:d.connections[1].id}))");page.goto(base+'/#/');page.reload();page.wait_for_selector('section .row .card')
         # Playing on a TV that has no Mizly
         bg('python3',HERE+'/tv.py','Bedroom TV')
         page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.click('.hero .main');until('plays here first',lambda:js('video.currentTime>.5'));js('video.currentTime=50');until('further on',lambda:js('video.currentTime>50.2'))

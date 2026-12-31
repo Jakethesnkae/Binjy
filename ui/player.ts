@@ -106,7 +106,7 @@ function take(source: Source) {
 }
 
 // ---------- player
-let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen} | null = null, pressed = 0
+let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen, again?(): void} | null = null, pressed = 0
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   pressed = performance.now()
@@ -208,7 +208,7 @@ function closePlayer(another?: boolean) {
   if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
   if (!another) gaveUp.clear()
   unload(); unprepare()
-  if (!another) { together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
+  if (!another) { queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
   box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
 }
 
@@ -226,14 +226,15 @@ async function draws(p: Play) {
   }
   const [{default: JASSUB}, r, workerUrl] = await Promise.all([import(LIB + "jassub.js") as Promise<{default: PenKind}>, get("subs"), penWorker()])
   let text = "", shown = 0
+  mine.again = () => { shown = 0; void update() }
   const update = async () => {
     const whole = text.slice(0, text.lastIndexOf("\n") + 1)   // never half a line
     if (whole.length === shown || !whole.includes("[Events]")) return
     shown = whole.length
-    if (mine.pen) return mine.pen.renderer.setTrack(whole)
+    if (mine.pen) return mine.pen.renderer.setTrack(inLook(whole))
     const fonts = (await (await get("fonts")).json() as string[]).map(n => new URL(`${base}font/${n}`, location.href).href)
     if (stopped.signal.aborted) return
-    mine.pen = new JASSUB({video, subContent: whole, fonts, queryFonts: false, defaultFont: "liberation sans",
+    mine.pen = new JASSUB({video, subContent: inLook(whole), fonts, queryFonts: false, defaultFont: "liberation sans",
       availableFonts: {"liberation sans": LIB + "default.woff2"}, workerUrl, wasmUrl: LIB + "jassub-worker.wasm", modernWasmUrl: LIB + "jassub-worker-modern.wasm",
       wasmWorkerUrl: LIB + "jassub-worker.js", modernWasmWorkerUrl: LIB + "jassub-worker-modern.js"})
     await mine.pen.ready
@@ -249,22 +250,51 @@ async function draws(p: Play) {
     await update()
   } catch (e) { if (!stopped.signal.aborted) throw e }
 }
+/** Subtitles that bring no look of their own, which is most of them, get the size and color someone chose. */
+const inLook = (ass: string) => ass.replace(/^Style: Default,Arial,16,&Hffffff,/m, () => `Style: Default,Arial,${16 * (prefs.wordSize ?? 100) / 100},&H${(prefs.wordColor ?? "#ffffff").replace(/^#(..)(..)(..)$/, "$3$2$1")},`)
+const WORD_SIZES: [number, string][] = [[75, "Small"], [100, "Normal"], [130, "Large"], [160, "Very large"], [200, "Huge"]]
+const WORD_COLORS: [string, string][] = [["#ffffff", "White"], ["#ffe566", "Yellow"], ["#c8c8c8", "Gray"], ["#8ce99a", "Green"], ["#8fd3ff", "Blue"]]
+const ownWords = () => ownList.some(s => s.name === "size")   // the computer apps have their own settings for this
+function setWords(what: "wordSize" | "wordColor", to: number | string) { setPref(what, to); drawing?.again?.(); if (own && OWN) dressWords() }
+const wordOptions = () => ownWords() ? [] : ([["wordSize", "Subtitle size", WORD_SIZES, 100], ["wordColor", "Subtitle color", WORD_COLORS, "#ffffff"]] as const).map(([what, title, all, usual]) =>
+  option(title, what === "wordSize" ? "Styled subtitles, as in anime, keep their own look" : "", el("select", {className: "set", onchange: e => setWords(what, what === "wordSize" ? +e.target.value : e.target.value)}, ...all.map(([value, text]) => el("option", {value, selected: (prefs[what] ?? usual) === value}, text)))))
+
+// ---------- the sleep timer
+let sleepAt: number | "end" | null = null
+const SLEEPS = [15, 30, 45, 60, 90, 120]
+const sleepSays = () => sleepAt === null ? "Off" : sleepAt === "end" ? "After this one" : `In ${plural(Math.max(1, Math.round((sleepAt - Date.now()) / 6e4)), "minute", "minutes")}`
+const sleepMenu = () => pop("Sleep timer", [{title: "Off", on: sleepAt === null, act: () => { sleepAt = null }}, {title: watching?.item.kind === "episode" ? "After this episode" : "After this one", on: sleepAt === "end", act: () => { sleepAt = "end"; toast("Stops after this one") }},
+  ...SLEEPS.map(m => ({title: `In ${m} minutes`, act: () => { sleepAt = Date.now() + m * 6e4; toast(`Pauses in ${m} minutes`) }}))])
+setInterval(() => {
+  if (typeof sleepAt !== "number" || Date.now() < sleepAt) return
+  sleepAt = null; stay()
+  if (box.hidden || room || video.paused) return
+  toggle(); toast("Paused by the sleep timer")
+}, 1000)
+
 // ---------- the next episode, outside of rooms
+let queue: Card[] = []   // what Play all goes through
 let onWatched: ((id: string, at: number) => void) | null = null   // lets the page underneath show the new place
 let upNext: {go(): void, timer: number} | null = null
 function stay() { if (upNext) { clearInterval(upNext.timer); upNext = null; $("people").textContent = "" } }
 video.addEventListener("pause", tell)
+/** The episode after this one, also when only another server has it. */
+async function following(item: Item) {
+  const series = await getItem(item.server, item.poster), after = (all: ReturnType<typeof allEpisodes>) => { const n = all.findIndex(e => keyOf(e) === keyOf(item)); return n < 0 ? undefined : all[n + 1] }
+  return after(allEpisodes(series, [])) ?? after(allEpisodes(series, await copiesOf(series)))
+}
 video.addEventListener("ended", async () => {
   const mine = session, was = watching
   if (!room && trailer) return closePlayer()
-  if (room || was?.item.kind !== "episode") return
-  const {item, source} = was
+  if (room || !was) return
+  if (sleepAt === "end") { sleepAt = null; return toast("Stopped by the sleep timer") }
+  const {item, source} = was, line = queue.findIndex(q => [q, ...q.also ?? []].some(a => keyOf(a) === keyOf(item)))
+  if (line < 0 && item.kind !== "episode") return
   try {
-    const series = await getItem(item.server, item.poster), after = (all: ReturnType<typeof allEpisodes>) => { const n = all.findIndex(e => keyOf(e) === keyOf(item)); return n < 0 ? undefined : all[n + 1] }
-    const then = after(allEpisodes(series, [])) ?? after(allEpisodes(series, await copiesOf(series))), next = then && await getItem(then.server, then.id)
+    const then = line >= 0 ? queue[line + 1] : await following(item), next = then && await getItem(then.server, then.id)
     if (!next || mine !== session || !video.ended) return
     // The same languages as in this one, also when they were chosen by hand.
-    const go = () => { openPlayer(titleOf(next), {server: next.server, id: next.id, audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs)}, 0, next).catch(playerFail) }
+    const go = () => { openPlayer(titleOf(next), {server: next.server, id: next.id, ...(line >= 0 && item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs)})}, 0, next).catch(playerFail) }
     let left = 10
     const show = () => $("people").replaceChildren(`Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
     stay(); show(); wake()
@@ -449,11 +479,13 @@ const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
   audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
   subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})})),
+    ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
     ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} looks for them and adds the one you choose`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
+    ...(room ? [] : [{title: "Sleep timer", sub: sleepSays(), act: sleepMenu}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
     ...(watching && !room && !me?.kids ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),

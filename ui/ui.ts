@@ -503,6 +503,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
+    setTabs(tabs)
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
     return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, ...tools, all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
@@ -535,7 +536,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   async item(server, id, season) {
     const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
-    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i)) }
+    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), likeRow(i)) }
     let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
     const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
@@ -565,7 +566,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }
     fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
     copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i)) }
+    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), likeRow(i)) }
   },
   settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
@@ -757,7 +758,15 @@ function connectForm(kind: ServerType, at = "") {
     const there = await HOME?.who(address.input.value).catch(() => null)   // Mizly itself may be somewhere else
     await api("/api/connect", {type: kind, address: address.input.value, home: there?.id, username: who.input.value, password: password.input.value})
     forgetHome(); location.hash = "#/"
-  }), ...(at ? [] : [nearby(kind)]))
+  }), ...(kind === "jellyfin" ? [quick()] : []), ...(at ? [] : [nearby(kind)]))
+  function quick() {
+    const note = el("p", {role: "status"}), button = el("button", {type: "button", onclick: async () => {
+      if (!address.input.value.trim()) { note.className = "bad"; note.textContent = "Fill in the server address first"; return address.input.focus() }
+      button.disabled = true; note.className = ""; note.textContent = "Checking…"
+      try { await quickConnect(address.input.value) } catch (e) { note.className = "bad"; note.textContent = reason(e); button.disabled = false }
+    }}, icon("keys"), "Use a code instead")
+    return el("div", {className: "form"}, button, el("small", {}, "No typing of a password: Jellyfin on your phone or computer lets you in with a short code."), note)
+  }
   if (at) who.input.focus()
 }
 /** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
@@ -893,7 +902,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...home), ...ownSettings())
+    ...wordOptions(), option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...home), ...ownSettings())
   },
   async libraries() {
     await wantHome()
@@ -956,7 +965,7 @@ const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("si
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.
 function mark() {
-  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name)
+  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
   for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
@@ -987,7 +996,7 @@ async function route() {
       const to = sessionStorage.getItem("invited")
       if (to) { await loadMe(); sessionStorage.removeItem("invited"); if (mine === visit) location.replace(to); return }
     } catch (e) { if (e instanceof Failure) throw e }
-    if (me?.kids && !["", "lib", "search", "item", "settings"].includes(name)) return location.replace("#/")
+    if (me?.kids && !["", "lib", "search", "item", "person", "settings"].includes(name)) return location.replace("#/")
     const render = await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex
