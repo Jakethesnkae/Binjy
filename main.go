@@ -248,8 +248,9 @@ func read(w http.ResponseWriter, r *http.Request, into any) error {
 
 type playRequest struct {
 	Room, Host, Server, ID, Title, Poster, Audio, Sub, Device string
-	Delay                                                     int // seconds before a room moves on to this
-	Quality                                                   int // kbps, 0 for the original
+	Name                                                      string // of that device
+	Delay                                                     int    // seconds before a room moves on to this
+	Quality                                                   int    // kbps, 0 for the original
 	Can                                                       []string
 	Draw                                                      bool
 }
@@ -262,7 +263,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request) Want {
-	return Want{On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device}
+	return Want{On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {

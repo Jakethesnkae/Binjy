@@ -20,7 +20,9 @@ const thisDevice = (() => {
   store.set("device", JSON.stringify(mine))
   return mine
 })()
-const deviceName = () => thisDevice.name || usualName()
+/** What someone called this device: here, or in its own settings, which only an app can read. */
+const calledName = () => thisDevice.name || (window as {mizlyDevice?: string}).mizlyDevice?.slice(0, 40) || ""
+const deviceName = () => calledName() || usualName()
 function renameDevice(name: string) { thisDevice.name = name.trim().slice(0, 40); store.set("device", JSON.stringify(thisDevice)); line_?.abort(); line_ = null; connectDevices() }
 
 let devices: Device[] = [], line_: AbortController | null = null, speed = 1, together_ = "", leading = false   // together_: the group this screen plays in

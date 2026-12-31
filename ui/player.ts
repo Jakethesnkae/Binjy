@@ -17,7 +17,7 @@ const DRAWS = (APP || !!document.fullscreenEnabled) && !!window.OffscreenCanvas 
 const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
-const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
+const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, name: calledName(), quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
 // Whether the app's own player shows it. The one on Android only takes originals.
 const byApp = (p: Play) => !!OWN && (!EXO || !!p.pick)
 

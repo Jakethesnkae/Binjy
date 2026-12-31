@@ -33,6 +33,7 @@ type Want struct {
 	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
 	Draw                   bool     // the browser draws text subtitles itself
 	On                     string   // which of Mizly's apps asks: a key of screens
+	About                  string   // what else is known about that device, from aboutDevice
 }
 
 // screens is what a media server's own dashboard calls each of Mizly's apps.
@@ -59,10 +60,44 @@ func screenOf(r *http.Request) string {
 	return "web"
 }
 
-// screenName is the same for a play, which carries it behind its device id.
-func screenName(device string) (on, name string) {
+// aboutDevice is what a media server's dashboard shows beside that: the name of the device, which its person or its app chose, the app's version, and the system and model it names itself.
+func aboutDevice(agent, name string) string {
+	first := func(re *regexp.Regexp) string {
+		if m := re.FindStringSubmatch(agent); m != nil {
+			return strings.ReplaceAll(strings.TrimSpace(m[1]), "_", ".")
+		}
+		return ""
+	}
+	about, model := url.Values{}, first(agentModel)
+	if model == "K" || model == "TV" || model == "wv" { // a browser that keeps it to itself
+		model = ""
+	}
+	name = short(strings.Map(func(c rune) rune {
+		if c < ' ' || c > '~' || c == '"' { // it goes into a header, and a TV app's page can only send plain letters there
+			return -1
+		}
+		return c
+	}, strings.ReplaceAll(name, "’", "'")), 40)
+	for k, v := range map[string]string{"name": cmp.Or(name, model), "model": model, "version": first(agentApp), "system": first(agentSystem)} {
+		if v != "" {
+			about.Set(k, v)
+		}
+	}
+	return about.Encode()
+}
+
+var (
+	agentApp    = regexp.MustCompile(`Mizly(?:App|Desktop)/([\d.]+)`)
+	agentSystem = regexp.MustCompile(`(?:Android|iPhone OS|CPU OS|Tizen) ([\d._]+)`) // Windows says 10 for 11 too
+	agentModel  = regexp.MustCompile(`Android [\d.]+; ([\w .+()/-]{1,60}?)(?: Build/|; wv\)|\) AppleWebKit)`)
+)
+
+// screenName is the same for a play, which carries it behind its device id, with what aboutDevice found.
+func screenName(device string) (on, name string, about url.Values) {
 	_, on, _ = strings.Cut(device, ".")
-	return on, cmp.Or(screens[on], screens["web"])
+	on, more, _ := strings.Cut(on, "?")
+	about, _ = url.ParseQuery(more)
+	return on, cmp.Or(about.Get("name"), screens[on], screens["web"]), about
 }
 
 func (w Want) can(format string) bool { return slices.Contains(w.Can, format) }
@@ -639,8 +674,14 @@ func (p *Plex) Headers(device string) http.Header {
 	h.Set("X-Plex-Client-Identifier", who)
 	h.Set("X-Plex-Session-Identifier", play) // without it Plex loses track of who reads the file, and stops them after five minutes
 	h.Set("X-Plex-Product", "Mizly")
-	on, name := screenName(device)
+	on, name, about := screenName(device)
 	h.Set("X-Plex-Device-Name", name)
+	h.Set("X-Plex-Device", cmp.Or(about.Get("model"), screens[on], screens["web"]))
+	for header, what := range map[string]string{"X-Plex-Version": "version", "X-Plex-Platform-Version": "system", "X-Plex-Model": "model"} {
+		if v := about.Get(what); v != "" {
+			h.Set(header, v)
+		}
+	}
 	h.Set("X-Plex-Platform", "Chrome") // Plex converts for what this names, and picks the picture on its dashboard by it
 	if on == "windows" {
 		h.Set("X-Plex-Platform", "Windows")
@@ -1345,9 +1386,9 @@ func (e *EmbyFamily) bitrate(w Want) int {
 }
 
 func (e *EmbyFamily) Headers(device string) http.Header {
-	_, name := screenName(device)
+	_, name, about := screenName(device)
 	id, _ := whoAndPlay(device)
-	who := fmt.Sprintf(`MediaBrowser Client="Mizly", Device="%s", DeviceId="%s", Version="3.0"`, name, id)
+	who := fmt.Sprintf(`MediaBrowser Client="Mizly", Device="%s", DeviceId="%s", Version="%s"`, name, id, cmp.Or(about.Get("version"), "3.0"))
 	h := http.Header{}
 	// Jellyfin is dropping X-Emby-Token; Emby expects it.
 	if e.Type == "emby" {
