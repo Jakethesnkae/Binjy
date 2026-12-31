@@ -193,12 +193,13 @@ func (a *App) near(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 	return object{"near": near}, nil
 }
 
-func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password, home string) (any, error) {
+// reachEmby finds the server at an address someone typed, before anyone signs in.
+func (a *App) reachEmby(ctx context.Context, u *User, kind, typed, home string) (c Connection, _ error) {
 	tries, err := addresses(typed)
 	if err != nil {
-		return nil, err
+		return c, err
 	}
-	c := Connection{Type: kind, user: u.ID}
+	c = Connection{Type: kind, user: u.ID}
 	byApp := homeID.MatchString(home) && len(helpers.of(u.ID)) > 0
 	wait := answerTime
 	if byApp {
@@ -219,7 +220,7 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	})
 	if best >= 0 {
 		if err := openly(tries, best); err != nil {
-			return nil, err
+			return c, err
 		}
 		c.URL, c.Trusted, c.Name = tries[best], u.trusts(tries[best]), names[best]
 	} else {
@@ -234,44 +235,40 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	}
 	var private userError
 	if errors.As(err, &private) {
-		return nil, private
+		return c, private
 	}
 	if err != nil {
 		if p, _ := url.Parse(tries[0]); p != nil {
 			if ip, no := netip.ParseAddr(p.Hostname()); no == nil && !publicAddress(ip) {
-				return nil, userError("Mizly couldn't reach that home address. If your browser asks to look on your network, choose Allow. If it doesn't ask, add the server in Chrome, Edge or the Mizly app while you're home")
+				return c, userError("Mizly couldn't reach that home address. If your browser asks to look on your network, choose Allow. If it doesn't ask, add the server in Chrome, Edge or the Mizly app while you're home")
 			}
 		}
-		return nil, userError("No media server answered at that address. Check it, and that Mizly can reach it")
+		return c, userError("No media server answered at that address. Check it, and that Mizly can reach it")
 	}
 	if c.Name == "" {
 		c.Name = strings.ToUpper(kind[:1]) + kind[1:]
 	}
-	var in struct {
-		AccessToken string
-		User        struct {
-			ID   string `json:"Id"`
-			Name string
-		}
-	}
-	// A device of its own per connection, so signing in here never signs another connection out.
-	h := http.Header{}
-	who := `MediaBrowser Client="Mizly", Device="Mizly", DeviceId="` + rand.Text() + `", Version="3.0"`
-	h.Set("Authorization", who)
-	h.Set("X-Emby-Authorization", who)
-	err = fetch(ctx, c.client(), "POST", c.URL+"/Users/AuthenticateByName", h, object{"Username": username, "Pw": password}, &in)
-	if errors.Is(err, statusError(400)) || errors.Is(err, statusError(401)) || errors.Is(err, statusError(403)) {
-		return nil, userError(c.Name + " didn't accept that username and password")
-	}
+	return c, nil
+}
+
+func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username, password, home string) (any, error) {
+	c, err := a.reachEmby(ctx, u, kind, typed, home)
 	if err != nil {
 		return nil, err
 	}
-	if !validID.MatchString(in.User.ID) || in.AccessToken == "" || strings.ContainsAny(in.AccessToken, "\"\r\n") {
-		return nil, userError("Unexpected answer from the server")
-	}
-	c.Token, c.UserID = in.AccessToken, in.User.ID
-	return a.save(ctx, u, c, in.User.Name)
+	return a.enterEmby(ctx, u, c, newDevice(), "/Users/AuthenticateByName", object{"Username": username, "Pw": password})
 }
+
+// newDevice is one of its own per connection, so signing in here never signs another connection out.
+func newDevice() string {
+	return `MediaBrowser Client="Mizly", Device="Mizly", DeviceId="` + rand.Text() + `", Version="3.0"`
+}
+
+func embyDevice(who string) http.Header {
+	return http.Header{"Authorization": {who}, "X-Emby-Authorization": {who}}
+}
+
+func oneLine(token string) bool { return !strings.ContainsAny(token, "\"\r\n") }
 
 // ---------- Plex: the person approves Mizly on Plex's own site
 

@@ -100,5 +100,5 @@ const castRow = (i: Item) => i.people?.length ? [el("section", {className: "cast
   const face = el("img", {alt: "", loading: "lazy", referrerPolicy: "no-referrer"})
   if (p.id) showPicture(face, i.server, p.id); else if (p.picture) face.src = p.picture
   face.onerror = () => face.replaceWith(avatar(p.name))
-  return el("div", {}, p.id || p.picture ? face : avatar(p.name), el("b", {}, p.name), el("small", {}, p.role))
+  return el("a", {href: personLink(p.name)}, p.id || p.picture ? face : avatar(p.name), el("b", {}, p.name), el("small", {}, p.role))
 })))] : []

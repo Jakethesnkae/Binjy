@@ -7,7 +7,7 @@ type AppNews = {version: string, state: "same" | "looking" | "loading" | "ready"
 type Heard = {name: "update", data: AppNews} | {name: "glimpse", data: string} | {name: "bars", data: number} | {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
   | {name: "eof-reached" | "paused-for-cache" | "pause", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
-type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time" | "zoom" | "glimpse", value: number | boolean): void, on(tell: (h: Heard) => void): void,
+type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time" | "zoom" | "glimpse" | "sub-size" | "sub-color", value: number | boolean): void, on(tell: (h: Heard) => void): void,
   zoom?: boolean, settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, conf?(): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
 type Near = {type: ServerType, address: string, id?: string, name?: string}
 type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   // here: this device shares its internet connection with the server
@@ -50,6 +50,9 @@ function appLine() {
   row.id = "app"
   return [row]
 }
+
+/** Tells the phone apps' own players how subtitles look. The computer apps have more settings for it themselves. */
+const dressWords = () => { if (/\+words/.test(navigator.userAgent)) { OWN!.set("sub-size", prefs.wordSize ?? 100); OWN!.set("sub-color", parseInt((prefs.wordColor ?? "#ffffff").slice(1), 16)) } }
 
 /** What the performance overlay says about it. Older apps don't tell everything, and what's missing is left out. */
 type Stats = [string, [string, string | number | false | null | undefined][]][]
@@ -109,7 +112,7 @@ if (OWN) {
   }
   playOwn = o => {
     Object.assign(s, {src: o.url, time: o.start, at: performance.now(), length: NaN, ready: 0, seeking: false, ended: false, error: null, loaded: 0, rate: s.usual})
-    OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
+    dressWords(); OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
   }
   OWN.on(h => {
     if (h.name === "update") {

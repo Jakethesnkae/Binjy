@@ -7,7 +7,7 @@ P,N,L,HAS=int(sys.argv[1]),sys.argv[2],float(sys.argv[3]),sys.argv[4].split(',')
 D=open(sys.argv[5],'rb').read();TILE=open(sys.argv[6],'rb').read() if len(sys.argv)>6 else b''
 ms=[{"Id":"s","Container":"mp4","SupportsDirectPlay":True,"SupportsDirectStream":True,"MediaStreams":[{"Type":"Video","Codec":"h264","Width":640,"Height":360,"Index":0},{"Type":"Audio","Codec":"aac","Index":1,"Language":"eng","DisplayTitle":"English"},{"Type":"Audio","Codec":"aac","Index":2,"Language":"fre","DisplayTitle":"French"}]}]
 def it(id,t,name,**k): return {"Id":N[0]+id,"Type":t,"Name":name,"RunTimeTicks":int(L*1e7),"UserData":{},"MediaSources":ms,**k}
-films=[it("f1","Movie","Harbor Lights",ProductionYear=2021,ProviderIds={"Tmdb":"101"},OfficialRating="PG",CommunityRating=7.94,CriticRating=91,LocalTrailerCount=1,Trickplay={"s":{"320":{"Width":320,"Height":180,"TileWidth":5,"TileHeight":5,"ThumbnailCount":int(L/2),"Interval":2000}}} if TILE else {}),it("f2","Movie","Paper Moons",ProductionYear=2022,ProviderIds={"Tmdb":"102"},OfficialRating="R",RemoteTrailers=[{"Url":"https://www.youtube.com/watch?v=abcdefghijk"}])]
+films=[it("f1","Movie","Harbor Lights",People=[{"Name":"Ann Lee","Role":"Keeper","Id":"p1","Type":"Actor"}],ProductionYear=2021,ProviderIds={"Tmdb":"101"},OfficialRating="PG",CommunityRating=7.94,CriticRating=91,LocalTrailerCount=1,Trickplay={"s":{"320":{"Width":320,"Height":180,"TileWidth":5,"TileHeight":5,"ThumbnailCount":int(L/2),"Interval":2000}}} if TILE else {}),it("f2","Movie","Paper Moons",ProductionYear=2022,ProviderIds={"Tmdb":"102"},OfficialRating="R",RemoteTrailers=[{"Url":"https://www.youtube.com/watch?v=abcdefghijk"}])]
 films=[f for f in films if f["Id"][1:] in HAS]
 trailer=it("trailer","Trailer","Harbor Lights Trailer")
 show=it("show","Series","Lantern Street",ProductionYear=2023,ProviderIds={"Tvdb":"900"})
@@ -42,6 +42,13 @@ class H(BaseHTTPRequestHandler):
         if '/Images/' in p:return s.j({},404)
         if p.endswith('/Episodes'):return s.j({"Items":eps})
         if p.endswith('PlaybackInfo'):return s.j({"PlaySessionId":"x","MediaSources":ms})
+        if p.endswith('/Similar'):return s.j({"Items":[i for i in films+[show] if i["Id"] not in p]})
+        if p=='/Playlists/list/Items':return s.j({"Items":films+eps[:1]})
+        if p=='/QuickConnect/Initiate':H.codes=0;return s.j({"Secret":"s3","Code":"482913"})
+        if p=='/QuickConnect/Connect':H.codes+=1;return s.j({"Authenticated":H.codes>1})
+        if p.endswith('AuthenticateWithQuickConnect'):return s.j({"AccessToken":"tok2","User":{"Id":"u2","Name":"y"}})
+        if p=='/Items' and q.get('includeitemtypes') in('BoxSet','Playlist'):return s.j({"Items":[{"Id":"set","Name":"Harbor Saga","ChildCount":2}] if q['includeitemtypes']=='BoxSet' else [{"Id":"list","Name":"Friday night","MediaType":"Video","ChildCount":3}]})
+        if p=='/Items' and (q.get('person')=='Ann Lee' or q.get('parentid')=='set'):return s.j({"Items":films+[show]})
         if p=='/Items':
             if 'ids' in q:return s.j({"Items":[i for i in films+[show,trailer]+eps if i["Id"] in q['ids'].split(",")]})
             w=q.get('searchterm','').lower();a=films+[show]

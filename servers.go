@@ -385,6 +385,7 @@ type Adapter interface {
 	Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error)
 	Genres(ctx context.Context, library, kind string) ([]string, error)
 	Search(context.Context, string) ([]Card, error)
+	More(ctx context.Context, what, of string) ([]Card, error)
 	Item(context.Context, string) (*Item, error)
 	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
 	Picture(id, size string) string
@@ -665,6 +666,9 @@ type plexItem struct {
 	ParentIndex, Index                    *int
 	ViewCount, LeafCount, ViewedLeafCount int
 	UserRating                            float64
+	ChildCount                            json.Number // of a collection
+	Thumb, Composite, PlaylistType        string
+	Subtype                               string // what a collection is of
 	Role                                  []struct{ Tag, Role, Thumb string }
 	ViewOffset, Duration                  float64
 	Media                                 []plexMedia
@@ -738,6 +742,10 @@ type plexContainer struct {
 	Hub       []struct {
 		Title, Type, HubIdentifier string
 		Metadata                   []plexItem
+		Directory                  []struct { // people, in a search
+			Tag string
+			ID  json.Number
+		}
 	}
 	GeneralDecisionCode int
 	GeneralDecisionText string
@@ -1068,7 +1076,7 @@ func (p *Plex) Picture(id, size string) string {
 	case "logo":
 		width, height, art = "640", "260", "clearLogo"
 	}
-	q := url.Values{"width": {width}, "height": {height}, "minSize": {"1"}, "upscale": {"1"}, "url": {"/library/metadata/" + id + "/" + art}}
+	q := url.Values{"width": {width}, "height": {height}, "minSize": {"1"}, "upscale": {"1"}, "url": {plexThumb(id, art)}}
 	if size == "logo" {
 		q.Set("format", "png") // keeps it see-through
 		q.Set("minSize", "0")
