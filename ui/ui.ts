@@ -896,7 +896,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
         ...(seerr ? [line({lead: pic("plus"), title: "Requests", sub: seerr.name ?? "Ask for titles you don't have, with Seerr", href: "#/settings/requests"})] : []),
         ...(mayCalendar ? [line({lead: pic("calendar"), title: "Calendar", sub: "What's coming, from Sonarr and Radarr", href: "#/settings/calendar"})] : []),
-        ...(me!.kids ? [] : [line({lead: pic("check"), title: "MetaDB", sub: servers.connections.find(c => c.type as string === "metadb")?.account || "Keeps what you've watched, whichever server it was on", href: "#/settings/metadb"})])),
+        ...(me!.kids ? [] : [line({lead: pic("check"), title: "Trackers", sub: servers.connections.filter(c => c.type in TRACKERS).map(c => TRACKERS[c.type]!.name).join(", ") || "Keep what you've watched, whichever server it was on", href: "#/settings/trackers"})])),
       el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "For a room that a friend made", href: "#/party"})),
       ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add one for everyone who uses this device", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
         ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
@@ -956,6 +956,7 @@ function settingLines(all: Settings) {
         ...(here === s.address ? [] : s.fixed ? [el("p", {}, "It's fixed by the PUBLIC_URL setting where Mizly runs.")]
           : [...(here.startsWith("https:") ? [el("p", {}, "After this, signing in at plain http addresses stops working.")] : []), el("button", {className: "main", onclick: () => save(box, {address: here}).catch(fail)}, `Use ${here}`)]))
     }}),
+    ...(s.services ? [line({lead: pic("check"), title: "Trackers", sub: "Let people connect Trakt, Simkl and MDBList", trail: state(Object.keys(s.services).length || null), onclick: () => serviceKeys(s.services!, services => save(document.querySelector("dialog")!, {services}))})] : []),
     line({lead: pic("key"), title: "Google sign-in", sub: "Let people continue with Google", trail: state(s.google), onclick: () => {
       const id = field("Client ID", {value: s.google?.id ?? "", autocomplete: "off"}), key = field("Client secret", {type: "password", autocomplete: "off", required: !s.google, placeholder: s.google ? "Saved" : ""})
       const box: HTMLDialogElement = sheet("Google sign-in", el("p", {}, "In the Google Cloud console, make an OAuth client of type Web with this redirect address:"), el("code", {}, `${s.address}/api/auth/callback/google`),

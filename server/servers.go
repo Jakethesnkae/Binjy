@@ -30,13 +30,13 @@ const convertKbps = 20000 // for video the server has to convert when no limit w
 type Want struct {
 	User                   string // whose account asks
 	ID, Audio, Sub, Device string
-	Kbps                   int         // 0 for the original, whatever its size
-	Can                    []string    // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4. "nothing" means it couldn't play the file itself
-	Draw                   bool        // the browser draws text subtitles itself
-	Extra                  bool        // a trailer: nobody goes on with one later
-	On                     string      // which of Mizly's apps asks: a key of screens
-	metadb                 *Connection // who to tell what was seen, or nil
-	About                  string      // what else is known about that device, from aboutDevice
+	Kbps                   int       // 0 for the original, whatever its size
+	Can                    []string  // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4. "nothing" means it couldn't play the file itself
+	Draw                   bool      // the browser draws text subtitles itself
+	Extra                  bool      // a trailer: nobody goes on with one later
+	On                     string    // which of Mizly's apps asks: a key of screens
+	trackers               *trackers // who to tell what was seen, or nil
+	About                  string    // what else is known about that device, from aboutDevice
 }
 
 // screens is what a media server's own dashboard calls each of Mizly's apps.
@@ -349,7 +349,7 @@ type Play struct {
 	asked      string // what Plex was asked to allow the original, so the viewer's own device can ask it again
 	mine       bool   // the viewer's own sign-in, so the server may remember where they stopped
 	telling    sync.Mutex
-	metadb     *Connection // who to tell once it's been seen, or nil
+	trackers   *trackers // who to tell once it's been seen, or nil
 	counting   sync.Once
 	told, done bool // whether the server knows it started, and that it stopped
 	looking    sync.Mutex
@@ -525,7 +525,10 @@ func (c *Connection) about(ctx context.Context) (string, []string) {
 
 func send(ctx context.Context, client *http.Client, method, address string, h http.Header, body any) (*http.Response, error) {
 	var reader io.Reader
-	if body != nil {
+	kind := "application/json"
+	if f, ok := body.(form); ok {
+		reader, kind = strings.NewReader(url.Values(f).Encode()), "application/x-www-form-urlencoded"
+	} else if body != nil {
 		raw, err := json.Marshal(body)
 		if err != nil {
 			return nil, err
@@ -541,7 +544,7 @@ func send(ctx context.Context, client *http.Client, method, address string, h ht
 		req.Header[k] = v
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", kind)
 	}
 	if req.Header.Get("Accept") == "" {
 		req.Header.Set("Accept", "application/json")

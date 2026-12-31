@@ -236,7 +236,7 @@ func (a *App) tellPlaces(ctx context.Context) {
 		err := on.Remember(ctx, &Play{on: on, item: d.Item.ID, Device: "mizly"}, at, "stop")
 		cancel()
 		if err == nil && at.At >= at.Length*countsFrom { // seen without internet
-			a.keptBy(d.User, func(c *kept) bool { return c.Type == "metadb" }).tell("watched", 0, watchedOn{on, d.Item.ID})
+			a.trackersOf(d.User).tell("watched", 0, watchedOn{on, d.Item.ID})
 		}
 		s.mu.Lock()
 		if err == nil && *d.At == at {

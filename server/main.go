@@ -46,7 +46,7 @@ type User struct {
 	all         sources
 	seerr       *Connection   // where they ask for what's missing, or nil
 	arrs        []*Connection // their Sonarr and Radarr
-	metadb      *Connection   // their account there, or nil
+	trackers    *trackers     // where they keep what they've seen
 }
 
 var (
@@ -65,6 +65,8 @@ type App struct {
 	mu         sync.Mutex
 	pins       map[string]*plexPin
 	quick      map[string]*quickCode
+	tokens     tokens // of the trackers
+	keys       keys   // for them, on a server of your own
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
 	casts      *casts    // inside an app: the TVs at home
@@ -99,6 +101,7 @@ func (a *App) user(r *http.Request) (*User, error) {
 		if u == nil {
 			return nil, errSignIn
 		}
+		u.trackers = &trackers{app: a}
 		for _, c := range u.Connections {
 			c.user = u.ID
 			switch c.Type { // these have nothing to watch
@@ -106,9 +109,9 @@ func (a *App) user(r *http.Request) (*User, error) {
 				if c.Own {
 					u.seerr = &c
 				}
-			case "metadb":
+			case "metadb", "trakt", "simkl", "mdblist":
 				if c.Own {
-					u.metadb = &c
+					u.trackers.all = append(u.trackers.all, &c)
 				}
 			case "plexaccount":
 				if c.Own {
@@ -126,7 +129,7 @@ func (a *App) user(r *http.Request) (*User, error) {
 			on.Conn().account = u.plex
 		}
 		if u.Kids > 0 {
-			u.seerr, u.arrs, u.metadb = nil, nil, nil
+			u.seerr, u.arrs, u.trackers = nil, nil, nil
 			for i, on := range u.all {
 				u.all[i] = &forKids{on, u.Kids}
 			}
@@ -289,7 +292,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request, u *User) Want {
-	return Want{metadb: u.metadb, User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+	return Want{trackers: u.trackers, User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -460,6 +463,7 @@ func (a *App) routes() http.Handler {
 	mux.Handle("POST /api/metadb", a.member(a.connectMetaDB))
 	mux.Handle("POST /api/metadb/code", a.member(a.startMetaDB))
 	mux.Handle("GET /api/metadb/code/{key}", a.member(a.checkMetaDB))
+	a.trackerRoutes(mux)
 	mux.Handle("GET /api/calendar", a.member(a.calendar))
 	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
@@ -601,7 +605,7 @@ func (a *App) mark(w http.ResponseWriter, r *http.Request, u *User) (any, error)
 		return nil, userError(failed[0].Server + ": " + failed[0].Error)
 	}
 	if d.What != "forget" {
-		u.metadb.tell(d.What, d.Stars, told...)
+		u.trackers.tell(d.What, d.Stars, told...)
 	}
 	return object{}, nil
 }

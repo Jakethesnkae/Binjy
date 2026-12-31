@@ -454,7 +454,6 @@ Sound timing: {}|Sonido: {}|Son : {}|Ton: {}|Som: {}
 {} s earlier|{} s antes|{} s plus tôt|{} s früher|{} s mais cedo
 As in the file|Como en el archivo|Comme dans le fichier|Wie in der Datei|Como no arquivo
 Keeps what you've watched, whichever server it was on|Guarda lo que has visto, sin importar el servidor|Garde ce que vous avez vu, quel que soit le serveur|Merkt sich, was du gesehen hast, egal auf welchem Server|Guarda o que você viu, em qualquer servidor
-Once you've seen most of a title, MetaDB marks it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from it.|Cuando has visto casi todo un título, MetaDB lo marca como visto. También recibe tus estrellas y tu lista. Mizly solo envía y no lee nada de allí.|Quand vous avez vu presque tout un titre, MetaDB le marque comme vu. Vos étoiles et votre liste suivent aussi. Mizly ne fait qu'envoyer et n'y lit rien.|Hast du einen Titel fast ganz gesehen, merkt MetaDB ihn als gesehen. Deine Sterne und deine Merkliste gehen auch mit. Mizly sendet nur und liest dort nichts.|Quando você viu quase todo um título, o MetaDB o marca como visto. Suas estrelas e sua lista vão junto. O Mizly só envia e não lê nada de lá.
 What's there already stays there.|Lo que ya está allí se queda.|Ce qui y est déjà y reste.|Was dort schon ist, bleibt dort.|O que já está lá continua lá.
 On MetaDB under Settings, Imports and apps|En MetaDB, en Ajustes, Importaciones y apps|Sur MetaDB, dans Réglages, Imports et applis|Bei MetaDB unter Einstellungen, Importe und Apps|No MetaDB, em Ajustes, Importações e apps
 Waiting for you to allow it there…|Esperando a que lo permitas allí…|En attente de votre accord là-bas…|Warte, bis du es dort erlaubst…|Aguardando você permitir lá…
@@ -473,3 +472,15 @@ Someone else|Otra persona|Quelqu'un d'autre|Jemand anderes|Outra pessoa
 Who are you?|¿Quién eres?|Qui êtes-vous ?|Wer bist du?|Quem é você?
 Let me in|Entrar|Entrer|Rein|Entrar
 Back to everyone|Volver a todos|Retour à tout le monde|Zurück zu allen|Voltar a todos
+Trackers|Seguimiento|Suivi|Tracker|Rastreadores
+Keep what you've watched, whichever server it was on|Guardan lo que has visto, en cualquier servidor|Gardent ce que vous avez vu, quel que soit le serveur|Merken sich, was du gesehen hast, egal auf welchem Server|Guardam o que você viu, em qualquer servidor
+Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them.|Cuando has visto casi todo un título, lo marcan como visto. También reciben tus estrellas y tu lista. Mizly solo envía y no lee nada de ellos.|Quand vous avez vu presque tout un titre, ils le marquent comme vu. Vos étoiles et votre liste suivent aussi. Mizly ne fait qu'envoyer et n'y lit rien.|Wenn du fast alles von einem Titel gesehen hast, markieren sie ihn als gesehen. Deine Sterne und deine Merkliste gehen mit. Mizly sendet nur und liest dort nichts.|Quando você viu quase todo um título, eles o marcam como visto. Suas estrelas e sua lista vão junto. O Mizly só envia e não lê nada deles.
+Movies, shows and anime|Películas, series y anime|Films, séries et anime|Filme, Serien und Anime|Filmes, séries e anime
+Movies and shows. A free account can only have one app|Películas y series. Una cuenta gratuita solo admite una app|Films et séries. Un compte gratuit n'accepte qu'une appli|Filme und Serien. Ein kostenloses Konto kann nur eine App haben|Filmes e séries. Uma conta gratuita só aceita um app
+On MDBList under Preferences, API|En MDBList, en Preferences, API|Sur MDBList, dans Preferences, API|Bei MDBList unter Preferences, API|No MDBList, em Preferences, API
+Scan this with your phone, or open the address on any device and enter the code|Escanéalo con el teléfono, o abre la dirección en cualquier dispositivo e introduce el código|Scannez ceci avec votre téléphone, ou ouvrez l'adresse sur un appareil et entrez le code|Scanne das mit dem Handy, oder öffne die Adresse auf einem Gerät und gib den Code ein|Leia isto com o celular, ou abra o endereço em qualquer aparelho e digite o código
+Mizly goes on by itself once you've allowed it there|Mizly sigue solo cuando lo hayas permitido allí|Mizly continue tout seul dès que vous l'avez autorisé là-bas|Mizly macht von selbst weiter, sobald du es dort erlaubt hast|O Mizly continua sozinho assim que você permitir lá
+Use a key instead|Usar una clave|Utiliser une clé|Stattdessen einen Schlüssel nehmen|Usar uma chave
+QR code|Código QR|Code QR|QR-Code|Código QR
+Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
+{} is connected|{} está conectado|{} est connecté|{} ist verbunden|{} está conectado
