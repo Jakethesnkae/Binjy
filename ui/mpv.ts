@@ -119,7 +119,11 @@ if (OWN) {
     }
     if (h.name === "gone" || h.name === "failed") { if (s.src) { s.error = {code: h.name === "failed" && h.data?.startsWith("network") ? 2 : 4, message: h.name === "failed" ? h.data : ""}; s.ready = 0; say("error") } return }
     if (!s.src) return
-    if (h.name === "pause") { if (!s.paused) { s.time = now(); s.paused = true; say("pause") } return }   // another app took the sound
+    if (h.name === "pause") {   // another app took the sound, or someone pressed the button of the small window
+      if (h.data !== false && !s.paused) { s.time = now(); s.paused = true; say("pause") }
+      if (h.data === false && s.paused) { s.at = performance.now(); s.paused = false; say("play"); if (s.ready >= 3) say("playing") }
+      return
+    }
     if (h.name === "loaded") { s.ready = Math.max(s.ready, 1); return say("durationchange", "loadedmetadata") }
     if (h.name === "ready") {   // the picture for this moment is there, at the start or after a skip
       const skipped = s.seeking
