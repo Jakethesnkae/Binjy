@@ -1555,6 +1555,30 @@ func TestScreens(t *testing.T) {
 	}
 }
 
+func TestDeviceName(t *testing.T) {
+	const galaxy = "Mozilla/5.0 (Linux; Android 16; SM-S948U Build/BP2A.250605.031; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/144.0.0.0 Mobile Safari/537.36 MizlyApp/0.8.1+exo+home"
+	for _, c := range []struct{ agent, name, on, called, device, version, system string }{
+		{galaxy, "Galaxy S26 Ultra", "android", "Galaxy S26 Ultra", "SM-S948U", "0.8.1", "16"},
+		{galaxy, "Jay’s 📱S26", "android", "Jay's S26", "SM-S948U", "0.8.1", "16"},
+		{galaxy, "", "android", "SM-S948U", "SM-S948U", "0.8.1", "16"},
+		{"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Mobile Safari/537.36", "", "web", "Website", "Website", "", "10"},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) MizlyApp/0.1.2+exo+home iOS", "", "ios", "iPhone app", "iPhone app", "0.1.2", "18.7"},
+		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36 MizlyDesktop/0.9.1", "Jay\"s\r\nX: PC?a=b.c~", "windows", "JaysX: PC?a=b.c~", "Windows app", "0.9.1", ""},
+	} {
+		device := "mizly-1~PLAY." + c.on + "?" + aboutDevice(c.agent, c.name)
+		h := (&Plex{}).Headers(device)
+		if got := [4]string{h.Get("X-Plex-Device-Name"), h.Get("X-Plex-Device"), h.Get("X-Plex-Version"), h.Get("X-Plex-Platform-Version")}; got != [4]string{c.called, c.device, c.version, c.system} {
+			t.Errorf("%s: %q", c.agent, got)
+		}
+		if who, play := whoAndPlay(device); who != "mizly-1" || play != "PLAY" {
+			t.Error(who, play)
+		}
+		if who := (&EmbyFamily{Connection: Connection{Type: "jellyfin"}}).Headers(device).Get("Authorization"); !strings.Contains(who, `Device="`+c.called+`", DeviceId="mizly-1"`) {
+			t.Error(who)
+		}
+	}
+}
+
 // A server at home that Mizly can't reach is asked by way of the person's own app, and by nobody else's.
 func TestRelay(t *testing.T) {
 	w := newWorld(t)
