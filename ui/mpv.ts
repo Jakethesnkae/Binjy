@@ -112,7 +112,7 @@ if (OWN) {
   }
   playOwn = o => {
     Object.assign(s, {src: o.url, time: o.start, at: performance.now(), length: NaN, ready: 0, seeking: false, ended: false, error: null, loaded: 0, rate: s.usual})
-    dressWords(); OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
+    dressWords(); if (OWN.night) OWN.set("night", !!prefs.night); OWN.set("speed", s.rate); OWN.set("pause", s.paused); OWN.load(o); say("loadstart")
   }
   OWN.on(h => {
     if (h.name === "update") {
