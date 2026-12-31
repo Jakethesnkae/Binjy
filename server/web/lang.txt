@@ -340,8 +340,6 @@ Player controls|Controles del reproductor|Commandes du lecteur|Steuerung des Pla
 Reorder and hide|Ordenar y ocultar|Réorganiser et masquer|Ordnen und ausblenden|Ordenar e ocultar
 What opens first|Lo que se abre primero|Ce qui s’ouvre d’abord|Was zuerst aufgeht|O que abre primeiro
 Connections|Conexiones|Connexions|Verbindungen|Conexões
-Ask for titles you don't have, with Seerr|Pide títulos que no tienes, con Seerr|Demandez des titres que vous n’avez pas, avec Seerr|Wünsch dir Titel, die du nicht hast, mit Seerr|Peça títulos que você não tem, com o Seerr
-What's coming, from Sonarr and Radarr|Lo que viene, de Sonarr y Radarr|Ce qui arrive, de Sonarr et Radarr|Was kommt, aus Sonarr und Radarr|O que vem aí, do Sonarr e Radarr
 For a room that a friend made|Para una sala que hizo un amigo|Pour un salon créé par un ami|Für einen Raum von Freunden|Para uma sala que um amigo criou
 Switch, rename or add a PIN|Cambiar, renombrar o poner un PIN|Changer, renommer ou ajouter un code|Wechseln, umbenennen oder PIN setzen|Trocar, renomear ou pôr um PIN
 Add one for everyone who uses this device|Añade uno para cada persona que use este dispositivo|Ajoutez-en un par personne qui utilise cet appareil|Füge eins für alle hinzu, die dieses Gerät benutzen|Adicione um para cada pessoa que usa este aparelho
@@ -473,6 +471,12 @@ Who are you?|¿Quién eres?|Qui êtes-vous ?|Wer bist du?|Quem é você?
 Let me in|Entrar|Entrer|Rein|Entrar
 Back to everyone|Volver a todos|Retour à tout le monde|Zurück zu allen|Voltar a todos
 Trackers|Seguimiento|Suivi|Tracker|Rastreadores
+Services|Servicios|Services|Dienste|Serviços
+Trackers, requests, a calendar and more|Seguimiento, solicitudes, un calendario y más|Suivi, demandes, calendrier et plus|Tracker, Wünsche, ein Kalender und mehr|Rastreadores, pedidos, calendário e mais
+Requests and calendar|Solicitudes y calendario|Demandes et calendrier|Wünsche und Kalender|Pedidos e calendário
+Ask for titles you don't have|Pide títulos que no tienes|Demandez des titres que vous n'avez pas|Wünsch dir Titel, die du nicht hast|Peça títulos que você não tem
+Sonarr and Radarr|Sonarr y Radarr|Sonarr et Radarr|Sonarr und Radarr|Sonarr e Radarr
+What comes out next, in the calendar|Lo próximo que sale, en el calendario|Les prochaines sorties, dans le calendrier|Was als Nächstes kommt, im Kalender|O que sai em breve, no calendário
 Keep what you've watched, whichever server it was on|Guardan lo que has visto, en cualquier servidor|Gardent ce que vous avez vu, quel que soit le serveur|Merken sich, was du gesehen hast, egal auf welchem Server|Guardam o que você viu, em qualquer servidor
 Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them.|Cuando has visto casi todo un título, lo marcan como visto. También reciben tus estrellas y tu lista. Mizly solo envía y no lee nada de ellos.|Quand vous avez vu presque tout un titre, ils le marquent comme vu. Vos étoiles et votre liste suivent aussi. Mizly ne fait qu'envoyer et n'y lit rien.|Wenn du fast alles von einem Titel gesehen hast, markieren sie ihn als gesehen. Deine Sterne und deine Merkliste gehen mit. Mizly sendet nur und liest dort nichts.|Quando você viu quase todo um título, eles o marcam como visto. Suas estrelas e sua lista vão junto. O Mizly só envia e não lê nada deles.
 Movies, shows and anime|Películas, series y anime|Films, séries et anime|Filme, Serien und Anime|Filmes, séries e anime

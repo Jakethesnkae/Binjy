@@ -58,7 +58,7 @@ pages.request = async (kind, id) => {
 // ---------- settings
 SETTINGS.requests = async () => {
   await knowSeerr()
-  const top = bar("Requests", "#/settings")
+  const top = bar("Requests", "#/settings/services")
   if (seerr?.id) {
     const {id, name} = seerr, asked = await api<{items: Wish[]}>("/api/seerr/asked").catch(e => reason(e))
     const mine = typeof asked === "string" ? [el("p", {className: "bad"}, asked)] : asked.items.length
