@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,6 +77,24 @@ func (w Want) page() Want {
 	w.Can = slices.DeleteFunc(slices.Clone(w.Can), func(f string) bool { return f == "everything" || f == "near" })
 	return w
 }
+
+// hear is the sound for an app's own player, counted from 1. A TV's own takes no TrueHD or DTS, so there it's another one in the same language, and false if there's none.
+func (w Want) hear(all []sound, n int) (int, bool) {
+	easy := func(s sound) bool { return slices.Contains([]string{"aac", "mp3", "ac3", "eac3", "opus"}, s.codec) }
+	if n == 0 || !w.can("simple sound") || easy(all[n-1]) {
+		return n, true
+	}
+	for i, s := range all {
+		if easy(s) && s.lang == all[n-1].lang && !extraSound.MatchString(s.label) {
+			return i + 1, true
+		}
+	}
+	return n, false
+}
+
+type sound struct{ codec, lang, label string }
+
+var extraSound = regexp.MustCompile("(?i)comment|descri|narrat")
 
 // among keeps the formats this browser can play.
 func (w Want) among(always string, formats ...string) string {
@@ -890,14 +909,16 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 		small, why, asked = p.allows(ctx, w)
 	}
 	if w.can("everything") && small {
-		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}, asked: asked, kbps: media.Bitrate}, 0, 0
+		play, sounds, texts := &Play{Entry: part.Key, How: "original", Pick: &Pick{}, asked: asked, kbps: media.Bitrate}, []sound{}, 0
 		for _, t := range part.Stream {
 			id := t.ID.String()
 			switch {
+			case t.StreamType == 1 && t.DOVIProfile == 5 && w.can("no dolby vision"):
+				return p.Play(ctx, w.page())
 			case t.StreamType == 2:
-				sounds++
+				sounds = append(sounds, sound{t.Codec, t.LanguageCode, t.ExtendedDisplayTitle})
 				if id == w.Audio || w.Audio == "" && t.Selected || play.Pick.Audio == 0 {
-					play.Pick.Audio = sounds
+					play.Pick.Audio = len(sounds)
 				}
 			case t.StreamType == 3 && t.Key != "": // a file of its own next to the video
 				if id == w.Sub {
@@ -911,6 +932,9 @@ func (p *Plex) Play(ctx context.Context, w Want) (*Play, error) {
 					play.Pick.Sub = texts
 				}
 			}
+		}
+		if play.Pick.Audio, small = w.hear(sounds, play.Pick.Audio); !small {
+			return p.Play(ctx, w.page())
 		}
 		return play, nil
 	}
@@ -1162,17 +1186,19 @@ type embySource struct {
 
 type object = map[string]any
 
-// pick is the soundtrack and subtitles for an app's own player.
+// pick is the soundtrack and subtitles for an app's own player, or nil if it can't play this file.
 func (s embySource) pick(w Want) *Pick {
-	out, sounds, texts := &Pick{}, 0, 0
+	out, sounds, texts := &Pick{}, []sound{}, 0
 	for _, t := range s.MediaStreams {
 		index := strconv.Itoa(t.Index)
 		switch {
 		case t.IsExternal:
+		case t.Type == "Video" && t.VideoRangeType == "DOVI" && w.can("no dolby vision"):
+			return nil
 		case t.Type == "Audio":
-			sounds++
+			sounds = append(sounds, sound{t.Codec, t.Language, t.DisplayTitle})
 			if index == w.Audio || out.Audio == 0 || w.Audio == "" && s.DefaultAudioStreamIndex != nil && *s.DefaultAudioStreamIndex == t.Index {
-				out.Audio = sounds
+				out.Audio = len(sounds)
 			}
 		case t.Type == "Subtitle":
 			texts++
@@ -1180,6 +1206,10 @@ func (s embySource) pick(w Want) *Pick {
 				out.Sub = texts
 			}
 		}
+	}
+	var ok bool
+	if out.Audio, ok = w.hear(sounds, out.Audio); !ok {
+		return nil
 	}
 	return out
 }
@@ -1529,7 +1559,9 @@ func (e *EmbyFamily) Play(ctx context.Context, w Want) (*Play, error) {
 		q := url.Values{"static": {"true"}, "mediaSourceId": {source.ID}, "playSessionId": {info.PlaySessionID}}
 		play.Entry, play.How = "/Videos/"+w.ID+"/stream?"+q.Encode(), "original"
 		if w.can("everything") {
-			play.Pick = source.pick(w)
+			if play.Pick = source.pick(w); play.Pick == nil {
+				return e.Play(ctx, w.page())
+			}
 			if play.Pick.Sub > 0 {
 				play.Subs = nil // it's inside, with its own fonts
 			}
