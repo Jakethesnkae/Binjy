@@ -146,7 +146,9 @@ func TestMetaDB(t *testing.T) {
 	hears("a whole show, without specials", `PUT me/watched/tv/tvdb-900 {"episodes":[{"episode":1,"season":2},{"episode":2,"season":2}]}`)
 	mark("watched", 0, "m2")
 	hears("a title that nobody knows")
-	theirs := func(kind string) *Connection { return a.keptBy(a.local.has.ID, func(c *kept) bool { return c.Type == kind }) }
+	theirs := func(kind string) *Connection {
+		return a.keptBy(a.local.has.ID, func(c *kept) bool { return c.Type == kind })
+	}
 	if err := theirs("metadb").tellMetaDB(t.Context(), "rate", 4.5, watchedOn{adapterFor(*theirs("jellyfin")), "m1"}); err != nil {
 		t.Error(err)
 	}

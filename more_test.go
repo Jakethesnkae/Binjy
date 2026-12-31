@@ -149,3 +149,22 @@ func TestQuickConnect(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestPeople(t *testing.T) {
+	hidden := false
+	jelly := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/Users/Public" || hidden {
+			w.WriteHeader(404)
+			return
+		}
+		io.WriteString(w, `[{"Name":"Ann","Id":"secret","HasPassword":true},{"Name":"Kids","HasPassword":false},{"Name":""}]`)
+	}))
+	defer jelly.Close()
+	_, _, call := inApp(t)
+	if got := strings.TrimSpace(call(200, "/api/connect/people", object{"address": jelly.URL})); got != `{"people":[{"name":"Ann","open":false},{"name":"Kids","open":true}]}` {
+		t.Error(got)
+	}
+	call(400, "/api/connect/people", object{"address": "192.168.1.20:8096"}) // only as it was found, never guessed
+	hidden = true
+	call(502, "/api/connect/people", object{"address": jelly.URL})
+}

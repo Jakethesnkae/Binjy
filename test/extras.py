@@ -33,6 +33,13 @@ try:
             global page
             page=b.new_context(viewport={'width':1280,'height':720},**k).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);return page
         fresh();page.wait_for_selector('.first')
+        # An app finds servers at home by itself. A browser can't, so this one pretends
+        page.close();page=b.new_context(viewport={'width':412,'height':880}).new_page();page.add_init_script("window.mizlyPlayer={near:async()=>[{type:'jellyfin',address:'http://127.0.0.1:8961'},{type:'plex',address:'http://127.0.0.1:9'}],set(){},stop(){},load(){},on(){}}");page.goto(at)
+        page.wait_for_selector('text=On your network');ok('servers at home on the first page','Den' in page.inner_text('.gate') and '127.0.0.1' not in page.inner_text('.gate'),page.inner_text('.gate .group'));picture('found')
+        page.click('.gate .group button');page.wait_for_selector('.faces');ok('it says who watches there',page.locator('.faces button').count()==3);picture('meet')
+        page.click('.faces button:has-text("Ann")');ok('and only asks for a password',page.locator('.meet input').count()==1 and 'Ann' in page.inner_text('.meet h2'));picture('meet-ann')
+        page.click('text=Back to everyone');page.click('.faces button:has-text("Someone else")');ok('or for a name too',page.locator('.meet input').count()==2);page.close()
+        fresh();page.wait_for_selector('.first')
         js=lambda s:page.evaluate(s)
         js("api('/api/connect',{type:'jellyfin',address:'127.0.0.1:8961',username:'x',password:'x'})");page.reload()
         page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels')
@@ -96,12 +103,12 @@ try:
         anna=page;page.goto(base+'/#/');page.wait_for_selector('section .row .card');room=js("getItem(home.rows[0].items[0].server,'Df1').then(async i=>{const made=await api('/api/room/new',roomPick(i));setHosting({...made,name:'Anna',server:i.server,id:i.id,show:null});location.hash='#/room/'+made.room;return made.room})")
         page.wait_for_selector('.lobby');ben=fresh();page.goto(base+'/#/room/'+room);page.wait_for_selector('form.gate input');page.fill('form.gate input','Ben');page.click('form.gate button.main');page.wait_for_selector('.talk')
         page.fill('.say input','Hello <b>Anna</b>');page.press('.say input','Enter');page=anna;until('the other one reads it',lambda:'Hello <b>Anna</b>' in page.inner_text('.lines') and 'Ben' in page.inner_text('.lines'))
-        page.fill('.say input','half a sen');page.evaluate("0");ben.click('.faces button >> nth=0');until('a face floats by',lambda:js("!!document.querySelector('.lobby .face')"));ok('nothing typed gets lost',js("talkWords.value==='half a sen'&&document.activeElement===talkWords"))
+        page.fill('.say input','half a sen');page.evaluate("0");ben.click('.moods button >> nth=0');until('a face floats by',lambda:js("!!document.querySelector('.lobby .face')"));ok('nothing typed gets lost',js("talkWords.value==='half a sen'&&document.activeElement===talkWords"))
         ben.click('button:has-text("Suggest something")');ben.fill('dialog input','moons');ben.wait_for_selector('dialog .group button');ben.click('dialog .group button >> nth=0');until('a suggestion',lambda:'Paper Moons' in page.inner_text('.wishes'))
         page.click('.wishes button[data-wish]');until('votes',lambda:ben.inner_text('.wishes button[data-wish]').strip()=='2');picture('lobby');page.set_viewport_size({'width':390,'height':800});picture('lobby-phone');page.set_viewport_size({'width':1280,'height':720})
         page.click('.wishes button:has-text("Pick")');until('the host picks it',lambda:'Paper Moons' in ben.inner_text('.lobby h1') and not page.locator('.wishes [data-wish]').count())
         page.fill('.say input','');page.click('.lobby .main');until('it starts for both',lambda:js('video.currentTime>.5') and ben.evaluate('video.currentTime>.5'),25)
-        page.click('#chat');page.fill('#player .say input','Here it comes');page.press('#player .say input','Enter');until('a bubble over the film',lambda:'Here it comes' in ben.inner_text('.bubbles') and ben.inner_text('#chat').strip()=='1');ben.evaluate("$('chat').click()");ben.click('#player .faces button >> nth=1');until('a face over the film',lambda:js("!!document.querySelector('.floats .face')"));picture('chat')
+        page.click('#chat');page.fill('#player .say input','Here it comes');page.press('#player .say input','Enter');until('a bubble over the film',lambda:'Here it comes' in ben.inner_text('.bubbles') and ben.inner_text('#chat').strip()=='1');ben.evaluate("$('chat').click()");ben.click('#player .moods button >> nth=1');until('a face over the film',lambda:js("!!document.querySelector('.floats .face')"));picture('chat')
         page.keyboard.press('Space');page.wait_for_timeout(300);ok('a space is only a space',js('!video.paused'));js("location.hash='#/'");page.wait_for_timeout(300);js("leaveRoom();setHosting(null)");ben.close();page=anna;page.goto(base+'/#/');page.reload();page.wait_for_selector('section .row .card')
         # Playing on a TV that has no Mizly
         bg('python3',HERE+'/tv.py','Bedroom TV')

@@ -259,6 +259,34 @@ func (a *App) addEmbyFamily(ctx context.Context, u *User, kind, typed, username,
 	return a.enterEmby(ctx, u, c, newDevice(), "/Users/AuthenticateByName", object{"Username": username, "Pw": password})
 }
 
+// people lists who a server at home shows on its own sign-in page. Many servers hide some or all of them.
+func (a *App) people(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	var d struct{ Address string }
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	c := Connection{URL: d.Address, Trusted: u.trusts(d.Address)}
+	if tries, err := addresses(d.Address); err != nil || len(tries) != 1 {
+		return nil, errBadID
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	var all []struct {
+		Name        string
+		HasPassword bool
+	}
+	if err := fetch(ctx, c.client(), "GET", strings.TrimRight(c.URL, "/")+"/Users/Public", nil, nil, &all); err != nil {
+		return nil, err
+	}
+	out := []object{}
+	for _, one := range all[:min(len(all), 30)] {
+		if one.Name != "" {
+			out = append(out, object{"name": short(one.Name, 60), "open": !one.HasPassword})
+		}
+	}
+	return object{"people": out}, nil
+}
+
 // newDevice is one of its own per connection, so signing in here never signs another connection out.
 func newDevice() string {
 	return `MediaBrowser Client="Mizly", Device="Mizly", DeviceId="` + rand.Text() + `", Version="3.0"`
@@ -295,7 +323,7 @@ func (a *App) startPlex(w http.ResponseWriter, r *http.Request, u *User) (any, e
 		if answer.ID < 0 || !validID.MatchString(answer.Code) {
 			return nil, userError("Bad request")
 		}
-	} else if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins?strong=true", plexHeaders(pin.client, ""), nil, &answer); err != nil {
+	} else if err := fetch(r.Context(), anywhere, "POST", plexTV+"/api/v2/pins", plexHeaders(pin.client, ""), nil, &answer); err != nil {
 		return nil, userError("Plex's website isn't answering. Try again in a moment")
 	}
 	pin.id, pin.code = answer.ID, answer.Code

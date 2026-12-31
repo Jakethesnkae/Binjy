@@ -6,7 +6,7 @@ let heardUpTo = -1, unread = 0, chatting = false
 const mayTalk = () => !!room && !room.club && !!room.is?.talk
 
 const talkLines = el("ol", {className: "lines", ariaLive: "polite", translate: false}), talkWords = el("input", {maxLength: 300, placeholder: "Say something", ariaLabel: "Say something", autocomplete: "off", enterKeyHint: "send"})
-const faceRow = () => el("div", {className: "faces"}, ...FACES.map(f => el("button", {type: "button", ariaLabel: `React with ${f}`, onclick: e => { act("react", {text: f}); if (e.detail) (e.currentTarget as HTMLElement).blur() }}, f)))
+const faceRow = () => el("div", {className: "moods"}, ...FACES.map(f => el("button", {type: "button", ariaLabel: `React with ${f}`, onclick: e => { act("react", {text: f}); if (e.detail) (e.currentTarget as HTMLElement).blur() }}, f)))
 const talkForm = el("form", {className: "say", onsubmit: e => { e.preventDefault(); const text = talkWords.value.trim(); if (!text) return; talkWords.value = ""; act("say", {text}) }}, talkWords, el("button", {className: "main", ariaLabel: "Send"}, icon("next")))
 const talkBox = el("section", {className: "talk", ariaLabel: "Chat"}, talkLines, faceRow(), talkForm)
 const floats = el("div", {className: "floats", ariaHidden: "true"}), bubbles = el("div", {className: "bubbles", ariaHidden: "true", translate: false})
