@@ -766,8 +766,24 @@ async function startPlex(want?: {page: string, address?: string}) {
   const {key, client, code} = await api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {})
   const back = `${location.origin}/?plex=${key}`
   want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
-  history.replaceState(null, "", "/#/" + (want?.page ?? "connect"))   // so Back from Plex doesn't start over
-  location.href = "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", forwardUrl: back})
+  const plex = (more: object) => "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: client, code, "context[device][product]": "Mizly", ...more})
+  if (!DESKTOP) {
+    history.replaceState(null, "", "/#/" + (want?.page ?? "connect"))   // so Back from Plex doesn't start over
+    location.href = plex({forwardUrl: back})
+    return
+  }
+  // Plex signs people in with Google or Apple in a window of its own, which the desktop app hasn't. So that goes through their browser, and this page waits.
+  if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
+  const go = () => open(plex({})), says = el("p", {role: "status"}, "Waiting for you to approve Mizly there…")
+  show(bar("Sign in with Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby"}, el("p", {}, "Plex has opened in your browser. Sign in there, then come back here."), says, el("div", {className: "acts"}, el("button", {type: "button", onclick: go}, "Open Plex again"))))
+  go()
+  const look = async () => {
+    if (!says.isConnected) return
+    try { if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(key))).approved) return says.isConnected ? void (location.href = back) : undefined }
+    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("a", {href: "#/connect", className: "main"}, "Start again")) }
+    setTimeout(look, 2000)
+  }
+  setTimeout(look, 2000)
 }
 async function pickPlex(key: string) {
   type Found = {id: string, name: string, owned: boolean}
