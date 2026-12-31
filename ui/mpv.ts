@@ -152,7 +152,7 @@ if (OWN) {
       ["Video", [["Codec", plain(info["video-codec"]?.split(" ")[0])], ["Resolution", picture.w && `${picture.w} × ${picture.h}`], ["FPS", fps && +fps.toFixed(3)], ["Bitrate", rate(info["video-bitrate"])],
         ["Decoder", EXO ? decoder : decoder && decoder !== "no" ? `Graphics card (${decoder})` : "Processor"], ["Dolby Vision", dolby ? `Profile ${dolby}` : picture.colormatrix === "dolbyvision" && "Yes"]]],
       ["Audio", [["Codec", plain(info["audio-codec-name"])], ["Sample rate", sound.samplerate && `${sound.samplerate / 1000} kHz`], ["Channels", sound["hr-channels"] ?? sound["channel-count"] ?? out["channel-count"]], ["Bitrate", rate(info["audio-bitrate"])],
-        ["Decoder", info["audio-decoder"]], ["Passthrough", out.format && (pass ? "To the receiver as it is" : "No")]]],
+        ["Decoder", info["audio-decoder"]], ["Night mode", info.night && "On"], ["Passthrough", out.format && (pass ? "To the receiver as it is" : "No")]]],
       ["Color", [["Pixel format", picture["hw-pixelformat"] ?? picture.pixelformat], ["Matrix", picture.colormatrix], ["Primaries", picture.primaries], ["Transfer", picture.gamma],
         ["Shown as", hdr(picture.gamma) && (hdr(info["video-target-params"]?.gamma) ? "HDR" : "Fitted to a normal screen")]]],
       ["HDR", hdr(picture.gamma) ? [["Max luma", nits(picture["max-luma"])], ["Min luma", nits(picture["min-luma"])], ["MaxCLL", nits(picture["max-cll"])], ["MaxFALL", nits(picture["max-fall"])]] : []],
