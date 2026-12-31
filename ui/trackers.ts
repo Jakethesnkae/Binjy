@@ -1,7 +1,7 @@
 // Trackers keep what someone has watched. Mizly tells them when a title ends, and passes on stars and the watchlist.
 type Tracker = {type: string, code: boolean, id?: string, account?: string}
 const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: string} | undefined> = {
-  metadb: {name: "MetaDB", sub: "Movies, shows and anime", key: "On MetaDB under Settings, Imports and apps", keys: "https://metadb.net/settings"},
+  metadb: {name: "MetaDB", sub: "Movies, shows and anime", key: "Sign in on MetaDB, then make one under Settings, Imports and apps", keys: "https://metadb.net"},
   trakt: {name: "Trakt", sub: "Movies and shows. A free account can only have one app"},
   simkl: {name: "Simkl", sub: "Movies, shows and anime"},
   mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
