@@ -6,7 +6,7 @@ HERE=os.path.dirname(os.path.abspath(__file__));T=tempfile.mkdtemp();P=os.enviro
 def make(args,out): subprocess.run(['ffmpeg','-v','error',*args.split(),out],check=True)
 make('-f lavfi -i testsrc=s=640x360:r=24 -f lavfi -i sine=440 -t 120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 24 -c:a aac -movflags +faststart',T+'/film.mp4')
 make('-f lavfi -i testsrc=s=1600x900:r=1 -frames:v 1',T+'/tile.jpg')
-subprocess.run(['go','build','-o',T+'/mizly','.'],cwd=HERE+'/..',check=True)
+subprocess.run(['go','build','-o',T+'/mizly','./server'],cwd=HERE+'/..',check=True)
 kill=[]
 def bg(*a,**k): p=subprocess.Popen(a,**k);kill.append(p);return p
 def ok(what,x,*more):

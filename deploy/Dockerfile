@@ -7,11 +7,11 @@ RUN npm run build
 
 FROM golang:1.27-alpine AS build
 WORKDIR /src
-COPY go.mod *.go ./
-COPY web web
-COPY --from=ui /src/web web
+COPY go.mod ./
+COPY server server
+COPY --from=ui /src/server/web server/web
 ARG VERSION
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /mizly .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /mizly ./server
 
 FROM node:24-alpine
 WORKDIR /app
@@ -21,7 +21,7 @@ COPY auth/package.json auth/package-lock.json auth/
 RUN npm ci --prefix auth --omit=dev
 COPY auth/server.mjs auth/
 COPY --from=build /mizly .
-COPY nginx.conf .
+COPY deploy/nginx.conf .
 RUN mkdir /data && chown node /data
 ENV DATA_DIR=/data
 VOLUME /data

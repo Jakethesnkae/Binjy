@@ -9,7 +9,7 @@
     "moduleDetection": "legacy",
     "types": [],
     "rootDir": ".",
-    "outDir": "../web",
+    "outDir": "../server/web",
     "noEmitOnError": true
   },
   "include": ["*.ts"]
