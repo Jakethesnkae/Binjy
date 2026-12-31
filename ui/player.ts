@@ -392,7 +392,7 @@ async function lookForSubs(lang?: string): Promise<void> {
 }
 // ---------- without borders: the picture fills the screen, unless someone turns that off
 let borderless = store.get("borderless") !== "off", visible = 1   // visible: how much of the film's height is picture. Many wide films have black bars in the file itself
-const canZoom = () => own ? !!OWN?.zoom : !TV
+const canZoom = () => own ? !!OWN?.zoom : true
 /** How much bigger than whole the picture shows. If more than a third would be lost, such as on a phone held upright, only the bars in the file go. */
 function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth, H = box.clientHeight) {
   if (!borderless || !canZoom() || !(w > 0 && h > 0 && W > 0 && H > 0)) return 1
@@ -401,7 +401,9 @@ function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth
 }
 function fit() {
   const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Show the whole picture" : "Fill the screen"); b.ariaPressed = String(borderless)
-  if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) } else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
+  if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) }
+  else if (TV) video.style.objectFit = closer() > 1.001 ? "cover" : ""   // LG's screen saver comes on over a film that a page made bigger another way
+  else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
 }
 for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
 new ResizeObserver(fit).observe(box)
@@ -434,6 +436,7 @@ setInterval(() => {
   if (box.hidden || document.hidden || !borderless || !canZoom() || blind || video.paused || video.seeking || video.readyState < 3 || seen.length === 3 && (visible === 1 || performance.now() - glanced < (own && !EXO ? 15000 : 5000))) return
   glanced = performance.now()
   if (own) return OWN!.set("glimpse", 1)   // it answers as "glimpse", or tells the bars itself
+  if (TV) return   // a TV draws films where the page can't look
   try {
     const pen = sketch.getContext("2d", {willReadFrequently: true})!; pen.drawImage(video, 0, 0, ACROSS, DOWN)
     glimpsed(pen.getImageData(0, 0, ACROSS, DOWN).data.filter((_, n) => n % 4 === 1))
