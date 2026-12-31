@@ -5,14 +5,14 @@ All of it is on the page, under **Settings** and **Admin**.
 - **Settings, Media servers:** Plex, Jellyfin, Emby or Silo. Plex is approved on Plex's own site. The others take a normal
   username and password, used once and not kept. For Silo, use the port it offers to Jellyfin apps (8096 by default).
 - **A switch next to each server** hides it from Home, Libraries, Search and the Watchlist, and keeps the sign-in. Mizly doesn't ask a server that's off, so one that's down doesn't slow the others.
-- **Settings, Trackers:** [MetaDB](https://metadb.net), [Trakt](https://trakt.tv), [Simkl](https://simkl.com) and [MDBList](https://mdblist.com) mark what you've seen, and get your stars and watchlist. Mizly only sends, and only after you connect them.
+- **Settings, Services** has everything Mizly can work with. **Trackers:** [MetaDB](https://metadb.net), [Trakt](https://trakt.tv), [Simkl](https://simkl.com) and [MDBList](https://mdblist.com) mark what you've seen, and get your stars and watchlist. Mizly only sends, and only after you connect them.
   Taking a title off the watchlist isn't passed on to Simkl, because there it would also forget that you've seen it.
-- **Settings, Requests:** your [Seerr](https://seerr.dev), Overseerr or Jellyseerr, with your own sign-in there. Search then also shows what isn't on your servers, to ask for it, and
+- **Settings, Services, Seerr:** your [Seerr](https://seerr.dev), Overseerr or Jellyseerr, with your own sign-in there. Search then also shows what isn't on your servers, to ask for it, and
   Settings shows how far your requests are. Mizly keeps that sign-in but not your password. The limits and approvals set on Seerr count here too.
 - **Pictures while you skip:** pointing at the line in the player, dragging along it or using a TV's remote shows what's there. The media server makes those pictures: turn on *Video preview thumbnails* on Plex or Emby,
   or *Trickplay* on Jellyfin.
 - **Ratings and trailers** on a title's page are the ones the media server knows. A trailer it has itself plays in Mizly. One that's on YouTube opens there, except on a TV.
-- **Settings, Calendar:** your own Sonarr and Radarr, with their API key. The Calendar page then shows what comes out in the next four weeks. Mizly only reads it.
+- **Settings, Services, Sonarr and Radarr:** your own Sonarr and Radarr, with their API key. The Calendar page then shows what comes out in the next four weeks. Mizly only reads it.
 - **Find more online,** under Subtitles in the player: your own media server looks for subtitles and adds the one you choose. Plex does that by itself. On Jellyfin and Emby the owner sets up a
   service such as OpenSubtitles first, and allows each person to add subtitles.
 - **Watchlist:** titles kept for later. On Jellyfin, Emby and Silo these are the person's favorites. Plex keeps a watchlist with the account instead of the server, so the

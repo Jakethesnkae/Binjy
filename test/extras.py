@@ -62,7 +62,7 @@ try:
         with page.context.expect_page() as other: page.click('button:has-text("Trailer")')
         ok('a trailer elsewhere opens there',True)
         # MetaDB. What it's told is tested in metadb_test.go
-        page.goto(base+'/#/settings');page.click('a:has-text("Trackers")');page.wait_for_selector('main button:has-text("MetaDB")');ok('only trackers that Mizly can be connected to',not page.locator('main button:has-text("Trakt")').count());picture('trackers');page.click('main button:has-text("MDBList")');page.wait_for_selector('main input[type=password]');ok('MDBList asks for a key',page.locator('main a:has-text("Open MDBList")').count()==1)
+        page.goto(base+'/#/settings');page.click('main a:has-text("Services")');page.wait_for_selector('main button:has-text("MetaDB")');ok('only trackers that Mizly can be connected to',not page.locator('main button:has-text("Trakt")').count());ok('requests and the calendar are there too',page.locator('main a:has-text("Seerr")').count()==1 and page.locator('main a:has-text("Sonarr and Radarr")').count()==1);picture('services');page.click('main button:has-text("MDBList")');page.wait_for_selector('main input[type=password]');ok('MDBList asks for a key',page.locator('main a:has-text("Open MDBList")').count()==1)
         js("api=(real=>(path,...more)=>path==='/api/trackers/simkl/code'?Promise.resolve({key:'k',code:'0Q8B-3QTM',url:'https://simkl.com/pin',link:'https://simkl.com/pin?user_code=0Q8B-3QTM'}):real(path,...more))(api),joinTracker({type:'simkl',code:true}).catch(()=>{}),0");page.wait_for_selector('.qr');page.wait_for_timeout(400);picture('tracker-code')
         import cv2;page.locator('.qr').screenshot(path=T+'/qr.png');ok('a phone can read the square',cv2.QRCodeDetector().detectAndDecode(cv2.imread(T+'/qr.png'))[0]=='https://simkl.com/pin?user_code=0Q8B-3QTM');page.goto(base+'/#/')
         # Calendar
@@ -159,7 +159,7 @@ try:
         page=b.new_context(viewport={'width':1280,'height':720}).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e))
         page.add_init_script("window.shown=[];window.mizlyPlayer={settings:{},on:f=>{window.tell=f},load(){setTimeout(()=>{for(const [name,data] of [['duration',120],['loaded'],['ready'],['time-pos',30]])tell({name,data})},50)},stop(){},set(){},discord:o=>shown.push(o)}")
         page.route('**/api/discord',lambda r:r.fulfill(json={'id':'123456789012345678'}));page.goto(at);page.wait_for_selector('section .row .card')
-        page.evaluate("location.hash='#/settings/trackers',0");page.wait_for_selector('main label:has-text("Discord")');picture('discord')
+        page.evaluate("location.hash='#/settings/services',0");page.wait_for_selector('main label:has-text("Discord")');picture('discord')
         start="getItem(home.rows[0].items[0].server,home.rows[0].items[0].id).then(i=>openPlayer('Film',{server:i.server,id:i.id},0,i))"
         page.evaluate("async()=>{home??=await api('/api/home');await "+start+"}");page.wait_for_timeout(2500);ok('Discord hears nothing unless someone wants it',page.evaluate('shown.length')==0);page.evaluate('closePlayer()')
         page.check('main label:has-text("Discord") input');page.evaluate("async()=>{await "+start+"}")

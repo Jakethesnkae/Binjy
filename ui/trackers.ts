@@ -6,26 +6,28 @@ const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: 
   simkl: {name: "Simkl", sub: "Movies, shows and anime"},
   mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
 }
-SETTINGS.trackers = async () => {
+SETTINGS.services = async () => {
   const [all, discord] = await Promise.all([api<Tracker[]>("/api/trackers").catch(async e => {
     if (!(e instanceof Failure) || e.status !== 404) throw e   // an older app only knows the first
     return [{type: "metadb", code: true, ...await api<{id?: string, name?: string}>("/api/metadb").then(m => ({id: m.id, account: m.name}))}]
-  }), knowDiscord()])
-  return () => show(bar("Trackers", "#/settings"), el("p", {className: "lead"}, "Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them."),
+  }), knowDiscord(), knowSeerr()]), arrs = mayCalendar ? (await api<{from: {name: string}[]}>("/api/calendar").catch(() => ({from: []}))).from : []
+  return () => show(bar("Services", "#/settings"), el("h2", {}, "Trackers"), el("p", {className: "lead"}, "Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them."),
     group(...all.map(t => { const about = TRACKERS[t.type]!; return line({lead: pic(t.id ? "check" : "link"), title: about.name, sub: t.id ? t.account || "Connected" : about.sub, trail: t.id ? el("small", {}, "Connected") : undefined, onclick: () => t.id ? leaveTracker(t) : joinTracker(t).catch(fail)}) })),
+    ...(seerr || mayCalendar ? [el("h2", {}, "Requests and calendar"), group(
+      ...(seerr ? [line({lead: pic(seerr.id ? "check" : "plus"), title: "Seerr", sub: seerr.name ?? "Ask for titles you don't have", href: "#/settings/requests"})] : []),
+      ...(mayCalendar ? [line({lead: pic(arrs.length ? "check" : "calendar"), title: "Sonarr and Radarr", sub: arrs.map(f => f.name).join(", ") || "What comes out next, in the calendar", href: "#/settings/calendar"})] : []))] : []),
     ...(discord ? [el("h2", {}, "On this computer"), group(option("Discord", "Shows your friends there which title you're watching", el("input", {type: "checkbox", role: "switch", checked: store.get("discord") === "on", onchange: e => { store.set("discord", e.target.checked ? "on" : ""); tellDiscord() }})))] : []))
 }
-SETTINGS.metadb = SETTINGS.trackers   // where it was before
 function leaveTracker(t: Tracker) {
   const box = sheet(TRACKERS[t.type]!.name, el("p", {}, "What's there already stays there."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: t.id}).then(() => { box.close(); route() })))
 }
 async function joinTracker(t: Tracker) {
-  const {name, key, keys} = TRACKERS[t.type]!, at = t.type === "metadb" ? "/api/metadb" : "/api/trackers", done = () => { toast(name + " is connected"); location.hash === "#/settings/trackers" ? route() : location.hash = "#/settings/trackers" }
+  const {name, key, keys} = TRACKERS[t.type]!, at = t.type === "metadb" ? "/api/metadb" : "/api/trackers", done = () => { toast(name + " is connected"); location.hash === "#/settings/services" ? route() : location.hash = "#/settings/services" }
   const withKey = () => {
     const typed = field("API key", {type: "password", autocomplete: "off"}, key)
     return [form([typed], "Connect", async () => { await api(t.type === "metadb" ? at : at + "/mdblist/key", {key: typed.input.value}); done() }), ...(TV ? [] : [opensAt(keys!, `Open ${name}`)])]
   }
-  const top = bar(`Connect to ${name}`, "#/settings/trackers"), onlyKey = (...why: Kid[]) => show(top, el("div", {className: "meet"}, ...why, ...withKey()))
+  const top = bar(`Connect to ${name}`, "#/settings/services"), onlyKey = (...why: Kid[]) => show(top, el("div", {className: "meet"}, ...why, ...withKey()))
   if (!t.code) return onlyKey()
   let got: {key: string, code: string, url: string, link?: string}
   try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
