@@ -235,6 +235,9 @@ func (a *App) tellPlaces(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		err := on.Remember(ctx, &Play{on: on, item: d.Item.ID, Device: "mizly"}, at, "stop")
 		cancel()
+		if err == nil && at.At >= at.Length*countsFrom { // seen without internet
+			a.keptBy(d.User, func(c *kept) bool { return c.Type == "metadb" }).tell("watched", 0, watchedOn{on, d.Item.ID})
+		}
 		s.mu.Lock()
 		if err == nil && *d.At == at {
 			d.Unsent = false
@@ -306,18 +309,25 @@ func (s *shelf) instead(u *User, server, id string) *Item {
 
 // serverOf is the media server that a download comes from, as its own profile is signed in there.
 func (a *App) serverOf(d *download) Adapter {
+	if c := a.keptBy(d.User, func(c *kept) bool { return c.ID == d.Server && !c.strange }); c != nil {
+		return adapterFor(*c)
+	}
+	return nil
+}
+
+func (a *App) keptBy(user string, is func(*kept) bool) *Connection {
 	l := a.local
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	p := l.find(d.User)
+	p := l.find(user)
 	if p == nil {
 		return nil
 	}
 	for _, c := range p.Connections {
-		if c.ID == d.Server && !c.strange {
+		if is(c) {
 			one := c.Connection
 			one.Trusted, one.Own = true, true
-			return adapterFor(one)
+			return &one
 		}
 	}
 	return nil

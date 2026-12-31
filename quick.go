@@ -37,6 +37,11 @@ func (a *App) startQuick(w http.ResponseWriter, r *http.Request, u *User) (any, 
 		return nil, userError(c.Name + " has Quick Connect turned off. Sign in with a username and password, or have its owner turn it on")
 	}
 	key := rand.Text()
+	a.keepCode(key, &quickCode{u.ID, got.Secret, who, c, time.Now()})
+	return object{"key": key, "code": got.Code, "name": c.Name}, nil
+}
+
+func (a *App) keepCode(key string, code *quickCode) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k, q := range a.quick {
@@ -47,9 +52,8 @@ func (a *App) startQuick(w http.ResponseWriter, r *http.Request, u *User) (any, 
 	if a.quick == nil {
 		a.quick = map[string]*quickCode{}
 	}
-	thin(a.quick, mostRooms, func(q *quickCode) (string, time.Time) { return q.user, q.made }, u.ID)
-	a.quick[key] = &quickCode{u.ID, got.Secret, who, c, time.Now()}
-	return object{"key": key, "code": got.Code, "name": c.Name}, nil
+	thin(a.quick, mostRooms, func(q *quickCode) (string, time.Time) { return q.user, q.made }, code.user)
+	a.quick[key] = code
 }
 
 func (a *App) checkQuick(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
@@ -57,7 +61,7 @@ func (a *App) checkQuick(_ http.ResponseWriter, r *http.Request, u *User) (any, 
 	a.mu.Lock()
 	q := a.quick[key]
 	a.mu.Unlock()
-	if q == nil || q.user != u.ID {
+	if q == nil || q.user != u.ID || q.c.URL == "" {
 		return nil, userError("That code is too old. Start again")
 	}
 	var is struct{ Authenticated bool }

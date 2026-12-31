@@ -289,6 +289,9 @@ func (h *Hub) StartPlay(ctx context.Context, a Adapter, w Want) (object, *Play, 
 	if err != nil {
 		return nil, nil, err
 	}
+	if !w.Extra {
+		play.metadb = w.metadb
+	}
 	play.on, play.user, play.item, play.Device, play.screen, play.used = a, w.User, w.ID, w.Device, cmp.Or(w.On, "web"), time.Now()
 	if limit := cmp.Or(w.Kbps, convertKbps); play.How == "convert" && (play.kbps == 0 || play.kbps > limit) {
 		play.kbps = limit

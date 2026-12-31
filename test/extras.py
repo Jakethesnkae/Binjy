@@ -54,6 +54,8 @@ try:
         page.goto(base+'/#/');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=1');page.wait_for_selector('.labels')
         with page.context.expect_page() as other: page.click('button:has-text("Trailer")')
         ok('a trailer elsewhere opens there',True)
+        # MetaDB. What it's told is tested in metadb_test.go
+        page.goto(base+'/#/settings');page.click('a:has-text("MetaDB")');page.wait_for_selector('button:has-text("Connect with a code")');ok('MetaDB asks for a code or a key',page.locator('input[type=password]').count()==1);picture('metadb');page.goto(base+'/#/')
         # Calendar
         ok('no calendar before',not page.locator('#side a:has-text("Calendar")').count())
         page.goto(base+'/#/settings/calendar');page.wait_for_selector('main form');page.fill('main input >> nth=0','127.0.0.1:8961');page.fill('main input >> nth=1','wrong');page.click('main form button.main')
