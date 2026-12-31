@@ -1,6 +1,6 @@
 # Merged branches go by themselves (a setting in GitHub). This does the same for pull requests that are closed without merging. "Restore branch" on the pull request brings one back.
 name: Delete branches of closed pull requests
-on: {pull_request_target: {types: [closed]}}   # this never runs anything from the pull request itself
+on: {pull_request: {types: [closed]}}   # GitHub blocks pull_request_target in public projects
 permissions: {contents: write}
 jobs:
   delete:
