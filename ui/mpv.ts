@@ -4,11 +4,11 @@
 // They all draw behind this page. Here they take the place of the browser's video, so everything else works without knowing.
 type Loading = {url: string, start: number, pick?: {audio: number, sub: number}, subs?: string}
 type AppNews = {version: string, state: "same" | "looking" | "loading" | "ready" | "failed", next?: string, percent?: number}
-type Heard = {name: "update", data: AppNews} | {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
+type Heard = {name: "update", data: AppNews} | {name: "glimpse", data: string} | {name: "bars", data: number} | {name: "loaded"} | {name: "ready"} | {name: "failed", data?: string} | {name: "gone"} | {name: "time-pos" | "duration" | "demuxer-cache-time" | "frame-drop-count" | "estimated-vf-fps" | "container-fps" | "screen-hz", data: number | null}
   | {name: "eof-reached" | "paused-for-cache" | "pause", data: boolean | null} | {name: "hwdec-current" | "audio-codec-name", data: string | null}
   | {name: "video-params", data: {w?: number, h?: number, gamma?: string, colormatrix?: string} | null} | {name: "video-target-params", data: {gamma?: string} | null} | {name: "audio-out-params", data: {format?: string, "channel-count"?: number} | null}
-type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time", value: number | boolean): void, on(tell: (h: Heard) => void): void,
-  settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, conf?(): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
+type OwnPlayer = {load(o: Loading): void, stop(): void, set(name: "pause" | "speed" | "volume" | "mute" | "time" | "zoom" | "glimpse", value: number | boolean): void, on(tell: (h: Heard) => void): void,
+  zoom?: boolean, settings?: {list?: OwnSetting[], update?: AppNews}, update?(what: "look" | "install"): void, conf?(): void, near?(): Promise<Near[]>, home?(o: Homely): Promise<string>, who?(address: string): Promise<{id: string, name: string} | null>, carry?(o: Errand): Promise<Fetched>, change?(name: string, value: OwnSetting["value"]): void}   // an older app has none
 type Near = {type: ServerType, address: string, id?: string, name?: string}
 type Homely = {type: ServerType, id: string, tried: string[], here?: boolean}   // here: this device shares its internet connection with the server
 type Errand = {key: string, type?: ServerType, id: string, tried: string[], method: string, path: string, headers: Record<string, string>, body: string}   // what Mizly asks of a server that only answers at home
@@ -22,7 +22,7 @@ function exoPlayer(): OwnPlayer {
   const waits = new Map<number, (got: any) => void>()
   let asks = 0
   const ask = <T>(what: string, o: object, none: T) => new Promise<T>(ok => { const n = ++asks, done = (got: T) => { waits.delete(n); ok(got) }; waits.set(n, done); say({...o, do: what, ask: n}); setTimeout(done, 30000, none) })
-  return {...(/\+home/.test(navigator.userAgent) && {home: (o: object) => ask("home", o, ""), who: (address: string) => ask("who", {address}, null), carry: (o: object) => ask<Fetched>("carry", o, {status: 0})}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { const hear = (h: Heard | {name: "near", data: Near[]} | {name: "answer", data: {ask: number, got: unknown}}) => h.name === "near" ? heard(h.data) : h.name === "answer" ? waits.get(h.data.ask)?.(h.data.got) : tell(h); Object.assign(window, {mizlyHear: hear}) }}
+  return {zoom: /\+zoom/.test(navigator.userAgent), ...(/\+home/.test(navigator.userAgent) && {home: (o: object) => ask("home", o, ""), who: (address: string) => ask("who", {address}, null), carry: (o: object) => ask<Fetched>("carry", o, {status: 0})}), near: () => new Promise(ok => { heard = ok; say({do: "near"}); setTimeout(ok, 6000, []) }), load: o => say({do: "load", ...o}), stop: () => say({do: "stop"}), set: (name, value) => say({do: "set", name, value: +value}), on: tell => { const hear = (h: Heard | {name: "near", data: Near[]} | {name: "answer", data: {ask: number, got: unknown}}) => h.name === "near" ? heard(h.data) : h.name === "answer" ? waits.get(h.data.ask)?.(h.data.got) : tell(h); Object.assign(window, {mizlyHear: hear}) }}
 }
 
 /** The player's own settings, as the app lists them. They belong to this computer, not to the account. */
@@ -131,6 +131,8 @@ if (OWN) {
       if (skipped) say("seeked")
       return s.paused ? undefined : say("playing")
     }
+    if (h.name === "glimpse") return glimpsed(Uint8Array.from(atob(h.data), c => c.charCodeAt(0)))
+    if (h.name === "bars") { visible = h.data; seen = [visible, visible, visible]; return fit() }
     info[h.name] = h.data
     if (h.name === "time-pos" && h.data !== null && !s.seeking) { s.time = h.data; s.at = performance.now(); say("timeupdate") }
     if (h.name === "duration" && h.data) { s.length = h.data; if (s.ready) say("durationchange") }

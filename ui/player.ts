@@ -390,6 +390,56 @@ async function lookForSubs(lang?: string): Promise<void> {
     } catch (e) { toast(reason(e)) }
   }
 }
+// ---------- without borders: the picture fills the screen, unless someone turns that off
+let borderless = store.get("borderless") !== "off", visible = 1   // visible: how much of the film's height is picture. Many wide films have black bars in the file itself
+const canZoom = () => own ? !!OWN?.zoom : !TV
+/** How much bigger than whole the picture shows. If more than a third would be lost, such as on a phone held upright, only the bars in the file go. */
+function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth, H = box.clientHeight) {
+  if (!borderless || !canZoom() || !(w > 0 && h > 0 && W > 0 && H > 0)) return 1
+  const across = W / w, down = H / h / visible, less = Math.min(across, down), more = Math.max(across, down)
+  return (less / more < 2 / 3 ? less : more) / Math.min(across, H / h)
+}
+function fit() {
+  const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Show the whole picture" : "Fill the screen"); b.ariaPressed = String(borderless)
+  if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) } else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
+}
+for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
+new ResizeObserver(fit).observe(box)
+$("size").onclick = () => { borderless = !borderless; store.set("borderless", borderless ? "on" : "off"); fit(); toast(borderless ? "Fills the screen" : "Whole picture") }
+
+const ACROSS = 40, DOWN = 180
+/** How much of the height is picture in a small gray copy of what's playing, or null if it doesn't show: a dark scene, or a logo on black. Bars end in a straight line, so there a whole row lights up at once. */
+function pictureIn(gray: Uint8Array | Uint8ClampedArray) {
+  const lit = (row: number) => { let n = 0; for (let x = 0; x < ACROSS; x++) if (gray[row * ACROSS + x] > 28) n++; return n }
+  let top = 0, end = DOWN - 1
+  while (top < DOWN && lit(top) < 2) top++
+  while (end > top && lit(end) < 2) end--
+  const bar = Math.min(top, DOWN - 1 - end), half = ACROSS / 2
+  if (top === DOWN) return null
+  if (bar < DOWN * .03) return 1
+  if (Math.abs(top - (DOWN - 1 - end)) > 2 || Math.max(lit(top), lit(top + 1)) < half || Math.max(lit(end), lit(end - 1)) < half || bar > DOWN * .2) return null
+  return 1 - 2 * bar / DOWN
+}
+let seen: number[] = [], glanced = 0, blind = false
+/** Zooms past bars once three looks agree, and back at once when a later scene is taller. */
+function glimpsed(gray: Uint8Array | Uint8ClampedArray) {
+  const now = pictureIn(gray)
+  if (now === null) return
+  if (now > visible + .02) { visible = now; seen = []; return fit() }
+  if (seen.length < 3) seen = seen.length && Math.abs(seen[0] - now) > .02 ? [now] : [...seen, now]
+  if (seen.length === 3 && now < visible - .02) { visible = Math.max(...seen); fit() }
+}
+const sketch = Object.assign(document.createElement("canvas"), {width: ACROSS, height: DOWN})
+setInterval(() => {
+  if (box.hidden || document.hidden || !borderless || !canZoom() || blind || video.paused || video.seeking || video.readyState < 3 || seen.length === 3 && (visible === 1 || performance.now() - glanced < (own && !EXO ? 15000 : 5000))) return
+  glanced = performance.now()
+  if (own) return OWN!.set("glimpse", 1)   // it answers as "glimpse", or tells the bars itself
+  try {
+    const pen = sketch.getContext("2d", {willReadFrequently: true})!; pen.drawImage(video, 0, 0, ACROSS, DOWN)
+    glimpsed(pen.getImageData(0, 0, ACROSS, DOWN).data.filter((_, n) => n % 4 === 1))
+  } catch { blind = true }   // straight from another server, a page may show the film but not look at it
+}, 1500)
+video.addEventListener("emptied", () => { visible = 1; seen = []; blind = false })
 const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
 const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
   audio: () => pop("Audio", watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})}))),
