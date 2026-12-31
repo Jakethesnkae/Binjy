@@ -41,9 +41,11 @@ type User struct {
 	Role        string       `json:"role"`
 	Connections []Connection `json:"connections"`
 	OwnerURLs   []string     `json:"ownerUrls"`
+	Kids        int          `json:"kids"` // up to which age, in a child's profile
 	plex        *Connection  // their Plex account itself, or nil
 	all         sources
-	seerr       *Connection // where they ask for what's missing, or nil
+	seerr       *Connection   // where they ask for what's missing, or nil
+	arrs        []*Connection // their Sonarr and Radarr
 }
 
 var (
@@ -95,18 +97,31 @@ func (a *App) user(r *http.Request) (*User, error) {
 		}
 		for _, c := range u.Connections {
 			c.user = u.ID
-			if c.Type == "seerr" || c.Type == "plexaccount" { // have nothing to watch
-				if c.Own && c.Type == "seerr" {
+			switch c.Type { // these have nothing to watch
+			case "seerr":
+				if c.Own {
 					u.seerr = &c
-				} else if c.Own {
+				}
+			case "plexaccount":
+				if c.Own {
 					u.plex = &c
 				}
-				continue
+			case "sonarr", "radarr":
+				if c.Own {
+					u.arrs = append(u.arrs, &c)
+				}
+			default:
+				u.all = append(u.all, adapterFor(c))
 			}
-			u.all = append(u.all, adapterFor(c))
 		}
 		for _, on := range u.all {
 			on.Conn().account = u.plex
+		}
+		if u.Kids > 0 {
+			u.seerr, u.arrs = nil, nil
+			for i, on := range u.all {
+				u.all[i] = &forKids{on, u.Kids}
+			}
 		}
 		return u, nil
 	})
@@ -184,6 +199,9 @@ func (a *App) member(next userHandler) handler {
 		if err != nil {
 			return nil, err
 		}
+		if u.Kids > 0 && !kidsMay(r) {
+			return nil, errKids
+		}
 		return next(w, r, u)
 	}
 }
@@ -252,7 +270,7 @@ type playRequest struct {
 	Delay                                                     int    // seconds before a room moves on to this
 	Quality                                                   int    // kbps, 0 for the original
 	Can                                                       []string
-	Draw                                                      bool
+	Draw, Extra                                               bool
 }
 
 func (d playRequest) title(on Adapter) roomTitle {
@@ -263,7 +281,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request, u *User) Want {
-	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+	return Want{User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -292,6 +310,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
 	mux.Handle("GET /play/{key}/-/fonts", handler(a.fonts))
 	mux.Handle("GET /play/{key}/-/font/{n}", handler(a.font))
+	mux.Handle("GET /play/{key}/-/looks", handler(a.looks))
+	mux.Handle("GET /play/{key}/-/look/{n}", handler(a.lookAt))
 	mux.Handle("POST /api/room/events", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) {
 		a.roomEvents(w, r)
 		return nil, nil
@@ -328,8 +348,16 @@ func (a *App) routes() http.Handler {
 			return nil, err
 		}
 		start, _ := strconv.Atoi(q.Get("start"))
+		kids, _ := on.(*forKids)
+		if kids != nil {
+			on = kids.Adapter // so the next page still starts after this one
+		}
 		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), Look{q.Get("sort"), short(q.Get("genre"), 100), q.Has("unseen")}, max(0, start), 60)
-		return object{"items": tag(on, items), "more": len(items) == 60}, err
+		read := len(items)
+		if kids != nil {
+			items = kids.fit(r.Context(), items)
+		}
+		return object{"items": tag(on, items), "more": read == 60, "next": max(0, start) + read}, err
 	}))
 	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		q := r.URL.Query()
@@ -404,6 +432,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/connect/plex/{key}", a.member(a.checkPlex))
 
 	a.seerrRoutes(mux)
+	mux.Handle("GET /api/calendar", a.member(a.calendar))
+	mux.Handle("POST /api/calendar", a.member(a.connectArr))
 	mux.Handle("GET /api/watchlist", a.member(a.watchlist))
 	mux.Handle("GET /api/saved", a.member(a.isSaved))
 	mux.Handle("POST /api/watchlist/drop", a.member(a.dropLater))

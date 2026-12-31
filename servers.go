@@ -33,6 +33,7 @@ type Want struct {
 	Kbps                   int      // 0 for the original, whatever its size
 	Can                    []string // formats the browser said it plays, on top of H.264 with AAC or MP3 in MP4
 	Draw                   bool     // the browser draws text subtitles itself
+	Extra                  bool     // a trailer: nobody goes on with one later
 	On                     string   // which of Mizly's apps asks: a key of screens
 	About                  string   // what else is known about that device, from aboutDevice
 }
@@ -187,6 +188,8 @@ type Card struct {
 	Order      string `json:"order,omitempty"` // what a library was sorted by, so the page can put several servers' lists together
 	// IDs are what public film databases call it, like "tmdb:603". Two servers that agree on one have the same title.
 	IDs []string `json:"ids,omitempty"`
+	// rated is for kids mode.
+	rated string
 }
 
 type Library struct {
@@ -261,7 +264,33 @@ type Item struct {
 	Rating   *float64  `json:"rating,omitempty"` // this person's own, from 0 for none to 5. Only Plex has one
 	Chapters []Chapter `json:"chapters"`
 	Marks    []Mark    `json:"marks"`
+	Scores   []Score   `json:"scores,omitempty"`
+	Trailer  *Trailer  `json:"trailer,omitempty"`
 }
+
+// Score is what others think of a title, as the media server knows it.
+type Score struct {
+	From  string `json:"from"`
+	Value string `json:"value"`
+}
+
+// Trailer is one the media server has, by its id there, or one on YouTube.
+type Trailer struct {
+	ID  string `json:"id,omitempty"`
+	URL string `json:"url,omitempty"`
+}
+
+var youTube = regexp.MustCompile(`^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|embed/|v/)|youtu\.be/)([\w-]{11})(?:[?&#].*)?$`)
+
+// onYouTube makes the one address that a page may open.
+func onYouTube(address string) *Trailer {
+	if m := youTube.FindStringSubmatch(address); m != nil {
+		return &Trailer{URL: "https://www.youtube.com/watch?v=" + m[1]}
+	}
+	return nil
+}
+
+func outOfTen(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
 
 type Chapter struct {
 	Title string  `json:"title"`
@@ -314,6 +343,8 @@ type Play struct {
 	mine       bool   // the viewer's own sign-in, so the server may remember where they stopped
 	telling    sync.Mutex
 	told, done bool // whether the server knows it started, and that it stopped
+	looking    sync.Mutex
+	looks      *Looks // nil until someone asked
 }
 
 // Place is where a viewer is, in seconds.
@@ -358,6 +389,8 @@ type Adapter interface {
 	Pass(device string) url.Values
 	// Remember takes "start", "progress" or "stop".
 	Remember(ctx context.Context, play *Play, at Place, state string) error
+	// Looks finds the small pictures of a title.
+	Looks(ctx context.Context, id string) (*Looks, error)
 	Ping(context.Context, *Play) error
 	Stop(context.Context, *Play) error
 	Playing(context.Context) ([]Watching, error)
@@ -613,17 +646,23 @@ type plexItem struct {
 	AddedAt                                                                                               int64
 	OriginallyAvailableAt                                                                                 string
 	AudienceRating                                                                                        float64
-	ParentIndex, Index                                                                                    *int
-	ViewCount, LeafCount, ViewedLeafCount                                                                 int
-	UserRating                                                                                            float64
-	Role                                                                                                  []struct{ Tag, Role, Thumb string }
-	ViewOffset, Duration                                                                                  float64
-	Media                                                                                                 []plexMedia
-	GUID                                                                                                  string                `json:"guid"` // Plex sends both spellings
-	GUIDs                                                                                                 []struct{ ID string } `json:"Guid"`
-	User                                                                                                  struct{ Title string }
-	Player                                                                                                struct{ Product, State string }
-	Chapter                                                                                               []struct {
+	Ratings                                                                                               []plexRating `json:"Rating"`
+	Critics                                                                                               float64      `json:"rating"` // Plex sends both spellings here too
+	RatingImage, AudienceRatingImage                                                                      string
+	Extras                                                                                                struct {
+		Metadata []struct{ RatingKey, Subtype string }
+	}
+	ParentIndex, Index                    *int
+	ViewCount, LeafCount, ViewedLeafCount int
+	UserRating                            float64
+	Role                                  []struct{ Tag, Role, Thumb string }
+	ViewOffset, Duration                  float64
+	Media                                 []plexMedia
+	GUID                                  string                `json:"guid"` // Plex sends both spellings
+	GUIDs                                 []struct{ ID string } `json:"Guid"`
+	User                                  struct{ Title string }
+	Player                                struct{ Product, State string }
+	Chapter                               []struct {
 		Tag             string
 		StartTimeOffset float64
 	}
@@ -633,14 +672,42 @@ type plexItem struct {
 	}
 }
 
+type plexRating struct {
+	Image, Type string
+	Value       float64
+}
+
+// scores names who gave each. Plex only says it by the picture that goes with it.
+func (m plexItem) scores() (out []Score) {
+	all := m.Ratings
+	if len(all) == 0 {
+		all = []plexRating{{m.RatingImage, "critic", m.Critics}, {m.AudienceRatingImage, "audience", m.AudienceRating}}
+	}
+	for _, r := range all {
+		from, _, _ := strings.Cut(r.Image, "://")
+		s := Score{map[string]string{"imdb": "IMDb", "themoviedb": "TMDB", "thetvdb": "TheTVDB", "rottentomatoes": "Rotten Tomatoes"}[from], outOfTen(r.Value)}
+		if from == "rottentomatoes" {
+			s.Value = fmt.Sprintf("%.0f%%", r.Value*10)
+			if r.Type == "audience" {
+				s.From = "RT audience"
+			}
+		}
+		if s.From != "" && r.Value > 0 && !slices.ContainsFunc(out, func(o Score) bool { return o.From == s.From }) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 type plexMedia struct {
 	Bitrate, Width, Height                          int
 	Container, VideoCodec, AudioCodec, VideoProfile string
 	Part                                            []struct {
-		ID     json.Number
-		Key    string
-		Size   int64
-		Stream []struct {
+		ID      json.Number
+		Key     string
+		Indexes string // "sd" when it has small pictures
+		Size    int64
+		Stream  []struct {
 			ID                                 json.Number
 			LanguageCode                       string
 			StreamType, Index                  int
@@ -719,11 +786,13 @@ func plexCard(m plexItem) Card {
 		c = newCard(m.RatingKey, "episode", m.GrandparentTitle, m.Title, m.GrandparentRatingKey)
 		c.Code = episodeCode(m.ParentIndex, m.Index)
 	case "season":
-		return newCard(m.ParentRatingKey, "show", m.ParentTitle, m.Title, m.RatingKey)
+		c = newCard(m.ParentRatingKey, "show", m.ParentTitle, m.Title, m.RatingKey)
+		c.rated = m.ContentRating
+		return c
 	default:
 		c = newCard(m.RatingKey, m.Type, m.Title, year(m.Year), "")
 	}
-	c.Percent, c.Library = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String()
+	c.Percent, c.Library, c.rated = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String(), m.ContentRating
 	c.Seen = m.ViewCount > 0
 	if m.Type == "show" {
 		c.Seen = m.LeafCount > 0 && m.ViewedLeafCount >= m.LeafCount
@@ -900,7 +969,7 @@ func (p *Plex) Search(ctx context.Context, text string) ([]Card, error) {
 }
 
 func (p *Plex) metadata(ctx context.Context, id string) (plexItem, error) {
-	c, err := p.get(ctx, "/library/metadata/"+id, "mizly", url.Values{"includeChapters": {"1"}, "includeMarkers": {"1"}})
+	c, err := p.get(ctx, "/library/metadata/"+id, "mizly", url.Values{"includeChapters": {"1"}, "includeMarkers": {"1"}, "includeExtras": {"1"}})
 	if err == nil && len(c.Metadata) == 0 {
 		err = statusError(404)
 	}
@@ -932,7 +1001,13 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 		out.People = append(out.People, one)
 	}
 	stars := max(0, m.UserRating) / 2
-	out.Rating = &stars
+	out.Rating, out.Scores = &stars, m.scores()
+	for _, x := range m.Extras.Metadata {
+		if x.Subtype == "trailer" && validID.MatchString(x.RatingKey) {
+			out.Trailer = &Trailer{ID: x.RatingKey}
+			break
+		}
+	}
 	if m.Type == "show" {
 		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "mizly", nil)
 		if err != nil {
@@ -1266,7 +1341,9 @@ type embyItem struct {
 	Overview                       string
 	ProductionYear                 int
 	DateCreated, PremiereDate      string
-	CommunityRating                float64
+	CommunityRating, CriticRating  float64
+	LocalTrailerCount              int
+	RemoteTrailers                 []struct{ URL string }
 	ParentIndexNumber, IndexNumber *int
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
@@ -1436,7 +1513,7 @@ func embyCard(i embyItem) Card {
 		}
 	}
 	slices.Sort(c.IDs)
-	c.Seen = i.UserData.Played
+	c.Seen, c.rated = i.UserData.Played, i.OfficialRating
 	if i.Type == "Series" {
 		c.Kind = "show"
 		return c // its percentage counts watched episodes, not a place to resume
@@ -1476,7 +1553,7 @@ func (e *EmbyFamily) Libraries(ctx context.Context) ([]Library, error) {
 func (e *EmbyFamily) list(ctx context.Context, q url.Values) ([]Card, error) {
 	var page struct{ Items []embyItem }
 	q.Set("Recursive", "true")
-	q.Set("Fields", "ProviderIds")
+	q.Set("Fields", "ProviderIds,OfficialRating") // only Emby has to be asked for the second
 	err := e.get(ctx, "/Items", q, &page)
 	return embyCards(page.Items), err
 }
@@ -1492,7 +1569,7 @@ func embyCards(items []embyItem) []Card {
 func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 	resume := func(ctx context.Context) ([]Row, error) {
 		var page struct{ Items []embyItem }
-		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}, "Fields": {"ProviderIds"}}, &page)
+		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}, "Fields": {"ProviderIds,OfficialRating"}}, &page)
 		return []Row{{Title: "Continue Watching", Items: embyCards(page.Items)}}, err
 	}
 	return append([]RowJob{resume}, recentRows(libraries, func(ctx context.Context, l Library) ([]Card, error) {
@@ -1509,7 +1586,7 @@ func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look,
 		q.Set("SortOrder", "Descending")
 	}
 	if e.Type == "emby" { // the others always send these
-		q.Set("Fields", "ProviderIds,DateCreated,PremiereDate,CommunityRating,ProductionYear")
+		q.Set("Fields", "ProviderIds,DateCreated,PremiereDate,CommunityRating,ProductionYear,OfficialRating")
 	}
 	if look.Unseen {
 		q.Set("Filters", "IsUnplayed")
@@ -1549,7 +1626,7 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
@@ -1564,6 +1641,13 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		}
 		out.People = append(out.People, one)
 	}
+	if i.CommunityRating > 0 {
+		out.Scores = append(out.Scores, Score{"Viewers", outOfTen(i.CommunityRating)})
+	}
+	if i.CriticRating > 0 {
+		out.Scores = append(out.Scores, Score{"Critics", fmt.Sprintf("%.0f%%", i.CriticRating)})
+	}
+	out.Trailer = e.trailer(ctx, i)
 	e.chapters(ctx, out, i)
 	if out.Kind == "show" {
 		page.Items = nil
@@ -1606,6 +1690,26 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		}
 	}
 	return out, nil
+}
+
+// trailer is the one that lies next to the film, or else one that the film databases name.
+func (e *EmbyFamily) trailer(ctx context.Context, i embyItem) *Trailer {
+	if i.LocalTrailerCount > 0 {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var all []struct {
+			ID string `json:"Id"`
+		}
+		if err := e.get(ctx, e.own("/Items/", "/Items/")+i.ID+"/LocalTrailers", url.Values{}, &all); err == nil && len(all) > 0 && validID.MatchString(all[0].ID) {
+			return &Trailer{ID: all[0].ID}
+		}
+	}
+	for _, t := range i.RemoteTrailers {
+		if one := onYouTube(t.URL); one != nil {
+			return one
+		}
+	}
+	return nil
 }
 
 // chapters fills in the chapters and the parts to skip. Emby mixes the two; Jellyfin 10.10 and newer keeps the parts apart.

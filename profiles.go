@@ -27,6 +27,7 @@ type person struct {
 	PIN         []byte          `json:"pin,omitempty"` // salt and hash
 	Connections []*kept         `json:"connections"`
 	Prefs       json.RawMessage `json:"prefs"`
+	Kids        int             `json:"kids,omitempty"` // up to which age, for a child's profile
 }
 
 const mostProfiles = 12
@@ -119,19 +120,21 @@ func (l *local) drop(id string) {
 }
 
 // mustChoose says whether the app asks who is watching when it starts.
-func (l *local) mustChoose() bool { return len(l.has.Others) > 0 || len(l.has.PIN) > 0 }
+func (l *local) mustChoose() bool {
+	return len(l.has.Others) > 0 || len(l.has.PIN) > 0
+}
 
 func (l *local) profiles() object { // call with mu held
 	all := []object{}
 	known := []object{} // servers that others here use, so nobody has to type an address twice
 	people := append([]*person{&l.has.person}, l.has.Others...)
 	for _, p := range people {
-		all = append(all, object{"id": p.ID, "name": p.Name, "pin": len(p.PIN) > 0, "now": p.ID == l.has.ID && !l.locked})
+		all = append(all, object{"id": p.ID, "name": p.Name, "pin": len(p.PIN) > 0 || l.asksParent(p), "parent": l.asksParent(p), "kids": p.Kids, "now": p.ID == l.has.ID && !l.locked})
 	}
 	slices.SortFunc(all, func(a, b object) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a["name"].(string)), strings.ToLower(b["name"].(string))), strings.Compare(a["id"].(string), b["id"].(string)))
 	})
-	if !l.locked {
+	if !l.locked && l.has.Kids == 0 {
 		mine := map[string]bool{}
 		for _, c := range l.has.Connections {
 			mine[c.URL] = true
@@ -145,7 +148,7 @@ func (l *local) profiles() object { // call with mu held
 			}
 		}
 	}
-	return object{"locked": l.locked, "profiles": all, "known": known}
+	return object{"locked": l.locked, "profiles": all, "known": known, "parent": len(l.has.Parent) > 0}
 }
 
 // ---------- Plex Home
@@ -299,7 +302,11 @@ func (a *App) profileRoutes(mux *http.ServeMux) {
 		if d.PIN != nil {
 			pin = *d.PIN
 		}
-		if err := l.allowed(p, pin); err != nil {
+		asks := p
+		if l.asksParent(p) {
+			asks = &person{PIN: l.has.Parent}
+		}
+		if err := l.allowed(asks, pin); err != nil {
 			return err
 		}
 		l.turnTo(p)
@@ -309,8 +316,12 @@ func (a *App) profileRoutes(mux *http.ServeMux) {
 	// Someone in a profile changes or removes only that one. Before one is chosen any can be removed, for a PIN that nobody remembers:
 	// that only signs this device out, because what people watched is on their servers.
 	mux.Handle("POST /api/profiles/remove", inApp(func(d asked) error {
-		if l.find(d.ID) == nil || !l.locked && d.ID != l.has.ID {
+		p := l.find(d.ID)
+		if p == nil || !l.locked && d.ID != l.has.ID {
 			return errBadID
+		}
+		if p.Kids > 0 || l.has.Kids > 0 && !l.locked {
+			return userError("Turn off kids mode in this profile first")
 		}
 		l.drop(d.ID)
 		return nil
@@ -318,6 +329,9 @@ func (a *App) profileRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/profiles/edit", inApp(func(d asked) error {
 		if l.locked {
 			return errSignIn
+		}
+		if l.has.Kids > 0 {
+			return errKids
 		}
 		name := strings.TrimSpace(short(d.Name, 30))
 		if name == "" {
@@ -331,6 +345,27 @@ func (a *App) profileRoutes(mux *http.ServeMux) {
 		l.has.Name = name
 		return nil
 	}))
+	mux.Handle("POST /api/profiles/kids", func() handler {
+		return func(w http.ResponseWriter, r *http.Request) (any, error) {
+			if !l.knows(strings.Join(r.Header["Cookie"], "; ")) || l.waits() {
+				return nil, errSignIn
+			}
+			var d struct {
+				Age int
+				PIN string
+			}
+			if err := read(w, r, &d); err != nil {
+				return nil, err
+			}
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if err := l.setKids(d.Age, d.PIN); err != nil {
+				return nil, err
+			}
+			a.visitors.forget("")
+			return l.profiles(), l.save()
+		}
+	}())
 	mux.Handle("POST /api/profiles/add", a.member(func(w http.ResponseWriter, r *http.Request, _ *User) (any, error) {
 		var d struct{ Name, PIN string }
 		if err := read(w, r, &d); err != nil {
