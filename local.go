@@ -33,6 +33,7 @@ type kept struct {
 	Account string   `json:"account"`
 	Ways    []string `json:"ways"` // every address the server may answer at, the best first
 	checked time.Time
+	strange bool // another server answers at its address, such as on the network of a hotel
 }
 
 type local struct {
@@ -154,8 +155,12 @@ func (l *local) answer(what, cookie string, body []byte) (any, error) {
 	case "GET session":
 		all := []Connection{}
 		for _, c := range l.has.Connections {
-			c.Trusted, c.Own = true, true
-			all = append(all, c.Connection)
+			one := c.Connection
+			one.Trusted, one.Own = true, true
+			if c.strange { // it counts as away, and nothing is asked there
+				one.URL = ""
+			}
+			all = append(all, one)
 		}
 		return object{"id": l.has.ID, "role": "owner", "connections": all}, nil
 	case "GET prefs":
@@ -199,11 +204,12 @@ func (l *local) answer(what, cookie string, body []byte) (any, error) {
 }
 
 // settle picks the best address of each server that has several, because a laptop or phone isn't always at home.
+// Away from home another server may answer at the same number, so only the right one is told the sign-in.
 func (l *local) settle() {
 	l.mu.Lock()
 	var due []*kept
 	for _, c := range l.has.Connections {
-		if len(c.Ways) > 1 && time.Since(c.checked) > time.Minute {
+		if (len(c.Ways) > 1 || len(c.Ways) == 1 && !secure(c.URL)) && time.Since(c.checked) > time.Minute {
 			c.checked = time.Now()
 			due = append(due, c)
 		}
@@ -211,23 +217,29 @@ func (l *local) settle() {
 	l.mu.Unlock()
 	var wait sync.WaitGroup
 	for _, c := range due {
+		id, last := c.Machine, c.URL
 		wait.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 			defer cancel()
-			best, _ := first(len(c.Ways), func(int) time.Duration { return 700 * time.Millisecond }, func(i int) error {
+			said := make([]string, len(c.Ways))
+			best, errs := first(len(c.Ways), func(int) time.Duration { return 700 * time.Millisecond }, func(i int) error {
 				var answer struct {
 					MediaContainer struct{ MachineIdentifier string }
 				}
 				err := fetch(ctx, anywhere, "GET", c.Ways[i]+"/identity", nil, nil, &answer)
-				if err == nil && answer.MediaContainer.MachineIdentifier == "" {
+				said[i] = answer.MediaContainer.MachineIdentifier
+				// One added before December 2026 has no name yet. It's learned where nobody else can answer, or where it was last.
+				if err == nil && (said[i] == "" || said[i] != id && (id != "" || !secure(c.Ways[i]) && c.Ways[i] != last)) {
 					err = errOther
 				}
 				return err
 			})
 			l.mu.Lock()
 			defer l.mu.Unlock()
-			if best >= 0 && c.URL != c.Ways[best] {
-				c.URL = c.Ways[best]
+			at := slices.Index(c.Ways, c.URL)
+			c.strange = best < 0 && at >= 0 && errors.Is(errs[at], errOther)
+			if best >= 0 && (c.URL != c.Ways[best] || c.Machine == "") {
+				c.URL, c.Machine = c.Ways[best], said[best]
 				if err := l.save(); err != nil {
 					log.Print("couldn't keep an address: ", err)
 				}
@@ -236,6 +248,9 @@ func (l *local) settle() {
 	}
 	wait.Wait()
 }
+
+// secure says whether an address proves with a certificate that nobody else answers there.
+func secure(address string) bool { return strings.HasPrefix(address, "https:") }
 
 func (l *local) waits() bool {
 	l.mu.Lock()

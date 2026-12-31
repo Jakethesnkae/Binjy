@@ -142,12 +142,12 @@ func newWorld(t *testing.T) *world {
 	redirect := httptest.NewServer(http.RedirectHandler(thief.URL, 302))
 	silo := w.fake(jellyfin(), "Authorization")
 	owned := []Connection{
-		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, nil, "", nil},
-		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, nil, "", nil},
-		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, nil, "", nil},
-		{"S", "silo", "S", silo, token, "u1", true, false, nil, "", nil},
-		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, nil, "", nil},
-		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, nil, "", nil}}
+		{"P", "plex", "P", w.fake(w.plex, "X-Plex-Token"), token, "", true, false, nil, "", nil, ""},
+		{"J", "jellyfin", "J", w.fake(jellyfin(), "Authorization"), token, "u1", true, false, nil, "", nil, ""},
+		{"E", "emby", "E", w.fake(jellyfin(), "X-Emby-Token"), token, "u1", true, false, nil, "", nil, ""},
+		{"S", "silo", "S", silo, token, "u1", true, false, nil, "", nil, ""},
+		{"D", "plex", "down", "http://127.0.0.1:9", token, "", true, false, nil, "", nil, ""},
+		{"R", "jellyfin", "redir", redirect.URL, token, "u1", true, false, nil, "", nil, ""}}
 	auth := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		c, _ := r.Cookie("who")
 		internal := strings.HasPrefix(r.URL.Path, "/internal/")
@@ -887,7 +887,7 @@ func TestDirect(t *testing.T) {
 		t.Error("a shared server's sign-in must stay here: ", got)
 	}
 
-	made := h.NewRoom(roomTitle{on: adapterFor(c), id: "7"}).(object)
+	made := h.NewRoom(roomTitle{on: adapterFor(c), id: "7"}, "").(object)
 	friend := c
 	friend.Token = "friend-" + token
 	answer, err := h.JoinPlay(t.Context(), made["room"].(string), Want{}, sources{adapterFor(friend)})
@@ -1086,12 +1086,15 @@ func TestLocal(t *testing.T) {
 	folder := t.TempDir()
 	answers := ""
 	at := func(name string) string {
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !strings.Contains(answers, name) {
 				w.WriteHeader(502)
 				return
 			}
-			io.WriteString(w, `{"MediaContainer":{"machineIdentifier":"m1"}}`)
+			if r.URL.Path != "/identity" || r.Header.Get("X-Plex-Token") != "" {
+				t.Error("asked before knowing who it is:", r.URL)
+			}
+			io.WriteString(w, `{"MediaContainer":{"machineIdentifier":"`+map[bool]string{true: "someone-else", false: "m1"}[strings.Contains(answers, "hotel")]+`"}}`)
 		}))
 		t.Cleanup(s.Close)
 		return s.URL
@@ -1120,7 +1123,7 @@ func TestLocal(t *testing.T) {
 	}
 	call(l.key, 200, "/api/prefs", object{"theme": "black"})
 	call(l.key, 400, "/api/people", nil)
-	if err := l.ask("POST", "connections?user=x", "", object{"add": object{"type": "plex", "name": "Den", "url": away, "token": token, "ways": []string{home, away}}}, nil); err != nil {
+	if err := l.ask("POST", "connections?user=x", "", object{"add": object{"type": "plex", "name": "Den", "url": away, "token": token, "machine": "m1", "ways": []string{home, away}}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(l.file)
@@ -1144,6 +1147,15 @@ func TestLocal(t *testing.T) {
 		if answers = x.up; url() != x.want {
 			t.Errorf("with %q up: %s", x.up, url())
 		}
+	}
+	// Elsewhere another server answers at the address from home: it isn't used, and what's kept stays.
+	if answers = "home hotel"; url() != "" || l.has.Connections[0].URL != home {
+		t.Error("used somebody else's server")
+	}
+	// One from an older version learns who it is where it was last, and believes nobody else.
+	l.has.Connections[0].Machine = ""
+	if answers = "home"; url() != home || l.has.Connections[0].Machine != "m1" {
+		t.Error("didn't learn its name", l.has.Connections[0])
 	}
 	id := l.has.Connections[0].ID
 	if got := call(l.key, 200, "/api/connections", object{"remove": id}); strings.Contains(got, "Den") {

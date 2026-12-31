@@ -172,7 +172,7 @@ func (s *seerr) call(ctx context.Context, method, path string, body, out any) er
 	if out == nil {
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return json.NewDecoder(limited(res.Body)).Decode(out)
 }
 
 // seerrProblem puts what went wrong in words. Seerr answers 403 both to someone it doesn't know and to someone who may not do this.
@@ -233,6 +233,9 @@ func (a *App) connectSeerr(w http.ResponseWriter, r *http.Request, u *User) (any
 			return nil, private
 		}
 		return nil, userError("No Seerr answered at that address. Check it, and that this device can reach it")
+	}
+	if err := openly(tries, best); err != nil {
+		return nil, err
 	}
 	s, info := found[best], infos[best]
 	if !info.Initialized {

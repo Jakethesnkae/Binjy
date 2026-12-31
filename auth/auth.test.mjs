@@ -108,6 +108,28 @@ test("servers are private until the owner shares them, and tokens are stored loc
   await call(`/internal/people?user=${bossId}`, {remove: her.id})
   assert.equal((await servers(owner)).length, 1)
 })
+test("closing sign-up doesn't let in who came while it was open", async () => {
+  const boss = bossId, set = open => call(`/internal/settings?user=${boss}`, {open}), all = async c => { const u = (await call("/internal/session", null, c)).data; return [u.connections.length, u.ownerUrls.length] }
+  const {id} = (await call(`/internal/connections?user=${boss}`)).data.connections[0]
+  await call(`/internal/connections?user=${boss}`, {share: id, with: ["*"]})
+  const {link} = (await call(`/internal/people?user=${boss}`, {invite: "Friend"})).data
+  await set(true)
+  const stranger = (await call("/api/auth/sign-up/email", account("stranger"))).cookies, friend = (await call("/api/auth/sign-up/email", account("friend"), await accept(link))).cookies
+  assert.deepEqual([await all(stranger), await all(friend)], [[0, 0], [0, 0]])
+  await set(false)
+  assert.deepEqual([await all(stranger), await all(friend)], [[0, 0], [1, 1]])
+  const {id: her} = (await call("/internal/session", null, stranger)).data
+  await call(`/internal/connections?user=${boss}`, {share: id, with: [her]})
+  assert.deepEqual(await all(stranger), [1, 0], "sharing it with them by name works")
+  await call(`/internal/people?user=${boss}`, {remove: her})
+  await call(`/internal/connections?user=${boss}`, {share: id, with: []})
+})
+test("one person can't add servers without end", async () => {
+  const add = n => call("/internal/connections?user=greedy", {add: {type: "jellyfin", name: "x", url: `http://s${n}.example`, token: "t", userId: "u", account: "a"}})
+  for (let n = 0; n < 50; n++) assert.ok((await add(n)).data.connections)
+  assert.match((await add(50)).data.error, /50/)
+  assert.ok((await add(0)).data.connections, "signing in again to one of them still works")
+})
 test("everyone keeps their own preferences", async () => {
   await call("/internal/prefs?user=a", {theme: "black"})
   assert.deepEqual((await call("/internal/prefs?user=a")).data, {theme: "black"})

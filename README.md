@@ -206,6 +206,8 @@ a media server or a sign-in.
 - While anyone can create an account, strangers' video can pass through this server too, for media servers their browser can't reach directly.
 - At most 500 Mbps of video goes through this server at once. Above 60% of that, new viewers get 720p, and when it's full nobody new can start; whoever is watching stays in. Films that play straight from a media server don't count. To change it, run `install.sh` with `MIZLY_VIDEO_MBPS` set.
 - Mizly remembers who's signed in for up to 30 seconds. Signing out counts at once, but someone who changed their password elsewhere can stay in that long.
+- Who made an account while anyone could stays out of what is shared with "Everyone I invite" when sign-ups close. Share with them by name instead. Accounts from before December 2026 count that way too if sign-ups were open at the update.
+- One account can have 50 servers, 30 films and 10 rooms at once. Mizly itself takes at most three quarters of the computer's memory.
 - The owner is the first account. They can make others admins, who can invite, remove and reset members, and open or close sign-ups. Admins can't
   change the owner or each other, share the owner's servers, or see the mail and Google settings.
 
