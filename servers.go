@@ -219,7 +219,9 @@ type Track struct {
 	Label   string `json:"label"`
 	Default bool   `json:"default"`
 	// From is where subtitles are that aren't inside the film, on their server.
-	From  string `json:"from,omitempty"`
+	From string `json:"from,omitempty"`
+	// Also says that these subtitles can show as a second language.
+	Also  bool `json:"also,omitempty"`
 	codec string
 }
 
@@ -1049,6 +1051,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 			track := Track{ID: t.ID.String(), Label: t.ExtendedDisplayTitle, Default: t.Selected, Lang: t.LanguageCode, codec: t.Codec}
 			if t.StreamType == 3 {
 				track.From = t.Key
+				track.Also = slices.Contains(textCodecs, t.Codec) && (t.Key != "" || canExtract)
 			}
 			if track.Label == "" {
 				track.Label = t.DisplayTitle
@@ -1687,7 +1690,7 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		source := i.MediaSources[0]
 		is := func(d *int, n int) bool { return d != nil && *d == n }
 		for _, t := range source.MediaStreams {
-			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language, codec: t.Codec}
+			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language, codec: t.Codec, Also: t.Type == "Subtitle" && slices.Contains(textCodecs, t.Codec)}
 			if t.Type == "Subtitle" && t.IsExternal {
 				track.From = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.%s", id, source.ID, t.Index, map[string]string{"ass": "ass", "ssa": "ass", "vtt": "vtt", "webvtt": "vtt"}[t.Codec])
 				if strings.HasSuffix(track.From, ".") {

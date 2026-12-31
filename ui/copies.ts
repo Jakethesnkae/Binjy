@@ -109,6 +109,7 @@ async function nextCopy(i: Item, source: Source, at: number) {
     if (mine !== session) return true   // the person already did something else
     if (gaveUp.has(keyOf(c))) continue
     toast(`${i.serverName} couldn't play this, so it comes from ${c.serverName}`)
+    staySmall = mini
     openPlayer(titleOf(c), {server: c.server, id: c.id, audio: like(i.audio, source.audio, c.audio), sub: like(i.subs, source.sub, c.subs)}, at, c).then(() => { if (!room) video.play().catch(() => {}) }).catch(playerFail)
     return true
   }

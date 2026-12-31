@@ -1,6 +1,6 @@
 // Titles kept on this device, inside the apps for phones and computers. Mizly itself gets them, one after the other.
 type Kept_ = {key: string, item: Card, length: number, state: "waiting" | "loading" | "done" | "failed", why: string, have: number, size: number, kbps: number, audio: string, sub: string}
-type Keeping = {items: Kept_[], free?: number}
+type Keeping = {items: Kept_[], free?: number, follows?: {server: string, id: string, title: string}[]}
 let mayKeep = !!store.get("keeps")   // whether this Mizly can, as it said last time
 const IOS = / iOS$/.test(navigator.userAgent)
 const allKept = async (): Promise<Keeping> => mayKeep && !TV ? api<Keeping>("/api/downloads").catch(() => ({items: []})) : {items: []}
@@ -60,6 +60,26 @@ function keepSeason(title: string, episodes: () => {server: string, id: string}[
   }}, icon("download"), "Download season")
   return [b]
 }
+/** New episodes of a show come by themselves from now on. */
+function followTool(i: Item) {
+  if (!mayKeep || TV || me?.kids) return []
+  let on = false
+  const b: HTMLButtonElement = labelled("load", "Get new ones", async () => {
+    if (on) return void await set({on: false})
+    const {connections} = await api<{connections: Server[]}>("/api/connections"), plex = connections.find(c => c.id === i.server)?.type === "plex"
+    const go = (kbps: number) => { box.close(); void set({on: true, kbps}) }
+    const box: HTMLDialogElement = sheet("New episodes", el("p", {}, `When a new episode of ${i.title} comes out, Mizly downloads it to this device while it's open, and removes it a day after you've watched it. Not over mobile data, where Mizly can tell.`),
+      group(line({title: "In original quality", onclick: () => go(0)}), ...(plex ? [] : [line({title: "In 1080p", onclick: () => go(8000)}), line({title: "In 720p", onclick: () => go(4000)})])))
+  })
+  const set = async (what: {on: boolean, kbps?: number}) => { try { await api("/api/downloads/follow", {server: i.server, id: i.id, ...what}); on = what.on; dress(); toast(on ? "New episodes come by themselves" : "New episodes don't come by themselves any more") } catch (e) { toast(reason(e)) } }
+  const dress = () => relabel(b, on, on ? "Getting new ones" : "Get new ones")
+  void allKept().then(d => { on = !!d.follows?.some(f => f.server === i.server && f.id === i.id); dress() })
+  return [b]
+}
+/** Looks for them now and then, for as long as Mizly is open. */
+const lookForEpisodes = () => { if (mayKeep && !TV && me && !me.kids && (navigator as {connection?: {type?: string}}).connection?.type !== "cellular") api("/api/downloads/check", {}).catch(() => {}) }
+setTimeout(lookForEpisodes, 20000); setInterval(lookForEpisodes, 30 * 6e4)
+
 /** On Home: what's here, also when no server can be reached. */
 const keptShelf = async () => { const items = (await allKept()).items.filter(d => d.state === "done").map(d => d.item).reverse(); return items.length ? [{title: "On this device", serverName: "", items}] : [] }
 
@@ -76,5 +96,6 @@ SETTINGS.downloads = async () => {
     clearTimeout(timer); timer = setTimeout(draw, d.items.some(k => k.state === "loading" || k.state === "waiting") ? 1500 : 5000)
   }
   await draw()
-  return () => show(bar("Downloads", "#/settings"), free, list)
+  const {follows = []} = await allKept(), by = el("div", {}, el("h2", {}, "New episodes come by themselves"), group(...follows.map(f => line({lead: pic("load"), title: f.title, href: itemLink(f)}))))
+  return () => show(bar("Downloads", "#/settings"), free, list, ...(follows.length ? [by] : []))
 }

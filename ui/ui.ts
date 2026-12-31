@@ -192,7 +192,7 @@ function featured(items: Card[], first?: Item) {
     if (moving) timer = setTimeout(() => {
       if (!box.isConnected) return
       // Never moves while someone is reading with the mouse, choosing with the keyboard, or watching.
-      document.hidden || !$("player").hidden || stage.matches(":focus-within") || matchMedia("(hover: hover)").matches && stage.matches(":hover") ? plan() : go((at + 1) % items.length)
+      document.hidden || !$("player").hidden || stage.querySelector(".teaser:not(.gone)") || stage.matches(":focus-within") || matchMedia("(hover: hover)").matches && stage.matches(":hover") ? plan() : go((at + 1) % items.length)
     }, 9000)
   }
   async function go(n: number, first?: boolean): Promise<HTMLElement | null | void> {
@@ -206,6 +206,7 @@ function featured(items: Card[], first?: Item) {
     dots.forEach((d, k) => k === n ? d.setAttribute("aria-current", "true") : d.removeAttribute("aria-current"))
     if (many) load((n + 1) % items.length)
     plan()
+    void teaser(stage, i, () => mine === turn).then(played => { if (played && mine === turn && box.isConnected && moving) void go((at + 1) % items.length) })
     return box
   }
   let from: Touch
@@ -455,7 +456,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
     stops[(at + step + stops.length) % stops.length].focus()
   })
   addEventListener("hashchange", close)
-  addEventListener("keydown", e => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches("input, select, textarea") && $("player").hidden && !document.querySelector("dialog[open]") && field.checkVisibility()) { e.preventDefault(); field.focus(); field.select() } })
+  addEventListener("keydown", e => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches("input, select, textarea") && ($("player").hidden || mini) && !document.querySelector("dialog[open]") && field.checkVisibility()) { e.preventDefault(); field.focus(); field.select() } })
 }
 type Page = (() => void) | void
 const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
@@ -845,7 +846,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
 const choose = (name: "theme" | "audio" | "subs" | "quality", choices: [string | number, string][]) => el("select", {className: "set", onchange: e => setPref(name, name === "quality" ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
-const onOff = (name: "color" | "featured") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
+const onOff = (name: "color" | "featured" | "trailers") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
 const QUALITY: [number, string][] = [[0, "Original"], [8000, "High"], [4000, "Medium"], [1500, "Low"]]
 const addLine = () => line({lead: el("i", {className: "badge plain"}, icon("plus")), title: "Add a server", sub: "Plex, Jellyfin, Emby or Silo", href: "#/connect"})
 /** A list people put in their own order. */
@@ -895,14 +896,14 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Theme", "", choose("theme", Object.entries(THEMES))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
-    option("Change featured titles by itself", "The big picture on Home", onOff("featured")))),
+    option("Change featured titles by itself", "The big picture on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers up there", "Without sound, where the media server has one", onOff("trailers"))]))),
   async playback() {
     const home = await homeOption()
     return () => show(bar("Video playback", "#/settings"), group(
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    ...wordOptions(), option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...home), ...ownSettings())
+    ...wordOptions(), ...(mayNight() ? [option("Night mode", "Loud scenes are quieter, and voices easier to hear", flip("night"))] : []), option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), ...home), ...ownSettings())
   },
   async libraries() {
     await wantHome()
@@ -985,7 +986,7 @@ async function route() {
     history.replaceState(null, "", want ? "/#/" + want.page : "/#/connect/plex/" + encodeURIComponent(plex))
   }
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
-  leaveRoom(); closePlayer(); copies.clear()
+  leaveRoom(); if (!mini) closePlayer(); copies.clear()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
   // The old page stays until the new one is ready; only a very slow one says so.
@@ -1005,10 +1006,10 @@ async function route() {
       if (!main.querySelector(".hero")) tint()
       document.body.dataset.page = name
       mark()
-      scrollTo(0, 0)
+      scrollTo(0, 0); main.scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
-    "startViewTransition" in document && !calm.matches ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
+    "startViewTransition" in document && !calm.matches && !mini ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 

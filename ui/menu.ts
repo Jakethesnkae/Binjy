@@ -88,7 +88,7 @@ function titleTools(i: Item, ...first: Node[]) {
   const rated: HTMLButtonElement = labelled("star", "", () => rate(i, stars)), stars = () => relabel(rated, !!i.rating, i.rating ? rating(i.rating) : "Rate")
   const dress = () => relabel(seen, !!i.seen, i.seen ? "Watched" : "Mark as watched")
   dress(); stars()
-  return {row: el("div", {className: "labels"}, ...first, ...trailerTool(i), ...keepTool(i), ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
+  return {row: el("div", {className: "labels"}, ...first, ...trailerTool(i), ...(i.kind === "show" ? followTool(i) : keepTool(i)), ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
 }
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {

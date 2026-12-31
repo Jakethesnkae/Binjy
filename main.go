@@ -311,6 +311,7 @@ func (a *App) routes() http.Handler {
 	// These are opened by video players, which send no sign-in, so they check the key. Only members are given one.
 	mux.HandleFunc("GET /play/{key}/{rest...}", a.stream)
 	mux.Handle("GET /play/{key}/-/subs", handler(a.subtitles))
+	mux.Handle("GET /play/{key}/-/second/{track}", handler(a.secondSubs))
 	mux.Handle("GET /play/{key}/-/fonts", handler(a.fonts))
 	mux.Handle("GET /play/{key}/-/font/{n}", handler(a.font))
 	mux.Handle("GET /play/{key}/-/looks", handler(a.looks))

@@ -29,6 +29,11 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Signing in to Jellyfin with a short code (Quick Connect)
 - [x] A sleep timer
 - [x] Subtitle size and color
+- [x] A small player in a corner while browsing, on computers
+- [x] A second subtitle language at the top of the picture
+- [x] Night mode: loud scenes quieter, voices easier to hear
+- [x] Trailers from the media server playing in the banner on Home
+- [x] New episodes of a show downloaded by themselves, and removed once watched
 
 ## 1. Prove it on real devices
 
@@ -58,15 +63,14 @@ Done when: a film with TrueHD sound plays in Chrome with "Original" in the playb
 
 ## 3. The Android app's own settings
 
-- [ ] Sound: to the receiver as it is, stereo, night mode
-- [ ] Subtitles: size, color and place
+- [ ] Sound: to the receiver as it is, stereo
+- [ ] Subtitles: place
 - [ ] The TV's refresh rate matched to the film
 - [ ] mpv as a second player, for what ExoPlayer can't play
 
 ## 4. Everyday extras
 
 - [x] Watchlist, with the one from Plex
-- [ ] Dolby Vision profile 7 shown as Dolby Vision on Android, not only as HDR10
 - [ ] Vote on what to watch, chat and reactions in a room
 - [ ] Silo's own API instead of its Jellyfin one, once Silo reaches 1.0
 
