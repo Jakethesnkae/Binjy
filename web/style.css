@@ -187,5 +187,5 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 [data-tv] .row{margin-top:-14px;padding-top:14px;padding-bottom:14px}[data-tv] section>.head .round,[data-tv] #full,[data-tv] #volume,[data-tv] #mute{display:none!important}[data-tv] .over>.bar{padding:32px 48px 0}[data-tv] .foot{padding:0 48px 28px}
 [role=status]>h2{margin:2.3rem 0 .8rem}.tiny{flex:none;width:44px}.tiny .art{border-radius:8px}.tiny .art span{padding:.1rem;font-size:.5rem}
 .look{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:1.1rem 0}.look label{display:flex;align-items:center;gap:.7rem;min-height:44px;cursor:pointer}
-#peek{text-align:center}#peek span{display:block;padding:.3rem .8rem;overflow:hidden;text-overflow:ellipsis}#peek i{display:none;width:min(16rem,42vw);background-color:#000;background-repeat:no-repeat}#peek:has(i[style]) span{max-width:min(16rem,42vw)}
+#peek{text-align:center}#peek span{display:block;padding:.3rem .8rem;overflow:hidden;text-overflow:ellipsis}#peek i{display:none;width:16rem;max-width:42vw;background-color:#000;background-repeat:no-repeat}
 .scores b{font-weight:640}.facts.scores{margin-top:.35rem}

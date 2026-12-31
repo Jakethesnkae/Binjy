@@ -524,7 +524,7 @@ function lookAt(at: number) {
     if (strip !== mine || onStrip !== n) return
     const part = (k: number, all: number) => all > 1 ? k / (all - 1) * 100 : 0, box = $("peek").firstElementChild as HTMLElement
     if (!got) return box.removeAttribute("style")
-    box.style.cssText = `display:block;aspect-ratio:${got.shape};background-image:url(${got.url});background-size:${is.wide * 100}% ${is.high * 100}%;background-position:${part(place % is.wide, is.wide)}% ${part(Math.floor(place / is.wide), is.high)}%`
+    box.style.cssText = `display:block;height:0;padding-bottom:${100 / got.shape}%;background-image:url(${got.url});background-size:${is.wide * 100}% ${is.high * 100}%;background-position:${part(place % is.wide, is.wide)}% ${part(Math.floor(place / is.wide), is.high)}%`
   })
   if (images.has(image)) draw(); else resting = setTimeout(draw, 80)   // only where the pointer rests, not everything it passes
 }
