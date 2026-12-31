@@ -58,6 +58,14 @@ try:
         page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
         until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
         page.set_viewport_size({'width':360,'height':740});picture('phone');ok('the menu fits on a small phone',js("[...document.querySelectorAll('#side a')].every(a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().right<=innerWidth)&&document.documentElement.scrollWidth<=innerWidth"));page.set_viewport_size({'width':1280,'height':720})
+        # Playing on a TV that has no Mizly
+        bg('python3',HERE+'/tv.py','Bedroom TV')
+        page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.click('.hero .main');until('plays here first',lambda:js('video.currentTime>.5'));js('video.currentTime=50');until('further on',lambda:js('video.currentTime>50.2'))
+        js("$('devices').click()");until('the TV is found',lambda:'Bedroom TV' in page.inner_text('dialog.pop'));picture('tvs');page.click('dialog.pop button:has-text("Bedroom TV")')
+        until('it goes on there',lambda:js("box.hidden&&casts[0]?.state?.at>=50&&!casts[0].state.paused&&!!remote"));until('and says where',lambda:re.search(r'On Bedroom TV[\s\S]*0:5\d',page.inner_text('.remote')) is not None);picture('on-tv')
+        page.click('.remote [aria-label=Pause]');until('paused from here',lambda:js('casts[0].state.paused'));page.wait_for_timeout(1500);ok('stays so',js('casts[0].state.paused'))
+        js("(l=>{l.value=90;l.dispatchEvent(new Event('change'))})(document.querySelector('.remote [aria-label=Position]'))");until('skips',lambda:js('casts[0].state.at>=89.9'))
+        page.click('.remote button:has-text("Move here")');until('and back again',lambda:js("!box.hidden&&video.currentTime>=89&&!casts[0].state"));js("$('close').click()")
         # Kids mode
         page.goto(base+'/#/settings/profiles');page.click('text=Kids mode');page.wait_for_selector('dialog select');page.select_option('dialog select','10');page.fill('dialog input','1234');picture('kids-on');page.click('dialog button.main')
         until('a child has a shorter menu',lambda:page.inner_text('#side').split()==['Home','Libraries','Search','Profiles'])
