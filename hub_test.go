@@ -1483,6 +1483,16 @@ func TestEverything(t *testing.T) {
 			t.Errorf("%+v: subtitles from %+v", c, play.Subs)
 		}
 	}
+	// A TV's takes no TrueHD or DTS. It gets another sound in the same language, but not a commentary, and otherwise the server's help.
+	tv := Want{Can: []string{"everything", "simple sound", "no dolby vision"}}
+	for want, all := range map[int][]sound{1: {{"eac3", "eng", ""}, {"ac3", "eng", ""}}, 4: {{"truehd", "eng", ""}, {"ac3", "fre", ""}, {"ac3", "eng", "Director's Commentary"}, {"ac3", "eng", ""}}, 0: {{"dts", "eng", ""}, {"ac3", "fre", ""}}} {
+		if n, ok := tv.hear(all, 1); ok != (want > 0) || ok && n != want {
+			t.Errorf("%+v: sound %d, %v", all, n, ok)
+		}
+	}
+	if n, ok := (Want{Can: []string{"everything"}}).hear([]sound{{"truehd", "eng", ""}}, 1); n != 1 || !ok {
+		t.Error("other players take every sound")
+	}
 	// Android's leaves styled subtitles to the page. The picture ones and those in files of their own are fine.
 	for sub, own := range map[string]bool{"": true, "12": true, "13": false, "15": true} {
 		play, err := p.Play(t.Context(), Want{ID: "7", Sub: sub, Can: []string{"everything", "simple subtitles"}, Draw: true})
