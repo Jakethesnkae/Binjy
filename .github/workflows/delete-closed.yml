@@ -1,0 +1,11 @@
+# Merged branches go by themselves (a setting in GitHub). This does the same for pull requests that are closed without merging. "Restore branch" on the pull request brings one back.
+name: Delete branches of closed pull requests
+on: {pull_request_target: {types: [closed]}}   # this never runs anything from the pull request itself
+permissions: {contents: write}
+jobs:
+  delete:
+    if: "!github.event.pull_request.merged && github.event.pull_request.head.repo.full_name == github.repository"
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api -X DELETE "repos/$REPO/git/refs/heads/$BRANCH"
+        env: {GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", BRANCH: "${{ github.head_ref }}"}
