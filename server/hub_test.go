@@ -6,6 +6,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -2128,6 +2129,37 @@ func TestCounting(t *testing.T) {
 		}
 		if items, err := on.Items(t.Context(), "1", "movie", Look{}, 0, 60); len(items) != 1 || err != nil {
 			t.Error(kind, items, err)
+		}
+	}
+}
+
+func TestPacked(t *testing.T) {
+	packs = true
+	defer func() { packs = false }()
+	long := strings.Repeat("a library ", 1000)
+	h := handler(func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if r.URL.Path == "/short" {
+			return object{"a": "b"}, nil
+		}
+		return object{"a": long}, nil
+	})
+	for _, x := range []struct {
+		path, takes string
+		packed      bool
+	}{{"/long", "gzip, br", true}, {"/long", "", false}, {"/short", "gzip", false}} {
+		r, w := httptest.NewRequest("GET", x.path, nil), httptest.NewRecorder()
+		r.Header.Set("Accept-Encoding", x.takes)
+		h.ServeHTTP(w, r)
+		var from io.Reader = w.Body
+		if size := w.Body.Len(); x.packed {
+			if size > 1000 {
+				t.Errorf("still %d bytes", size)
+			}
+			from, _ = gzip.NewReader(w.Body)
+		}
+		var got struct{ A string }
+		if err := json.NewDecoder(from).Decode(&got); err != nil || got.A == "" || (w.Header().Get("Content-Encoding") == "gzip") != x.packed {
+			t.Errorf("%+v: %v %v", x, w.Header(), err)
 		}
 	}
 }

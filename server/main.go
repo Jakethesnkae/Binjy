@@ -2,6 +2,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -179,6 +180,26 @@ func reply(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body)
 }
 
+// packs says whether big answers are made smaller on their way. Inside an app they don't go anywhere.
+var packs bool
+
+// answer is reply for a page, whose browser says whether it can unpack.
+func answer(w http.ResponseWriter, r *http.Request, body any) {
+	raw, err := json.Marshal(body)
+	if err != nil || !packs || len(raw) < 1400 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") { // less fits in one packet anyway
+		reply(w, 200, body)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Encoding", "gzip")
+	h.Set("Vary", "Accept-Encoding")
+	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z.Write(raw)
+	z.Close()
+}
+
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
 
 // ServeHTTP sends the returned value as JSON, or the error in words. A nil value means the handler already replied.
@@ -188,7 +209,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		if body != nil {
-			reply(w, 200, body)
+			answer(w, r, body)
 		}
 	case errors.Is(err, errSignIn):
 		reply(w, 401, object{"error": "Sign in first"})
@@ -818,7 +839,7 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 		}()
 		return listenLocal(a.local.key)
 	}
-	a.key = rand.Text()
+	a.key, packs = rand.Text(), true
 	authPort := env("AUTH_PORT", "3001")
 	a.auth = &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}
 	auth := exec.CommandContext(ctx, "node", "--disable-warning=ExperimentalWarning", env("AUTH_SCRIPT", "auth/server.mjs"))
