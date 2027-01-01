@@ -1,8 +1,9 @@
 // Making Mizly your own, after the first server is connected and from Settings. Everything shows at once, on the person's own titles, and can be changed later.
 /** After connecting a server: to these steps the first time, and otherwise Home. */
+const untouched = () => !Object.values(prefs).some(v => v != null)
 function arrive() {
   forgetHome()
-  const to = !Object.values(prefs).some(v => v != null) && !me?.kids && !hosting ? "#/welcome" : "#/"
+  const to = untouched() && !me?.kids && !hosting ? "#/welcome" : "#/"
   location.hash === to ? void route() : location.hash = to
 }
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "See-through"], ["clear", "Clear"]]
@@ -22,7 +23,7 @@ function lookAlike(items: Card[]) {
     const buttons = 5 - NAV_MAY_GO.filter(([name]) => prefs.navOff?.includes(name)).length + (prefs.surprise ? 1 : 0), big = prefs.hero !== false
     const strip = (from: number) => { const some = [...items.slice(from), ...items.slice(0, from)].slice(0, 8); return el("div", {className: "strip" + (prefs.rows === "wide" ? " wide" : "")}, ...(some.length ? some.map(i => el("div", {className: "art"}, prefs.rows === "wide" ? wide(i) : showPicture(el("img", {alt: ""}), i.server, i.poster))) : Array.from({length: 6}, () => el("div", {className: "art"})))) }
     n.replaceChildren(el("div", {className: "rail"}, ...Array.from({length: buttons}, () => el("i"))),
-      el("div", {className: "page" + (big ? "" : " plain")}, ...(big ? [...(top ? [wide(top)] : []), el("b", {translate: false}, top?.title ?? "Mizly"), el("div", {className: "acts"}, el("span", {}, "Play"), el("span", {}, "Watch together"))] : [strip(0)]), strip(big ? 0 : 3)))
+      el("div", {className: "page" + (big ? "" : " only-rows")}, ...(big ? [...(top ? [wide(top)] : []), el("b", {translate: false}, top?.title ?? "Mizly"), el("div", {className: "acts"}, el("span", {}, "Play"), el("span", {}, "Watch together"))] : [strip(0)]), strip(big ? 0 : 3)))
   }
   const liked = () => { if (n.isConnected) draw(); else removeEventListener("liked", liked) }
   draw(); setTimeout(() => addEventListener("liked", liked)); n.inert = true; n.ariaHidden = "true"
@@ -70,7 +71,7 @@ pages.welcome = async () => {
       option("Next episode", "How long you can still choose to stay", number("nextIn", 10, [[0, "At once"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Only when I press it"]])), ...warmOptions())]],
   ]
   let at = 0
-  const side = el("div"), done = () => { setPref("welcomed", true); location.hash = "#/" }
+  const side = el("div"), done = () => { setPref("welcomed", true); location.hash = "#/" }, skip = el("button", {type: "button", className: "skip", onclick: done}, "Skip")
   const draw = (moved = true) => {
     const [title, text, body] = steps[at], last = at === steps.length - 1, h = el("h1", {tabIndex: -1}, title), dots = el("div", {className: "step", ariaLabel: `Step ${at + 1} of ${steps.length}`}, ...steps.map((_, n) => el("i", {className: n <= at ? "on" : ""})))
     dots.setAttribute("role", "img")
@@ -78,5 +79,12 @@ pages.welcome = async () => {
       el("div", {className: "go"}, ...(at ? [el("button", {type: "button", onclick: () => { at--; draw() }}, "Back")] : []), el("button", {type: "button", className: "main", onclick: () => { if (last) return done(); at++; draw() }}, last ? "Start watching" : "Next")))
     if (moved) { scrollTo(0, 0); main.scrollTo(0, 0); TV ? side.querySelector<HTMLElement>(".go .main")!.focus() : h.focus() }
   }
-  return () => { show(el("button", {type: "button", className: "skip", onclick: done}, "Skip"), el("div", {className: "yours"}, look, side)); draw(false) }
+  // The first time they choose: as it is, or the steps
+  if (untouched()) return () => {
+    const own = () => { look.parentElement!.before(skip); draw() }
+    side.replaceChildren(el("h1", {tabIndex: -1}, "You're connected"), el("p", {className: "say"}, "You can change all of it later in Settings."), el("br"), group(
+      line({lead: pic("play"), title: "Use the default settings", sub: "Goes straight to Home", onclick: done}), line({lead: pic("settings"), title: "Choose my own", sub: "Colors, style, menu, Home and how things play", onclick: own})))
+    show(el("div", {className: "yours"}, look, side)); if (TV) side.querySelector("button")!.focus()
+  }
+  return () => { show(skip, el("div", {className: "yours"}, look, side)); draw(false) }
 }

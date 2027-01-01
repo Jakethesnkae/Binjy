@@ -347,6 +347,12 @@ Rows|Filas|Rangées|Reihen|Fileiras
 Continue Watching always has wide ones|Seguir viendo siempre tiene anchas|Reprendre a toujours les larges|Weiterschauen hat immer breite|Continuar assistindo sempre tem largas
 Posters|Pósteres|Affiches|Poster|Pôsteres
 Wide pictures|Imágenes anchas|Images larges|Breite Bilder|Imagens largas
+You're connected|Ya tienes conexión|Vous êtes connecté|Du bist verbunden|Você está conectado
+You can change all of it later in Settings.|Puedes cambiarlo todo después en Ajustes.|Vous pourrez tout changer plus tard dans les Réglages.|Du kannst alles später in den Einstellungen ändern.|Você pode mudar tudo depois em Configurações.
+Use the default settings|Usar los ajustes normales|Garder les réglages par défaut|Standardeinstellungen nehmen|Usar as configurações padrão
+Goes straight to Home|Va directo al inicio|Va directement à l’accueil|Führt direkt zur Startseite|Vai direto para o início
+Choose my own|Elegir los míos|Choisir les miens|Selbst auswählen|Escolher as minhas
+Colors, style, menu, Home and how things play|Colores, estilo, menú, inicio y reproducción|Couleurs, style, menu, accueil et lecture|Farben, Stil, Menü, Startseite und Wiedergabe|Cores, estilo, menu, início e reprodução
 Colors, style, Home and watching, one step at a time|Colores, estilo, inicio y reproducción, paso a paso|Couleurs, style, accueil et lecture, étape par étape|Farben, Stil, Startseite und Wiedergabe, Schritt für Schritt|Cores, estilo, início e reprodução, passo a passo
 Pick your colors|Elige tus colores|Choisissez vos couleurs|Wähle deine Farben|Escolha suas cores
 The whole app changes as you choose.|Toda la app cambia mientras eliges.|Toute l’app change pendant que vous choisissez.|Die ganze App ändert sich beim Auswählen.|O app inteiro muda enquanto você escolhe.
