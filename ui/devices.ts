@@ -213,7 +213,7 @@ function openRemote(first?: string) {
       ...(all.length > group.length ? [el("div", {className: "tabs"}, ...all.filter((x, n) => !x.state!.group || all.findIndex(y => y.state!.group === x.state!.group) === n).map(x => el("button", {type: "button", ariaPressed: String(group.includes(x)), onclick: () => { id = x.id; fresh() }}, x.name)))] : []),
       el("div", {className: "now"}, el("img", {alt: "", src: picture(s.server, s.poster)}), el("div", {}, el("h3", {}, s.title), el("p", {}, `On ${name}`))),
       el("div", {className: "scrub"}, line, el("div", {}, at, left)),
-      el("div", {className: "keys"}, el("button", {type: "button", className: "round", ariaLabel: "Back 10 seconds", onclick: () => jump(-10)}, icon("rewind")), button, el("button", {type: "button", className: "round", ariaLabel: "Forward 30 seconds", onclick: () => jump(30)}, icon("forward"))),
+      el("div", {className: "keys"}, el("button", {type: "button", className: "round", ariaLabel: `Back ${skipsBack()} seconds`, onclick: () => jump(-skipsBack())}, skipIcon(-skipsBack())), button, el("button", {type: "button", className: "round", ariaLabel: `Forward ${skipsAhead()} seconds`, onclick: () => jump(skipsAhead())}, skipIcon(skipsAhead()))),
       el("label", {className: "loud"}, icon("sound"), loud), group_(...picks.map(p => p.row)),
       el("div", {className: "acts"}, el("button", {type: "button", onclick: () => { const x = where(), moved = mates(); sheet_.close(); obeyHere({...x.state!, at: placeOf(x), group: "", lead: false}).then(() => tellTo(moved, {do: "stop"})).catch(playerFail) }}, icon("phone"), "Move here"), el("button", {type: "button", onclick: () => { tellTo(mates(), {do: "stop"}) }}, "Stop")))
   }

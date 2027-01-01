@@ -20,7 +20,7 @@ function titleMenu(i: Card, {done, whole, resumable}: {done?(what: Deed): void, 
   const act = (name: Icon, title: string, does: () => unknown, sub?: string) => line({lead: pic(name), title, sub, onclick: () => { box.close(); does() }})
   const deed = (name: Icon, title: string, what: Deed) => act(name, title, async () => { if (await marked(i, what)) done?.(what) })
   const using = (does: (w: Item) => unknown) => () => full.then(does).catch(e => toast(reason(e)))
-  const play = (at?: number) => using(w => openPlayer(titleOf(w), {server: w.server, id: w.id, ...usualTracks(w)}, at ?? w.resume, w).catch(playerFail))
+  const play = (at?: number) => using(w => openPlayer(titleOf(w), {server: w.server, id: w.id, ...usualTracks(w)}, at ?? early(w.resume), w).catch(playerFail))
   const it = i.kind === "show" ? "show " : "", season = i.code.match(/^S(\d+)/)?.[1], show = itemLink({server: i.server, id: i.poster})
   const resume = act("play", i.percent ? "Resume" : "Play", play())
   const list = group(
