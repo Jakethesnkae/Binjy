@@ -44,6 +44,88 @@ func (e *EmbyFamily) saved(ctx context.Context) ([]Card, error) {
 	return e.list(ctx, url.Values{"Filters": {"IsFavorite"}, "IncludeItemTypes": {"Movie,Series"}, "SortBy": {"SortName"}, "SortOrder": {"Ascending"}, "Limit": {strconv.Itoa(mostLater)}})
 }
 
+// plexKeys remembers what a Plex server calls a title that Plex's own site knows by its guid, or that it hasn't got it. Plex only looks up one guid at a time, and the keys all at once.
+var plexKeys = struct {
+	sync.Mutex
+	known map[string]plexKey
+}{known: map[string]plexKey{}}
+
+type plexKey struct {
+	keys  []string
+	until time.Time
+}
+
+// byGUID finds the titles that this server has, in their order.
+func (p *Plex) byGUID(ctx context.Context, guids []string, kind func(int) string) [][]Card {
+	out := make([][]Card, len(guids))
+	place, all := map[string]int{}, []string{} // by key, of those that were found before
+	var ask []int
+	plexKeys.Lock()
+	for i, guid := range guids {
+		k, ok := plexKeys.known[p.URL+" "+guid]
+		if ok && time.Now().Before(k.until) {
+			for _, key := range k.keys {
+				place[key] = i
+				all = append(all, key)
+			}
+		} else if strings.HasPrefix(guid, "plex://") {
+			ask = append(ask, i)
+		}
+	}
+	plexKeys.Unlock()
+	var wait sync.WaitGroup
+	var mu sync.Mutex
+	busy := make(chan struct{}, 12) // so a long list doesn't flood a small server
+	for some := range slices.Chunk(all, 50) {
+		wait.Go(func() {
+			busy <- struct{}{}
+			defer func() { <-busy }()
+			c, err := p.get(ctx, "/library/metadata/"+strings.Join(some, ","), "mizly", url.Values{"includeGuids": {"1"}})
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			for _, m := range c.Metadata {
+				if i, ok := place[m.RatingKey]; ok {
+					out[i] = append(out[i], plexCards([]plexItem{m})...)
+				}
+			}
+		})
+	}
+	wait.Wait()
+	for _, i := range place { // gone, or there under another key
+		if out[i] == nil {
+			ask = append(ask, i)
+		}
+	}
+	for _, i := range ask {
+		wait.Go(func() {
+			busy <- struct{}{}
+			defer func() { <-busy }()
+			c, err := p.get(ctx, "/library/all", "mizly", url.Values{"type": {kind(i)}, "guid": {guids[i]}, "includeGuids": {"1"}})
+			if err != nil {
+				return // a server that's off has none of them, for now
+			}
+			k := plexKey{until: time.Now().Add(10 * time.Minute)} // what isn't there may come
+			for _, m := range c.Metadata {
+				k.keys, k.until = append(k.keys, m.RatingKey), time.Now().Add(24*time.Hour)
+			}
+			plexKeys.Lock()
+			if len(plexKeys.known) > 50_000 {
+				clear(plexKeys.known)
+			}
+			plexKeys.known[p.URL+" "+guids[i]] = k
+			plexKeys.Unlock()
+			mu.Lock()
+			defer mu.Unlock()
+			out[i] = plexCards(c.Metadata)
+		})
+	}
+	wait.Wait()
+	return out
+}
+
 // watchlist reads the account's list and looks for each title on the person's Plex servers.
 func (u *User) watchlist(ctx context.Context) ([]Card, []Later, error) {
 	type title struct {
@@ -65,25 +147,21 @@ func (u *User) watchlist(ctx context.Context) ([]Card, []Later, error) {
 		}
 	}
 	found := make([][]Card, len(titles))
+	var guids []string
+	for _, t := range titles {
+		guids = append(guids, t.GUID)
+	}
 	var wait sync.WaitGroup
 	var mu sync.Mutex
-	busy := make(chan struct{}, 12) // so a long list doesn't flood a small server
-	for i, t := range titles {
-		for _, a := range u.all {
-			p, ok := a.(*Plex)
-			if !ok || !strings.HasPrefix(t.GUID, "plex://") {
-				continue
-			}
+	for _, a := range u.all {
+		if p, ok := a.(*Plex); ok {
 			wait.Go(func() {
-				busy <- struct{}{}
-				defer func() { <-busy }()
-				c, err := p.get(ctx, "/library/all", "mizly", url.Values{"type": {pickKind(t.Type, "1", "2")}, "guid": {t.GUID}, "includeGuids": {"1"}})
-				if err != nil {
-					return // a server that's off has none of them, for now
-				}
+				has := p.byGUID(ctx, guids, func(i int) string { return pickKind(titles[i].Type, "1", "2") })
 				mu.Lock()
 				defer mu.Unlock()
-				found[i] = append(found[i], tag(p, plexCards(c.Metadata))...)
+				for i := range titles {
+					found[i] = append(found[i], tag(p, has[i])...)
+				}
 			})
 		}
 	}

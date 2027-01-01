@@ -8,12 +8,15 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
 func TestWatchlist(t *testing.T) {
 	saved := map[string]bool{"5d77": true, "gone": true} // on the Plex account
-	favorite, many, asked := false, false, []string{}
+	favorite, many, gone, asked := false, false, false, []string{}
+	var mu sync.Mutex
+	var looked []string // at the server
 	plexCom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.Method+" "+r.URL.Path)
 		if r.URL.Path == "/api/v2/resources" {
@@ -65,8 +68,17 @@ func TestWatchlist(t *testing.T) {
 	defer func(a, b, c, d string) { plexTV, plexClients, plexDiscover, plexMetadata = a, b, c, d }(plexTV, plexClients, plexDiscover, plexMetadata)
 	plexTV, plexClients, plexDiscover, plexMetadata = plexCom.URL, plexCom.URL, plexCom.URL, plexCom.URL
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/library/") {
+			mu.Lock()
+			looked = append(looked, r.URL.Path)
+			mu.Unlock()
+		}
 		film := `{"type":"movie","ratingKey":"7","guid":"plex://movie/5d77","title":"Film","year":2020}`
 		switch {
+		case gone && r.URL.Path == "/library/metadata/7":
+			w.WriteHeader(404)
+		case gone && r.URL.Query().Get("guid") == "plex://movie/5d77":
+			io.WriteString(w, plexBox("Metadata", strings.Replace(film, `"7"`, `"70"`, 1)))
 		case r.URL.Path == "/library/all" && r.URL.Query().Get("guid") != "plex://movie/5d77":
 			io.WriteString(w, `{"MediaContainer":{"size":0}}`)
 		case r.URL.Path == "/library/metadata/8":
@@ -145,6 +157,15 @@ func TestWatchlist(t *testing.T) {
 		t.Errorf("a long list has %d and %d", len(d.Items), len(d.Missing))
 	}
 	many = false
+	looked = nil
+	if d := read("/api/watchlist"); len(d.Items) != 1 || len(d.Missing) != 1 || !slices.Equal(looked, []string{"/library/metadata/7"}) {
+		t.Errorf("it's known where they are: %+v %q", d, looked)
+	}
+	gone = true // the server has it under another number now
+	if d := read("/api/watchlist"); len(d.Items) != 1 || d.Items[0].ID != "70" {
+		t.Errorf("%+v", d)
+	}
+	gone = false
 	call(200, "/api/watchlist/drop", object{"id": "gone"})
 	call(400, "/api/watchlist/drop", object{"id": "../x"})
 	call(200, "/api/mark", mark("unsave", plex, "7"))
