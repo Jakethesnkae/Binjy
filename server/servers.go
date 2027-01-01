@@ -1616,6 +1616,9 @@ func (e *EmbyFamily) Pass(device string) url.Values {
 
 func (e *EmbyFamily) get(ctx context.Context, path string, q url.Values, out any) error {
 	q.Set("userId", e.UserID)
+	if q.Get("Limit") != "" && q.Get("EnableTotalRecordCount") == "" { // counting all there are takes longer than finding the few that are asked for
+		q.Set("EnableTotalRecordCount", "false")
+	}
 	return fetch(ctx, e.client(), "GET", e.URL+path+"?"+q.Encode(), e.Headers("mizly"), nil, out)
 }
 
@@ -1736,7 +1739,10 @@ func (e *EmbyFamily) look(library, kind string, look Look, start, size int) url.
 
 func (e *EmbyFamily) Count(ctx context.Context, library, kind string, look Look) (int, error) {
 	var page struct{ TotalRecordCount int }
-	return page.TotalRecordCount, e.get(ctx, "/Items", e.look(library, kind, look, 0, 1), &page)
+	q := e.look(library, kind, look, 0, 1)
+	q.Set("EnableTotalRecordCount", "true")
+	err := e.get(ctx, "/Items", q, &page) // before the number is read from it
+	return page.TotalRecordCount, err
 }
 
 func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {

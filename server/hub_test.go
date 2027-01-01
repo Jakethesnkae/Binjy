@@ -2096,3 +2096,24 @@ func TestAtOnce(t *testing.T) {
 		t.Errorf("%+v %v", i, err)
 	}
 }
+
+// Only the question for how many there are has the media server count them.
+func TestCounting(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("EnableTotalRecordCount") == "true" {
+			io.WriteString(w, `{"Items":[],"TotalRecordCount":4321}`)
+			return
+		}
+		io.WriteString(w, `{"Items":[{"Id":"m1","Type":"Movie","Name":"Film"}],"TotalRecordCount":0}`)
+	}))
+	defer s.Close()
+	for _, kind := range []string{"jellyfin", "emby"} {
+		on := adapterFor(Connection{Type: kind, URL: s.URL, Trusted: true})
+		if n, err := on.Count(t.Context(), "1", "movie", Look{}); n != 4321 || err != nil {
+			t.Error(kind, n, err)
+		}
+		if items, err := on.Items(t.Context(), "1", "movie", Look{}, 0, 60); len(items) != 1 || err != nil {
+			t.Error(kind, items, err)
+		}
+	}
+}
