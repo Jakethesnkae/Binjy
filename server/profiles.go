@@ -67,20 +67,25 @@ func newPerson(name, pin string) (*person, error) {
 }
 
 // allowed checks a PIN, and makes guessing slow. Call with mu held.
-// shortcut: the count starts over with the app; keep it in the file if somebody ever guesses that way
 func (l *local) allowed(p *person, pin string) error {
 	if len(p.PIN) == 0 {
 		return nil
 	}
-	if l.wrong >= 5 && time.Since(l.wrongAt) < 30*time.Second {
+	if since := time.Since(l.has.WrongAt); l.has.Wrong >= 5 && since >= 0 && since < 30*time.Second { // less than 0: the clock was set back
 		return userError("Too many tries. Wait half a minute")
 	}
 	if len(p.PIN) > 16 && subtle.ConstantTimeCompare(hashPIN(p.PIN[:16], pin), p.PIN) == 1 {
-		l.wrong = 0
+		if l.has.Wrong > 0 {
+			l.has.Wrong = 0
+			return l.save()
+		}
 		return nil
 	}
-	l.wrong++
-	l.wrongAt = time.Now()
+	l.has.Wrong++
+	l.has.WrongAt = time.Now()
+	if err := l.save(); err != nil {
+		return err
+	}
 	return errWrongPIN
 }
 

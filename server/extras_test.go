@@ -117,7 +117,7 @@ func TestKids(t *testing.T) {
 	}
 	call(400, "/api/profiles/open", object{"id": parent})
 	call(400, "/api/profiles/remove", object{"id": kid})
-	a.local.wrong = 0
+	a.local.has.Wrong = 0
 	call(200, "/api/profiles/open", object{"id": kid})
 	call(200, "/api/profiles/open", object{"id": parent, "pin": "1234"})
 	if got := call(200, "/api/search?q=t", nil); !strings.Contains(got, "Title r1") {

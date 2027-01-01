@@ -45,10 +45,11 @@ type local struct {
 		person
 		Others []*person `json:"others,omitempty"`
 		Parent []byte    `json:"parent,omitempty"` // the PIN to leave a child's profile, like person.PIN
+		// Wrong PINs in a row, kept so that starting Mizly again gives no new tries.
+		Wrong   int       `json:"wrong,omitempty"`
+		WrongAt time.Time `json:"wrongAt,omitzero"`
 	}
-	locked  bool // nobody has said who is watching yet
-	wrong   int  // PINs in a row
-	wrongAt time.Time
+	locked bool // nobody has said who is watching yet
 }
 
 // openLocal reads what this device keeps. The app gives the key that locks it; without one there is a file with one next to it.
