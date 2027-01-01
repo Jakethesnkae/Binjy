@@ -75,6 +75,12 @@ try:
         until('a wrong key is explained',lambda:"didn't accept" in page.inner_text('main form .bad'));page.fill('main input >> nth=1','key');page.click('main form button.main')
         page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
         until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
+        # On a phone: search is a button that grows, and a title's page keeps its words off the picture
+        page.set_viewport_size({'width':390,'height':844});page.goto(base+'/#/');page.reload();page.wait_for_selector('section .row .card');page.wait_for_timeout(400)
+        wide=lambda:js("$('find').getBoundingClientRect().width");ok('search is a round button, and not a tab',wide()<50 and page.locator('#side a:has-text("Search")').count()==0,wide());page.click('#find input');page.keyboard.type('harbor');until('it grows and finds',lambda:wide()>330 and page.locator('#found a:has-text("Harbor Lights")').count()>0);picture('phone-search')
+        page.click('#found a:has-text("Harbor Lights")');page.wait_for_selector('.hero .main');page.wait_for_timeout(900);r=js("['.hero h1','.hero .facts','.hero .main','.labels'].map(s=>{const b=document.querySelector(s).getBoundingClientRect();return [Math.round(b.top),Math.round(b.bottom)]})")
+        ok('the title is whole, and the rest is below it in order',r[0][0]>60 and all(a[1]<=b[0]+2 for a,b in zip(r,r[1:])),r);ok('the buttons fit in one row',js("new Set([...document.querySelectorAll('.labelled:not(.party)')].map(b=>Math.round(b.getBoundingClientRect().top))).size===1&&document.documentElement.scrollWidth<=innerWidth"));picture('phone-title')
+        page.click('.leave');until('and a way back',lambda:js("location.hash")=='#/')
         page.set_viewport_size({'width':360,'height':740});picture('phone');ok('the menu fits on a small phone',js("[...document.querySelectorAll('#side a')].every(a=>a.scrollWidth<=a.clientWidth+1&&a.getBoundingClientRect().right<=innerWidth)&&document.documentElement.scrollWidth<=innerWidth"));page.set_viewport_size({'width':1280,'height':720})
         # From one title to the next: others like it, the people in it, collections and playlists
         page.goto(base+'/#/');page.click('section .row .card >> nth=0');page.wait_for_selector('.cast a')

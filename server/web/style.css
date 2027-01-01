@@ -278,3 +278,12 @@ body[data-page=item] .party{position:absolute;right:var(--pad);top:calc(var(--hi
 body[data-page=item] .words>.about,body[data-page=item] .by{justify-self:start;max-width:none;text-align:left}body[data-page=item] .words>.about{margin-top:1.5rem}
 body[data-page=item] .specs{gap:0;width:100%;margin-top:1.2rem}body[data-page=item] .specs label{min-height:42px}body[data-page=item] .specs select{background-color:transparent}
 }
+/* Search on a phone: a round button in the corner, which grows into the field. */
+@media(max-width:699px){
+:root:not([data-tv]) body.in:is([data-page=""],[data-page=lib],[data-page=watchlist],[data-page=calendar],[data-page=set],[data-page=sets]) #find{display:block}
+#find{position:fixed;z-index:4;right:var(--pad);top:calc(var(--high) + 12px);width:42px;transition:width .22s cubic-bezier(.2,.8,.2,1)}#find>svg{position:absolute;z-index:1;left:11px;top:11px;width:20px;height:20px;color:#fff;pointer-events:none}
+#find input:not([type=range]){min-height:42px;padding:0 0 0 42px;border-radius:calc(99px*var(--round));background:rgb(0 0 0/.5);color:transparent;cursor:pointer}#find input::placeholder{color:transparent}
+body:not([data-page=""]) #find{top:calc(var(--high) + 36px)}#find:focus-within{width:calc(100vw - 2*var(--pad))}#find:focus-within input{padding-right:1rem;background:color-mix(in srgb,var(--ground),#fff 13%);color:#fff;box-shadow:0 8px 40px rgb(0 0 0/.6);outline:0}#find:focus-within input::placeholder{color:#b8b8bd}
+#found{margin:.5rem 0 0;max-height:calc(100dvh - 10rem);overflow-y:auto;border-radius:calc(20px*var(--round));background:color-mix(in srgb,var(--ground),#fff 6%);box-shadow:0 14px 50px rgb(0 0 0/.7)}#found>*{min-height:0;padding-top:.5rem;padding-bottom:.5rem}#found>:first-child{padding-top:.9rem}#found>:last-child{padding-bottom:.9rem}#found img{width:38px;height:57px;flex:none;border-radius:calc(8px*var(--round));object-fit:cover;background:var(--s2)}#found img.none{visibility:hidden}#found p{margin:0;padding:1rem}
+body:is([data-page=lib],[data-page=watchlist],[data-page=calendar]) main>.head:first-child,body:is([data-page=lib],[data-page=watchlist],[data-page=calendar]) main>h1:first-child{padding-right:54px}
+}

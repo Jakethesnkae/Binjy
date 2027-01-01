@@ -380,7 +380,7 @@ async function loadMe() {
   applyPrefs()
   const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
     : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
-  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
+  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
   draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
@@ -443,7 +443,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
     add(d.items); errors.push(...d.errors); say(!--left)
   }))
 }
-// The field on top of every page, on screens with room for it. Phones and TVs have the Search page.
+// The field on top of every page. On a phone it's a round button that grows. TVs have the Search page.
 {
   const bar = $("find") as HTMLFormElement, field = bar.querySelector("input")!, list = $("found")
   let last: AbortController | undefined, wait: number | undefined
@@ -469,7 +469,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
   bar.prepend(icon("search"))
   field.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 180) }
   field.onfocus = () => { if (field.value.trim() && list.hidden) look() }
-  bar.onsubmit = e => { e.preventDefault(); const q = field.value.trim(); if (q) all(q) }
+  bar.onsubmit = e => { e.preventDefault(); const q = field.value.trim(); field.blur(); all(q) }   // empty: what others like, if there's Seerr
   bar.addEventListener("focusout", e => { if (!bar.contains(e.relatedTarget as Node | null)) close() })
   bar.addEventListener("pointerdown", e => { if (list.contains(e.target as Node)) e.preventDefault() })   // Safari doesn't focus a clicked link, and would close the list first
   bar.addEventListener("keydown", e => {

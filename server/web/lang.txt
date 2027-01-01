@@ -351,6 +351,7 @@ Clear|Transparente|Transparent|Klar|Transparente
 Show names|Mostrar nombres|Afficher les noms|Namen zeigen|Mostrar nomes
 Without them there are only pictures|Sin ellos solo hay dibujos|Sans eux, il n’y a que des icônes|Ohne sie gibt es nur Bilder|Sem eles há só desenhos
 Its button in the menu|Su botón en el menú|Son bouton dans le menu|Sein Knopf im Menü|O botão dele no menu
+A button of its own in the menu. Search is always at the top too|Un botón propio en el menú. Buscar también está siempre arriba|Un bouton à part dans le menu. La recherche est aussi toujours en haut|Ein eigener Knopf im Menü. Die Suche ist auch immer oben|Um botão próprio no menu. A busca também fica sempre no topo
 Surprise me|Sorpréndeme|Surprenez-moi|Überrasch mich|Surpreenda-me
 A button that picks something you haven't seen|Un botón que elige algo que no has visto|Un bouton qui choisit quelque chose que vous n’avez pas vu|Ein Knopf, der etwas wählt, das du noch nicht gesehen hast|Um botão que escolhe algo que você ainda não viu
 Nothing left to surprise you with|No queda nada para sorprenderte|Plus rien pour vous surprendre|Nichts mehr zum Überraschen übrig|Não sobrou nada para surpreender você

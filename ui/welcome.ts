@@ -51,6 +51,7 @@ const menuChoices = () => group(
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
   option("Show names", "Without them there are only pictures", flip("navNames", true)),
   ...NAV_MAY_GO.map(([name, text]) => option(text, "Its button in the menu", el("input", {type: "checkbox", role: "switch", checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])}))),
+  ...(TV ? [] : [option("Search", "A button of its own in the menu. Search is always at the top too", flip("searchTab"))]),
   option("Surprise me", "A button that picks something you haven't seen", flip("surprise")))
 const homeChoices = () => group(
   option("The big picture", "A few titles in large at the top", flip("hero", true)),
