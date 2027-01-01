@@ -301,9 +301,12 @@ func readUpTo(w http.ResponseWriter, r *http.Request, into any, most int64) erro
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return userError("Bad request")
 	}
+	line := http.NewResponseController(w)
+	line.SetReadDeadline(time.Now().Add(readMost)) // somebody who never finishes the question doesn't keep a place
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, most)).Decode(into) != nil {
 		return userError("Bad request")
 	}
+	line.SetReadDeadline(time.Time{}) // what comes back may take as long as it likes
 	return nil
 }
 
@@ -809,7 +812,7 @@ func main() {
 	if err != nil {
 		log.Fatal("Mizly couldn't start: ", err)
 	}
-	web := &http.Server{Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
+	web := newServer(app.routes())
 	go func() {
 		<-ctx.Done()
 		web.Close()
@@ -826,6 +829,13 @@ func main() {
 	<-kept
 	time.Sleep(300 * time.Millisecond) // lets the sign-in service close its database
 }
+
+// newServer lets go of connections that nobody uses any more. Otherwise each would stay open for as long as Mizly runs, until there's no place for new ones.
+func newServer(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: idleMost}
+}
+
+var idleMost, readMost = 2 * time.Minute, 20 * time.Second
 
 // start gets who people are from the sign-in service, or inside an app from this device, and gives where to listen.
 func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {

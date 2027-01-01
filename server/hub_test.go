@@ -16,6 +16,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -2160,6 +2161,39 @@ func TestPacked(t *testing.T) {
 		var got struct{ A string }
 		if err := json.NewDecoder(from).Decode(&got); err != nil || got.A == "" || (w.Header().Get("Content-Encoding") == "gzip") != x.packed {
 			t.Errorf("%+v: %v %v", x, w.Header(), err)
+		}
+	}
+}
+
+func TestIdle(t *testing.T) {
+	idle, slow := idleMost, readMost
+	idleMost, readMost = 100*time.Millisecond, 200*time.Millisecond
+	defer func() { idleMost, readMost = idle, slow }()
+	s := httptest.NewUnstartedServer(nil)
+	s.Config = newServer(handler(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var d object
+		if err := read(w, r, &d); err != nil {
+			return nil, err
+		}
+		time.Sleep(3 * readMost) // a slow answer is fine
+		return d, r.Context().Err()
+	}))
+	s.Start()
+	defer s.Close()
+	for _, x := range []struct {
+		body, says string
+		long       int
+	}{{`{"a":1}`, "200", 7}, {`{"a":`, "400", 7}} { // the second never sends the rest
+		c, err := net.Dial("tcp", s.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(c, "POST / HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", x.long, x.body)
+		raw, err := io.ReadAll(c) // until the server hangs up
+		if err != nil || !strings.HasPrefix(string(raw), "HTTP/1.1 "+x.says) {
+			t.Errorf("%s: %.60q %v", x.body, raw, err)
 		}
 	}
 }
