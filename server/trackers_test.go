@@ -181,3 +181,39 @@ func TestTrackers(t *testing.T) {
 	call(200, "/api/profiles/kids", object{"age": 10, "pin": "1234"})
 	call(400, "/api/trackers", nil) // not for a child
 }
+
+// Renewing one person's sign-in holds up nobody else's.
+func TestTrackerTurns(t *testing.T) {
+	started, slow := make(chan struct{}), make(chan struct{})
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-slow
+		w.WriteHeader(500)
+	}))
+	defer s.Close()
+	was := simklAPI
+	simklAPI = s.URL
+	defer func() { simklAPI = was }()
+	a, _, _ := inApp(t)
+	key := func(until time.Duration) string {
+		return (&trackerKey{Access: "a", Again: "r", Until: time.Now().Add(until)}).seal()
+	}
+	over := make(chan struct{})
+	go func() {
+		a.keyOf(t.Context(), &Connection{Type: "simkl", user: "jay", Token: key(0)}, false)
+		close(over)
+	}()
+	<-started
+	quick := make(chan struct{})
+	go func() {
+		a.keyOf(t.Context(), &Connection{Type: "simkl", user: "ann", Token: key(1000 * time.Hour)}, false)
+		close(quick)
+	}()
+	select {
+	case <-quick:
+	case <-time.After(3 * time.Second):
+		t.Error("she waits for his")
+	}
+	close(slow)
+	<-over
+}

@@ -294,19 +294,24 @@ func (k *trackerKey) seal() string {
 
 // tokens has the newest ones, because someone who is signed in is remembered with the ones from before.
 type tokens struct {
-	mu  sync.Mutex
-	now map[string]trackerKey // by person and kind
+	mu    sync.Mutex
+	now   map[string]trackerKey // by person and kind
+	turns sync.Map              // of those, so only who asks for the same one waits while it's renewed
 }
 
 func (a *App) keyOf(ctx context.Context, c *Connection, renew bool) (trackerKey, error) {
 	t, at := &a.tokens, c.user+" "+c.Type
-	t.mu.Lock() // one at a time: some of them take a refresh token only once
-	defer t.mu.Unlock()
+	turn, _ := t.turns.LoadOrStore(at, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock() // one at a time: some of them take a refresh token only once
+	defer turn.(*sync.Mutex).Unlock()
 	var k trackerKey
 	if json.Unmarshal([]byte(c.Token), &k) != nil {
 		return k, statusError(401)
 	}
-	if newer, ok := t.now[at]; ok && newer.Until.After(k.Until) {
+	t.mu.Lock()
+	newer, ok := t.now[at]
+	t.mu.Unlock()
+	if ok && newer.Until.After(k.Until) {
 		k, renew = newer, renew && time.Until(newer.Until) < time.Hour // someone else has just renewed it
 	}
 	if k.Key != "" || k.Again == "" || !renew && (k.Until.IsZero() || time.Until(k.Until) > time.Hour) {
@@ -319,10 +324,12 @@ func (a *App) keyOf(ctx context.Context, c *Connection, renew bool) (trackerKey,
 	fresh.Again = cmp.Or(fresh.Again, k.Again)
 	one := *c
 	one.Token = fresh.seal()
+	t.mu.Lock()
 	if t.now == nil {
 		t.now = map[string]trackerKey{}
 	}
 	t.now[at] = fresh
+	t.mu.Unlock()
 	return fresh, a.ask(ctx, "POST", "connections?user="+url.QueryEscape(c.user), "", object{"add": object{"type": c.Type, "name": c.Name, "url": c.URL, "token": one.Token, "userId": c.UserID, "account": c.UserID}}, nil)
 }
 
