@@ -24,7 +24,7 @@ put() { # release.json file: replaces the one that's there
   [ -z "$old" ] || hub -X DELETE "$old" >/dev/null
   hub -H "Content-Type: application/octet-stream" --data-binary @"$2" "${up%%\{*}?name=$name" >/dev/null; echo "  $name"
 }
-yes_() { local a=""; printf '\n\033[1m%s\033[0m Type yes and press Enter: ' "$1"; { read -r a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
+yes_() { local a=""; { read -r -p "$1 Type yes: " a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
 
 # Gets the version of a project that waits as a draft, and makes sure that it is what it says: every file has GitHub's proof that it was built from
 # exactly that commit on main. So files that somebody put there by hand don't get a signature, and everything in them is in the list of changes.
