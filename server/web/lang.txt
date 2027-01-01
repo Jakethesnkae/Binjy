@@ -695,3 +695,143 @@ Episodes|Episodios|Épisodes|Folgen|Episódios|剧集|エピソード|에피소�
 Seasons|Temporadas|Saisons|Staffeln|Temporadas|季|シーズン|시즌|Musim|Musim
 Other seasons|Otras temporadas|Autres saisons|Andere Staffeln|Outras temporadas|其他季|ほかのシーズン|다른 시즌|Musim lain|Musim lain
 This is the last one|Este es el último|C'est le dernier|Das ist die letzte|Este é o último|这是最后一集|これが最後です|마지막 작품입니다|Ini yang terakhir|Ini yang terakhir
+
+# Signing in, servers, shortcuts, rooms and the rest
+The address you use in a browser|La dirección que usas en un navegador|L'adresse que vous utilisez dans un navigateur|Die Adresse, die du im Browser benutzt|O endereço que você usa no navegador|你在浏览器中使用的地址|ブラウザで使っているアドレス|브라우저에서 쓰는 주소|Alamat yang Anda pakai di browser|Alamat yang anda guna dalam pelayar
+Everyone plays the title from their own server. The room runs through openwatch.party, which sees your name here, the title and where you are in it. It never sees your servers.|Cada uno reproduce el título desde su propio servidor. La sala funciona a través de openwatch.party, que ve aquí tu nombre, el título y por dónde vas. Nunca ve tus servidores.|Chacun lit le titre depuis son propre serveur. Le salon passe par openwatch.party, qui voit votre nom ici, le titre et où vous en êtes. Il ne voit jamais vos serveurs.|Jeder spielt den Titel von seinem eigenen Server ab. Der Raum läuft über openwatch.party. Der Dienst sieht deinen Namen hier, den Titel und die Stelle, an der du bist, aber nie deine Server.|Cada um assiste pelo próprio servidor. A sala funciona pelo openwatch.party, que vê seu nome aqui, o título e em que ponto você está. Ele nunca vê seus servidores.|每个人都从自己的服务器播放。房间通过 openwatch.party 运行，它能看到你在这里的名字、作品和播放进度，但看不到你的服务器。|全員が自分のサーバーから再生します。ルームはopenwatch.partyを通して動き、ここでの名前、作品、再生位置が伝わります。サーバーは伝わりません。|모두 자기 서버에서 재생합니다. 방은 openwatch.party를 통해 운영되며, 이곳의 이름, 작품, 재생 위치를 볼 수 있지만 서버는 보지 못합니다.|Setiap orang memutar dari servernya sendiri. Ruangan berjalan lewat openwatch.party, yang melihat nama Anda di sini, judul, dan posisi Anda. Server Anda tidak pernah terlihat.|Setiap orang memainkan dari pelayan sendiri. Bilik berjalan melalui openwatch.party, yang melihat nama anda di sini, tajuk dan kedudukan anda. Pelayan anda tidak pernah dilihat.
+Welcome to Mizly|Te damos la bienvenida a Mizly|Bienvenue dans Mizly|Willkommen bei Mizly|Boas-vindas ao Mizly|欢迎使用 Mizly|Mizlyへようこそ|Mizly에 오신 것을 환영합니다|Selamat datang di Mizly|Selamat datang ke Mizly
+Make an account, then connect your own Plex, Jellyfin, Emby or Silo.|Crea una cuenta y conecta tu Plex, Jellyfin, Emby o Silo.|Créez un compte, puis connectez votre Plex, Jellyfin, Emby ou Silo.|Erstelle ein Konto und verbinde dann dein Plex, Jellyfin, Emby oder Silo.|Crie uma conta e conecte seu Plex, Jellyfin, Emby ou Silo.|创建账户，然后连接你自己的 Plex、Jellyfin、Emby 或 Silo。|アカウントを作り、自分のPlex、Jellyfin、Emby、Siloを接続してください。|계정을 만든 뒤 내 Plex, Jellyfin, Emby 또는 Silo를 연결하세요.|Buat akun, lalu hubungkan Plex, Jellyfin, Emby, atau Silo Anda.|Cipta akaun, kemudian sambungkan Plex, Jellyfin, Emby atau Silo anda.
+Create your account|Crea tu cuenta|Créez votre compte|Konto erstellen|Crie sua conta|创建你的账户|アカウントを作成|계정 만들기|Buat akun Anda|Cipta akaun anda
+Create account|Crear cuenta|Créer un compte|Konto erstellen|Criar conta|创建账户|アカウントを作成|계정 만들기|Buat akun|Cipta akaun
+Then connect your own Plex, Jellyfin, Emby or Silo.|Después conecta tu Plex, Jellyfin, Emby o Silo.|Connectez ensuite votre Plex, Jellyfin, Emby ou Silo.|Danach verbindest du dein Plex, Jellyfin, Emby oder Silo.|Depois conecte seu Plex, Jellyfin, Emby ou Silo.|然后连接你自己的 Plex、Jellyfin、Emby 或 Silo。|そのあと、自分のPlex、Jellyfin、Emby、Siloを接続します。|그다음 내 Plex, Jellyfin, Emby 또는 Silo를 연결하세요.|Lalu hubungkan Plex, Jellyfin, Emby, atau Silo Anda.|Kemudian sambungkan Plex, Jellyfin, Emby atau Silo anda.
+Sign in to start watching.|Inicia sesión para empezar a ver.|Connectez-vous pour commencer à regarder.|Melde dich an, um loszulegen.|Entre para começar a assistir.|登录即可开始观看。|サインインして見始めましょう。|로그인하고 시청을 시작하세요.|Masuk untuk mulai menonton.|Log masuk untuk mula menonton.
+Username or email|Usuario o correo|Nom d'utilisateur ou e-mail|Benutzername oder E-Mail|Usuário ou e-mail|用户名或邮箱|ユーザー名またはメール|사용자 이름 또는 이메일|Nama pengguna atau email|Nama pengguna atau e-mel
+Forgot your password?|¿Has olvidado la contraseña?|Mot de passe oublié ?|Passwort vergessen?|Esqueceu a senha?|忘记密码？|パスワードを忘れましたか？|비밀번호를 잊으셨나요?|Lupa kata sandi?|Lupa kata laluan?
+Already have an account? Sign in|¿Ya tienes cuenta? Inicia sesión|Déjà un compte ? Connectez-vous|Schon ein Konto? Anmelden|Já tem conta? Entre|已有账户？登录|アカウントをお持ちですか？サインイン|이미 계정이 있나요? 로그인|Sudah punya akun? Masuk|Sudah ada akaun? Log masuk
+New here? Create an account|¿Es tu primera vez? Crea una cuenta|Nouveau ici ? Créez un compte|Neu hier? Konto erstellen|Novo por aqui? Crie uma conta|第一次来？创建账户|はじめてですか？アカウントを作成|처음이신가요? 계정 만들기|Baru di sini? Buat akun|Baru di sini? Cipta akaun
+Continue with Google|Continuar con Google|Continuer avec Google|Weiter mit Google|Continuar com o Google|使用 Google 继续|Googleで続ける|Google로 계속하기|Lanjutkan dengan Google|Teruskan dengan Google
+Continue with email|Continuar con el correo|Continuer avec l'e-mail|Weiter mit E-Mail|Continuar com e-mail|使用邮箱继续|メールで続ける|이메일로 계속하기|Lanjutkan dengan email|Teruskan dengan e-mel
+Other ways to sign in|Otras formas de iniciar sesión|Autres façons de se connecter|Andere Anmeldewege|Outras formas de entrar|其他登录方式|ほかのサインイン方法|다른 로그인 방법|Cara masuk lainnya|Cara log masuk lain
+Reset your password|Restablece tu contraseña|Réinitialisez votre mot de passe|Passwort zurücksetzen|Redefina sua senha|重置密码|パスワードをリセット|비밀번호 재설정|Atur ulang kata sandi|Tetapkan semula kata laluan
+Send reset link|Enviar enlace|Envoyer le lien|Link senden|Enviar link|发送重置链接|リンクを送る|재설정 링크 보내기|Kirim tautan|Hantar pautan
+Back to sign in|Volver a iniciar sesión|Retour à la connexion|Zurück zur Anmeldung|Voltar para entrar|返回登录|サインインに戻る|로그인으로 돌아가기|Kembali ke halaman masuk|Kembali ke log masuk
+Check your email|Revisa tu correo|Consultez vos e-mails|Schau in deine E-Mails|Confira seu e-mail|请查看邮箱|メールを確認してください|이메일을 확인하세요|Periksa email Anda|Semak e-mel anda
+New password|Contraseña nueva|Nouveau mot de passe|Neues Passwort|Nova senha|新密码|新しいパスワード|새 비밀번호|Kata sandi baru|Kata laluan baharu
+At least 10 characters|Al menos 10 caracteres|Au moins 10 caractères|Mindestens 10 Zeichen|Pelo menos 10 caracteres|至少 10 个字符|10文字以上|10자 이상|Minimal 10 karakter|Sekurang-kurangnya 10 aksara
+Choose a new password|Elige una contraseña nueva|Choisissez un nouveau mot de passe|Neues Passwort wählen|Escolha uma nova senha|设置新密码|新しいパスワードを決める|새 비밀번호 정하기|Pilih kata sandi baru|Pilih kata laluan baharu
+Save password|Guardar contraseña|Enregistrer le mot de passe|Passwort speichern|Salvar senha|保存密码|パスワードを保存|비밀번호 저장|Simpan kata sandi|Simpan kata laluan
+Join Mizly|Únete a Mizly|Rejoindre Mizly|Mizly beitreten|Entrar no Mizly|加入 Mizly|Mizlyに参加|Mizly 참여하기|Gabung Mizly|Sertai Mizly
+Email|Correo|E-mail|E-Mail|E-mail|邮箱|メール|이메일|Email|E-mel
+Account|Cuenta|Compte|Konto|Conta|账户|アカウント|계정|Akun|Akaun
+Sign out|Cerrar sesión|Se déconnecter|Abmelden|Sair|退出登录|サインアウト|로그아웃|Keluar|Log keluar
+Sign in first|Inicia sesión primero|Connectez-vous d'abord|Melde dich zuerst an|Entre primeiro|请先登录|先にサインインしてください|먼저 로그인하세요|Masuk dulu|Log masuk dahulu
+Continue|Continuar|Continuer|Weiter|Continuar|继续|続ける|계속|Lanjutkan|Teruskan
+Couldn't reach the server|No se pudo conectar con el servidor|Impossible de joindre le serveur|Der Server ist nicht erreichbar|Não foi possível acessar o servidor|无法连接服务器|サーバーに接続できませんでした|서버에 연결할 수 없습니다|Server tidak bisa dihubungi|Tidak dapat menghubungi pelayan
+Audience|Público|Public|Publikum|Público|观众|観客|관객|Penonton|Penonton
+Letters|Letras|Lettres|Buchstaben|Letras|字母|文字|글자|Huruf|Huruf
+A server is turned off. Turn it on to see its titles.|Hay un servidor desactivado. Actívalo para ver sus títulos.|Un serveur est désactivé. Activez-le pour voir ses titres.|Ein Server ist ausgeschaltet. Schalte ihn ein, um seine Titel zu sehen.|Um servidor está desativado. Ative-o para ver os títulos.|有服务器已关闭。开启后即可看到其中的作品。|オフになっているサーバーがあります。オンにすると作品が表示されます。|꺼져 있는 서버가 있습니다. 켜면 작품이 보입니다.|Ada server yang dimatikan. Aktifkan untuk melihat judulnya.|Ada pelayan yang dimatikan. Hidupkan untuk melihat tajuknya.
+Your servers have no movie or show libraries you can see.|Tus servidores no tienen bibliotecas de películas o series que puedas ver.|Vos serveurs n'ont aucune bibliothèque de films ou de séries visible pour vous.|Deine Server haben keine Film- oder Serienbibliotheken, die du sehen kannst.|Seus servidores não têm bibliotecas de filmes ou séries que você possa ver.|你的服务器上没有你可以查看的电影或剧集库。|サーバーに、表示できる映画や番組のライブラリがありません。|볼 수 있는 영화나 시리즈 라이브러리가 서버에 없습니다.|Server Anda tidak punya pustaka film atau acara yang bisa Anda lihat.|Pelayan anda tiada pustaka filem atau rancangan yang boleh anda lihat.
+Hidden libraries don't appear in Libraries or on Home. Search still finds their titles.|Las bibliotecas ocultas no aparecen en Bibliotecas ni en Inicio. La búsqueda sigue encontrando sus títulos.|Les bibliothèques masquées n'apparaissent ni dans Bibliothèques ni sur l'accueil. La recherche trouve toujours leurs titres.|Ausgeblendete Bibliotheken erscheinen weder unter Bibliotheken noch auf der Startseite. Die Suche findet ihre Titel weiterhin.|Bibliotecas ocultas não aparecem em Bibliotecas nem no Início. A busca ainda encontra os títulos.|隐藏的媒体库不会出现在“媒体库”或首页，但仍可搜索到其中的作品。|非表示のライブラリは「ライブラリ」とホームに出ません。検索では見つかります。|숨긴 라이브러리는 라이브러리와 홈에 나타나지 않습니다. 검색으로는 찾을 수 있습니다.|Pustaka tersembunyi tidak muncul di Pustaka atau Beranda. Pencarian tetap menemukan judulnya.|Pustaka tersembunyi tidak muncul dalam Pustaka atau Utama. Carian masih menemui tajuknya.
+Add a server first.|Añade primero un servidor.|Ajoutez d'abord un serveur.|Füge zuerst einen Server hinzu.|Adicione um servidor primeiro.|请先添加服务器。|先にサーバーを追加してください。|먼저 서버를 추가하세요.|Tambahkan server dulu.|Tambah pelayan dahulu.
+Priority|Prioridad|Priorité|Reihenfolge|Prioridade|优先级|優先順位|우선순위|Prioritas|Keutamaan
+Titles on several servers play from the highest one. If it fails, the next one is used.|Los títulos que están en varios servidores se reproducen desde el primero. Si falla, se usa el siguiente.|Les titres présents sur plusieurs serveurs sont lus depuis le premier. S'il échoue, le suivant prend le relais.|Titel auf mehreren Servern spielen vom obersten. Klappt das nicht, kommt der nächste dran.|Títulos em vários servidores tocam do primeiro. Se falhar, o próximo é usado.|多个服务器都有的作品从最上面的服务器播放。失败时使用下一个。|複数のサーバーにある作品は一番上から再生します。失敗したら次を使います。|여러 서버에 있는 작품은 맨 위 서버에서 재생합니다. 실패하면 다음 서버를 씁니다.|Judul di beberapa server diputar dari yang teratas. Jika gagal, yang berikutnya dipakai.|Tajuk di beberapa pelayan dimainkan dari yang teratas. Jika gagal, yang seterusnya digunakan.
+Move {} up|Subir {}|Monter {}|{} nach oben|Mover {} para cima|上移 {}|{}を上へ|{} 위로|Pindahkan {} ke atas|Alih {} ke atas
+Move {} down|Bajar {}|Descendre {}|{} nach unten|Mover {} para baixo|下移 {}|{}を下へ|{} 아래로|Pindahkan {} ke bawah|Alih {} ke bawah
+Plex, Jellyfin, Emby or Silo|Plex, Jellyfin, Emby o Silo|Plex, Jellyfin, Emby ou Silo|Plex, Jellyfin, Emby oder Silo|Plex, Jellyfin, Emby ou Silo|Plex、Jellyfin、Emby 或 Silo|Plex、Jellyfin、Emby、Silo|Plex, Jellyfin, Emby 또는 Silo|Plex, Jellyfin, Emby, atau Silo|Plex, Jellyfin, Emby atau Silo
+Choose Plex servers|Elige servidores Plex|Choisissez les serveurs Plex|Plex-Server wählen|Escolha servidores Plex|选择 Plex 服务器|Plexサーバーを選ぶ|Plex 서버 선택|Pilih server Plex|Pilih pelayan Plex
+Select all|Seleccionar todo|Tout sélectionner|Alle auswählen|Selecionar tudo|全选|すべて選択|모두 선택|Pilih semua|Pilih semua
+Added|Añadido|Ajouté|Hinzugefügt|Adicionado|已添加|追加しました|추가됨|Ditambahkan|Ditambah
+Add {}|Añadir {}|Ajouter {}|{} hinzufügen|Adicionar {}|添加 {}|{}を追加|{} 추가|Tambah {}|Tambah {}
+No Plex servers|No hay servidores Plex|Aucun serveur Plex|Keine Plex-Server|Nenhum servidor Plex|没有 Plex 服务器|Plexサーバーがありません|Plex 서버 없음|Tidak ada server Plex|Tiada pelayan Plex
+That Plex account has no servers of its own and none shared with it.|Esa cuenta de Plex no tiene servidores propios ni compartidos.|Ce compte Plex n'a aucun serveur, ni à lui ni partagé.|Dieses Plex-Konto hat keine eigenen Server und keine freigegebenen.|Essa conta do Plex não tem servidores próprios nem compartilhados.|此 Plex 账户没有自己的服务器，也没有共享服务器。|このPlexアカウントには、自分のサーバーも共有サーバーもありません。|이 Plex 계정에는 자체 서버도 공유 서버도 없습니다.|Akun Plex itu tidak punya server sendiri maupun yang dibagikan.|Akaun Plex itu tiada pelayan sendiri atau yang dikongsi.
+That didn't work|No ha funcionado|Ça n'a pas marché|Das hat nicht geklappt|Não funcionou|操作未成功|うまくいきませんでした|잘되지 않았습니다|Tidak berhasil|Tidak berjaya
+Mark {} as watched|Marcar {} como visto|Marquer {} comme vu|{} als gesehen markieren|Marcar {} como assistido|将 {} 标记为已观看|{}を視聴済みにする|{}을(를) 시청함으로 표시|Tandai {} sudah ditonton|Tanda {} sudah ditonton
+Mark {} as unwatched|Marcar {} como no visto|Marquer {} comme non vu|{} als ungesehen markieren|Marcar {} como não assistido|将 {} 标记为未观看|{}を未視聴にする|{}을(를) 시청 안 함으로 표시|Tandai {} belum ditonton|Tanda {} belum ditonton
+Director|Dirección|Réalisation|Regie|Direção|导演|監督|감독|Sutradara|Pengarah
+Writer|Guion|Scénario|Drehbuch|Roteiro|编剧|脚本|각본|Penulis|Penulis
+File|Archivo|Fichier|Datei|Arquivo|文件|ファイル|파일|File|Fail
+Server|Servidor|Serveur|Server|Servidor|服务器|サーバー|서버|Server|Pelayan
+Picture size|Tamaño de imagen|Taille de l'image|Bildgröße|Tamanho da imagem|画面尺寸|映像サイズ|화면 크기|Ukuran gambar|Saiz gambar
+Bitrate|Tasa de bits|Débit|Bitrate|Taxa de bits|码率|ビットレート|비트레이트|Bitrate|Kadar bit
+Shortcuts and arrow keys|Atajos y flechas|Raccourcis et flèches|Tastenkürzel und Pfeiltasten|Atalhos e setas|快捷键和方向键|ショートカットと矢印キー|단축키와 화살표 키|Pintasan dan tombol panah|Pintasan dan kekunci anak panah
+Resolution, bitrate, buffer and more|Resolución, tasa de bits, búfer y más|Définition, débit, tampon et plus|Auflösung, Bitrate, Puffer und mehr|Resolução, taxa de bits, buffer e mais|分辨率、码率、缓冲等|解像度、ビットレート、バッファなど|해상도, 비트레이트, 버퍼 등|Resolusi, bitrate, buffer, dan lainnya|Resolusi, kadar bit, penimbal dan lagi
+Posters will be loaded again|Los pósters se volverán a cargar|Les affiches seront rechargées|Poster werden neu geladen|Os pôsteres serão carregados de novo|海报将重新加载|ポスターを読み込み直します|포스터를 다시 불러옵니다|Poster akan dimuat ulang|Poster akan dimuatkan semula
+Restore all defaults|Restaurar todo|Tout rétablir|Alles auf Standard|Restaurar tudo|恢复所有默认设置|すべて標準に戻す|모두 기본값으로|Kembalikan semua ke bawaan|Pulihkan semua ke lalai
+Save to a file|Guardar en un archivo|Enregistrer dans un fichier|In eine Datei speichern|Salvar em um arquivo|保存到文件|ファイルに保存|파일로 저장|Simpan ke file|Simpan ke fail
+Load from a file|Cargar desde un archivo|Charger depuis un fichier|Aus einer Datei laden|Carregar de um arquivo|从文件加载|ファイルから読み込む|파일에서 불러오기|Muat dari file|Muat daripada fail
+Settings imported|Ajustes importados|Réglages importés|Einstellungen importiert|Ajustes importados|设置已导入|設定を読み込みました|설정을 가져왔습니다|Pengaturan diimpor|Tetapan diimport
+Settings reset|Ajustes restablecidos|Réglages réinitialisés|Einstellungen zurückgesetzt|Ajustes redefinidos|设置已重置|設定をリセットしました|설정을 초기화했습니다|Pengaturan diatur ulang|Tetapan ditetapkan semula
+Tap again to reset|Toca otra vez para restablecer|Appuyez encore pour réinitialiser|Noch einmal tippen zum Zurücksetzen|Toque de novo para redefinir|再点一次即可重置|もう一度タップするとリセットします|한 번 더 탭하면 초기화됩니다|Ketuk lagi untuk mengatur ulang|Ketik sekali lagi untuk menetapkan semula
+Shown when you open Mizly|Se muestra al abrir Mizly|Affichée à l'ouverture de Mizly|Erscheint beim Öffnen von Mizly|Aparece ao abrir o Mizly|打开 Mizly 时显示|Mizlyを開いたときに表示|Mizly를 열 때 표시|Ditampilkan saat Anda membuka Mizly|Ditunjukkan apabila anda membuka Mizly
+This device's name|Nombre de este dispositivo|Nom de cet appareil|Name dieses Geräts|Nome deste dispositivo|此设备的名称|このデバイスの名前|이 기기의 이름|Nama perangkat ini|Nama peranti ini
+Shown on your other devices|Se muestra en tus otros dispositivos|Affiché sur vos autres appareils|Erscheint auf deinen anderen Geräten|Aparece nos seus outros dispositivos|在你的其他设备上显示|ほかのデバイスに表示されます|다른 기기에 표시됩니다|Ditampilkan di perangkat Anda yang lain|Ditunjukkan pada peranti anda yang lain
+Show while watching|Mostrar durante la reproducción|Afficher pendant la lecture|Beim Schauen anzeigen|Mostrar ao assistir|观看时显示|再生中に表示|시청 중에 표시|Tampilkan saat menonton|Tunjuk semasa menonton
+Resolution, frame rate, buffer and source|Resolución, fotogramas, búfer y origen|Définition, images par seconde, tampon et source|Auflösung, Bildrate, Puffer und Quelle|Resolução, quadros, buffer e origem|分辨率、帧率、缓冲和来源|解像度、フレームレート、バッファ、配信元|해상도, 프레임 속도, 버퍼, 출처|Resolusi, frame rate, buffer, dan sumber|Resolusi, kadar bingkai, penimbal dan sumber
+Hide with the controls|Ocultar con los controles|Masquer avec les commandes|Mit der Steuerung ausblenden|Ocultar com os controles|与控制栏一起隐藏|操作ボタンと一緒に隠す|조작 버튼과 함께 숨기기|Sembunyikan bersama kontrol|Sembunyikan bersama kawalan
+Fades out together with the player controls|Desaparece junto con los controles|Disparaît avec les commandes du lecteur|Verschwindet zusammen mit der Steuerung|Some junto com os controles|随播放器控制栏一起淡出|プレーヤーの操作ボタンと一緒に消えます|플레이어 조작 버튼과 함께 사라집니다|Memudar bersama kontrol pemutar|Memudar bersama kawalan pemain
+Arrow keys move between the buttons|Las flechas mueven entre los botones|Les flèches passent d'un bouton à l'autre|Pfeiltasten wechseln zwischen den Knöpfen|As setas movem entre os botões|方向键在按钮间移动|矢印キーでボタンを移動|화살표 키로 버튼 이동|Tombol panah berpindah antar tombol|Kekunci anak panah beralih antara butang
+Instead of skipping. Press Enter to select.|En vez de saltar. Pulsa Intro para elegir.|Au lieu de sauter. Entrée pour choisir.|Statt zu springen. Enter wählt aus.|Em vez de pular. Enter seleciona.|不再跳转。按 Enter 选择。|スキップの代わりです。Enterで選びます。|건너뛰기 대신 이동합니다. Enter로 선택합니다.|Bukan melompat. Tekan Enter untuk memilih.|Bukan melangkau. Tekan Enter untuk memilih.
+Keyboard shortcuts|Atajos de teclado|Raccourcis clavier|Tastenkürzel|Atalhos de teclado|键盘快捷键|キーボードショートカット|키보드 단축키|Pintasan keyboard|Pintasan papan kekunci
+Reset shortcuts|Restablecer atajos|Réinitialiser les raccourcis|Tastenkürzel zurücksetzen|Redefinir atalhos|重置快捷键|ショートカットをリセット|단축키 초기화|Atur ulang pintasan|Tetapkan semula pintasan
+Press a key|Pulsa una tecla|Appuyez sur une touche|Drück eine Taste|Pressione uma tecla|请按一个键|キーを押してください|키를 누르세요|Tekan sebuah tombol|Tekan satu kekunci
+Play or pause|Reproducir o pausar|Lire ou mettre en pause|Abspielen oder pausieren|Reproduzir ou pausar|播放或暂停|再生／一時停止|재생 또는 일시정지|Putar atau jeda|Main atau jeda
+Space|Espacio|Espace|Leertaste|Espaço|空格|スペース|스페이스|Spasi|Ruang
+Version|Versión|Version|Version|Versão|版本|バージョン|버전|Versi|Versi
+Updates|Actualizaciones|Mises à jour|Updates|Atualizações|更新|アップデート|업데이트|Pembaruan|Kemas kini
+Check for updates|Buscar actualizaciones|Rechercher des mises à jour|Nach Updates suchen|Procurar atualizações|检查更新|アップデートを確認|업데이트 확인|Periksa pembaruan|Semak kemas kini
+Check automatically|Buscar automáticamente|Rechercher automatiquement|Automatisch suchen|Procurar automaticamente|自动检查|自動で確認|자동 확인|Periksa otomatis|Semak secara automatik
+You're up to date|Estás al día|Vous êtes à jour|Alles ist aktuell|Está tudo atualizado|已是最新版本|最新です|최신 상태입니다|Sudah versi terbaru|Anda sudah terkini
+Made with|Hecho con|Fait avec|Gebaut mit|Feito com|使用以下项目构建|使用しているもの|사용한 프로젝트|Dibuat dengan|Dibuat dengan
+Copy|Copiar|Copier|Kopieren|Copiar|复制|コピー|복사|Salin|Salin
+Copied|Copiado|Copié|Kopiert|Copiado|已复制|コピーしました|복사됨|Disalin|Disalin
+Logs|Registros|Journaux|Protokolle|Registros|日志|ログ|로그|Log|Log
+No errors since you opened Mizly.|Sin errores desde que abriste Mizly.|Aucune erreur depuis l'ouverture de Mizly.|Keine Fehler, seit du Mizly geöffnet hast.|Nenhum erro desde que você abriu o Mizly.|打开 Mizly 以来没有错误。|Mizlyを開いてからエラーはありません。|Mizly를 연 뒤로 오류가 없습니다.|Tidak ada kesalahan sejak Anda membuka Mizly.|Tiada ralat sejak anda membuka Mizly.
+There's no room with this code. Check it, or ask for a new one.|No hay ninguna sala con este código. Revísalo o pide otro.|Aucun salon avec ce code. Vérifiez-le ou demandez-en un nouveau.|Es gibt keinen Raum mit diesem Code. Prüfe ihn oder frag nach einem neuen.|Não há sala com este código. Confira ou peça outro.|没有使用此代码的房间。请检查，或索取新代码。|このコードのルームはありません。確認するか、新しいコードをもらってください。|이 코드의 방이 없습니다. 확인하거나 새 코드를 받으세요.|Tidak ada ruangan dengan kode ini. Periksa, atau minta yang baru.|Tiada bilik dengan kod ini. Semak, atau minta yang baharu.
+A code has 6 letters and numbers, like K7M-Q2X.|Un código tiene 6 letras y números, como K7M-Q2X.|Un code a 6 lettres et chiffres, comme K7M-Q2X.|Ein Code hat 6 Buchstaben und Zahlen, wie K7M-Q2X.|Um código tem 6 letras e números, como K7M-Q2X.|代码由 6 位字母和数字组成，例如 K7M-Q2X。|コードは6文字の英数字です（例: K7M-Q2X）。|코드는 K7M-Q2X처럼 글자와 숫자 6자리입니다.|Kode terdiri dari 6 huruf dan angka, seperti K7M-Q2X.|Kod mempunyai 6 huruf dan nombor, seperti K7M-Q2X.
+This room is full.|Esta sala está llena.|Ce salon est complet.|Dieser Raum ist voll.|Esta sala está cheia.|房间已满。|このルームは満員です。|이 방은 가득 찼습니다.|Ruangan ini penuh.|Bilik ini penuh.
+The host doesn't let anyone else in.|El anfitrión no deja entrar a nadie más.|L'hôte ne laisse plus entrer personne.|Der Gastgeber lässt niemanden mehr herein.|O anfitrião não deixa mais ninguém entrar.|主持人不再允许其他人加入。|ホストが参加を締め切っています。|호스트가 더 이상 참여를 받지 않습니다.|Tuan rumah tidak menerima orang lain lagi.|Hos tidak membenarkan orang lain masuk.
+Only the host can do that|Solo el anfitrión puede hacerlo|Seul l'hôte peut faire ça|Das kann nur der Gastgeber|Só o anfitrião pode fazer isso|只有主持人可以这样做|ホストだけができます|호스트만 할 수 있습니다|Hanya tuan rumah yang bisa|Hanya hos boleh berbuat demikian
+The connection to the room was lost|Se perdió la conexión con la sala|La connexion au salon est perdue|Die Verbindung zum Raum ist weg|A conexão com a sala caiu|与房间的连接已断开|ルームとの接続が切れました|방과의 연결이 끊겼습니다|Koneksi ke ruangan terputus|Sambungan ke bilik terputus
+Invite someone, then start when everyone is here.|Invita a alguien y empieza cuando estéis todos.|Invitez quelqu'un, puis lancez quand tout le monde est là.|Lade jemanden ein und starte, wenn alle da sind.|Convide alguém e comece quando todos chegarem.|邀请朋友，等大家都到了再开始。|だれかを招待し、全員そろったら始めましょう。|누군가를 초대하고 모두 모이면 시작하세요.|Undang seseorang, lalu mulai saat semua sudah hadir.|Jemput seseorang, kemudian mula apabila semua sudah ada.
+Use a room code|Usar un código de sala|Utiliser un code de salon|Raumcode verwenden|Usar um código de sala|使用房间代码|ルームコードを使う|방 코드 사용|Pakai kode ruangan|Guna kod bilik
+Invite link copied|Enlace de invitación copiado|Lien d'invitation copié|Einladungslink kopiert|Link de convite copiado|邀请链接已复制|招待リンクをコピーしました|초대 링크를 복사했습니다|Tautan undangan disalin|Pautan jemputan disalin
+Send this link|Envía este enlace|Envoyez ce lien|Schick diesen Link|Envie este link|发送此链接|このリンクを送ってください|이 링크를 보내세요|Kirim tautan ini|Hantar pautan ini
+The host|El anfitrión|L'hôte|Der Gastgeber|O anfitrião|主持人|ホスト|호스트|Tuan rumah|Hos
+No messages yet|Aún no hay mensajes|Pas encore de messages|Noch keine Nachrichten|Nenhuma mensagem ainda|还没有消息|まだメッセージはありません|아직 메시지가 없습니다|Belum ada pesan|Belum ada mesej
+Vote on what to watch|Votad qué ver|Votez pour choisir quoi regarder|Stimmt ab, was ihr schaut|Votem no que assistir|投票决定看什么|何を見るか投票|무엇을 볼지 투표|Pilih bersama apa yang ditonton|Undi apa yang mahu ditonton
+Search your servers|Buscar en tus servidores|Chercher sur vos serveurs|Deine Server durchsuchen|Buscar nos seus servidores|搜索你的服务器|サーバーを検索|내 서버 검색|Cari di server Anda|Cari di pelayan anda
+Nothing found on your servers.|No se encontró nada en tus servidores.|Rien trouvé sur vos serveurs.|Auf deinen Servern nichts gefunden.|Nada encontrado nos seus servidores.|你的服务器上没有找到内容。|サーバーで見つかりませんでした。|서버에서 찾지 못했습니다.|Tidak ada yang ditemukan di server Anda.|Tiada yang ditemui di pelayan anda.
+Partially available|Disponible en parte|Disponible en partie|Teilweise verfügbar|Parcialmente disponível|部分可用|一部あり|일부 이용 가능|Tersedia sebagian|Tersedia sebahagian
+Your requests|Tus peticiones|Vos demandes|Deine Anfragen|Seus pedidos|你的请求|あなたのリクエスト|내 요청|Permintaan Anda|Permintaan anda
+Connect Sonarr or Radarr to see what's coming.|Conecta Sonarr o Radarr para ver lo que viene.|Connectez Sonarr ou Radarr pour voir ce qui arrive.|Verbinde Sonarr oder Radarr, um zu sehen, was kommt.|Conecte o Sonarr ou o Radarr para ver o que vem por aí.|连接 Sonarr 或 Radarr，查看即将推出的内容。|SonarrかRadarrを接続すると、今後の予定が見られます。|Sonarr나 Radarr를 연결하면 예정된 작품을 볼 수 있습니다.|Hubungkan Sonarr atau Radarr untuk melihat yang akan datang.|Sambungkan Sonarr atau Radarr untuk melihat yang akan datang.
+API key|Clave de API|Clé API|API-Schlüssel|Chave de API|API 密钥|APIキー|API 키|Kunci API|Kunci API
+Phone|Móvil|Téléphone|Handy|Celular|手机|スマホ|휴대폰|Ponsel|Telefon
+Tablet|Tableta|Tablette|Tablet|Tablet|平板电脑|タブレット|태블릿|Tablet|Tablet
+Browser|Navegador|Navigateur|Browser|Navegador|浏览器|ブラウザ|브라우저|Browser|Pelayar
+Made for this file|Hecho para este archivo|Fait pour ce fichier|Passend zu dieser Datei|Feita para este arquivo|专为此文件制作|このファイル用|이 파일에 맞는 자막|Dibuat untuk file ini|Dibuat untuk fail ini
+For the hard of hearing|Para personas con problemas de audición|Pour sourds et malentendants|Für Hörgeschädigte|Para deficientes auditivos|听障字幕|聴覚に障害のある方向け|청각 장애인용|Untuk tunarungu|Untuk orang kurang pendengaran
+That doesn't work with this video|No funciona con este vídeo|Ça ne marche pas avec cette vidéo|Das geht mit diesem Video nicht|Isso não funciona com este vídeo|此视频不支持该操作|この動画では使えません|이 영상에서는 쓸 수 없습니다|Itu tidak bisa untuk video ini|Itu tidak berfungsi dengan video ini
+Backspace|Borrar|Effacer|Löschen|Apagar|退格|1文字消す|지우기|Hapus|Padam
+Choose another profile|Elegir otro perfil|Choisir un autre profil|Anderes Profil wählen|Escolher outro perfil|选择其他个人资料|別のプロフィールを選ぶ|다른 프로필 선택|Pilih profil lain|Pilih profil lain
+Turn off the PIN|Quitar el PIN|Désactiver le PIN|PIN ausschalten|Desativar o PIN|关闭 PIN|PINをオフにする|PIN 끄기|Matikan PIN|Matikan PIN
+Has a PIN|Con PIN|Avec un PIN|Mit PIN|Com PIN|已设置 PIN|PINあり|PIN 있음|Punya PIN|Ada PIN
+Add someone from your Plex Home|Añadir a alguien de tu Plex Home|Ajouter quelqu'un de votre Plex Home|Jemanden aus deinem Plex Home hinzufügen|Adicionar alguém do seu Plex Home|从你的 Plex Home 添加成员|Plex Homeから追加|Plex Home에서 추가|Tambahkan seseorang dari Plex Home Anda|Tambah seseorang daripada Plex Home anda
+Everyone has their own servers, Continue Watching and settings. With more than one profile, Mizly asks who's watching when it opens.|Cada uno tiene sus servidores, su Seguir viendo y sus ajustes. Con más de un perfil, Mizly pregunta quién está viendo al abrirse.|Chacun a ses serveurs, ses titres en cours et ses réglages. Avec plusieurs profils, Mizly demande à l'ouverture qui regarde.|Jeder hat eigene Server, ein eigenes Weiterschauen und eigene Einstellungen. Bei mehreren Profilen fragt Mizly beim Öffnen, wer schaut.|Cada um tem seus servidores, seu Continuar assistindo e seus ajustes. Com mais de um perfil, o Mizly pergunta quem está assistindo ao abrir.|每个人都有自己的服务器、“继续观看”和设置。有多个个人资料时，Mizly 打开时会询问谁在观看。|サーバー、「続きを見る」、設定は人ごとに別々です。プロフィールが2つ以上あると、Mizlyを開くときにだれが見るかを尋ねます。|사람마다 서버, 이어 보기, 설정이 따로 있습니다. 프로필이 둘 이상이면 Mizly를 열 때 누가 보는지 묻습니다.|Setiap orang punya server, Lanjutkan Menonton, dan pengaturannya sendiri. Jika ada lebih dari satu profil, Mizly menanyakan siapa yang menonton saat dibuka.|Setiap orang ada pelayan, Sambung Tonton dan tetapan sendiri. Jika ada lebih daripada satu profil, Mizly bertanya siapa yang menonton apabila dibuka.
+Search for it|Buscarlo|Le rechercher|Danach suchen|Buscar|搜索它|検索する|검색하기|Cari|Cari
+Or request it|O pedirlo|Ou le demander|Oder anfragen|Ou pedir|或请求它|またはリクエスト|또는 요청하기|Atau minta|Atau minta
+Use your Plex watchlist|Usar tu lista de Plex|Utiliser votre liste Plex|Deine Plex-Merkliste verwenden|Usar sua lista do Plex|使用你的 Plex 待看列表|Plexのウォッチリストを使う|Plex 관심 목록 사용|Pakai daftar tonton Plex Anda|Guna senarai tontonan Plex anda
+Step {} of {}|Paso {} de {}|Étape {} sur {}|Schritt {} von {}|Passo {} de {}|第 {} 步，共 {} 步|ステップ{}／{}|{}/{}단계|Langkah {} dari {}|Langkah {} daripada {}
+
+# Names of themes
+Charcoal|Carbón|Anthracite|Anthrazit|Carvão|炭黑|チャコール|차콜|Arang|Arang
+Black|Negro|Noir|Schwarz|Preto|黑色|黒|검정|Hitam|Hitam
+Midnight|Medianoche|Minuit|Mitternacht|Meia-noite|午夜|ミッドナイト|미드나이트|Tengah malam|Tengah malam
+Harbor|Puerto|Port|Hafen|Porto|港湾|ハーバー|항구|Pelabuhan|Pelabuhan
+Forest|Bosque|Forêt|Wald|Floresta|森林|フォレスト|숲|Hutan|Hutan
+Ember|Brasa|Braise|Glut|Brasa|余烬|エンバー|불씨|Bara|Bara
+Plum|Ciruela|Prune|Pflaume|Ameixa|梅紫|プラム|자두|Plum|Plum
+Rose|Rosa|Rose|Rosé|Rosa|玫瑰|ローズ|장미|Mawar|Ros
+Gold|Oro|Or|Gold|Ouro|金色|ゴールド|금색|Emas|Emas
+Lagoon|Laguna|Lagon|Lagune|Lagoa|潟湖|ラグーン|석호|Laguna|Lagun
+Slate|Pizarra|Ardoise|Schiefer|Ardósia|石板灰|スレート|슬레이트|Batu tulis|Batu loh
+Coffee|Café|Café|Kaffee|Café|咖啡|コーヒー|커피|Kopi|Kopi
