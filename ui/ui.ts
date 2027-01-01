@@ -337,7 +337,7 @@ let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
 const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
 function applyPrefs() {
-  wearTheme(prefs.theme); wearWarm()
+  wearTheme(prefs.theme); wearWarm(); wearStyle()
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
@@ -772,7 +772,7 @@ function nearby(kind?: ServerType) {
 async function enter(type: ServerType, address: string, username: string, password: string) {
   const there = await HOME?.who(address).catch(() => null)   // Mizly itself may be somewhere else
   await api("/api/connect", {type, address, home: there?.id, username, password})
-  forgetHome(); location.hash === "#/" ? route() : location.hash = "#/"
+  arrive()
 }
 /** A server that was found at home. It says who watches there, so most people only type a password. */
 async function meet(n: Near & {name: string}) {
@@ -861,7 +861,7 @@ async function pickPlex(key: string) {
     try {
       const {failed} = await api<{failed: Record<string, string>}>("/api/connect", {type: "plex", key, servers: picked.map(r => r.tick.value)})
       forgetHome()
-      if (!Object.keys(failed).length) return location.hash = "#/"
+      if (!Object.keys(failed).length) return arrive()
       for (const r of picked) { const why = failed[r.tick.value]; r.row.querySelector("small")!.textContent = why ?? "Added"; r.tick.disabled = !why }
       note.className = "bad"; note.textContent = "Some servers couldn't be added. The others are ready to watch."
       if (Object.keys(failed).length === picked.length) note.textContent = "That didn't work. Check the servers and try again."
@@ -927,7 +927,8 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       ...moreSettings(), ...appLine(), aboutLine())
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
-    line({title: "Theme", sub: (themeOf(prefs.theme) ?? THEMES.charcoal).name, href: "#/settings/themes"}),
+    line({title: "Theme and style", sub: [(themeOf(prefs.theme) ?? THEMES.charcoal).name, STYLES[prefs.style ?? "soft"]].filter(Boolean).join(", "), href: "#/settings/themes"}),
+    line({title: "Make Mizly yours", sub: "Colors, style, Home and watching, one step at a time", href: "#/welcome"}),
     ...warmOptions(),
     option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "As on this device"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
