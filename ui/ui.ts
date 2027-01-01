@@ -420,6 +420,17 @@ function myLibraries(all?: boolean) {
   return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => turnOf(a.server) - turnOf(b.server) || place(a) - place(b))
 }
 let drawSide = () => {}
+const menuOnTop = () => prefs.nav ? prefs.nav === "top" : TV
+/** The wide menu: the libraries, what to discover and their own things, each below its name. */
+function inParts(shown: [string, string, Icon][], groups: Library[][]) {
+  const to = (at: string, text: string, pic: Icon, more = {}) => el("a", {href: "#/" + at, ...more}, icon(pic), text)
+  const some = (...names: string[]) => shown.filter(([name]) => names.includes(name)).map(l => to(...l)), part = (title: string, links: Node[]) => links.length ? [el("b", {className: "part"}, title), ...links] : []
+  return [...some("", "search"),
+    ...(some("lib").length ? [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))] : []),
+    ...part("Discover", some("foryou", "calendar", "surprise")),
+    ...part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "library"), to("party", "Watch together", "people"), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")]),
+    el("i"), ...some("admin", "settings"), el("a", {href: alone() ? "#/settings/profiles" : "#/settings", className: "self", translate: false}, avatar(me!.name), me!.name)]
+}
 let mayCalendar = false   // an older app has none
 /** Who is here and what they like. Quick, because no media server is asked. */
 async function loadMe() {
@@ -432,7 +443,10 @@ async function loadMe() {
     : [["", "Home", "home"], ["lib", "Libraries", "library"], ["foryou", "For You", "spark"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
   const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
     const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
-    $("side").replaceChildren(...list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
+    const shown = list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name)))
+    const parts = !me!.kids && document.documentElement.dataset.side === "wide"; $("side").className = parts ? "parts" : ""
+    if (parts) $("side").replaceChildren(...inParts(shown, groups))
+    else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
     : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
   draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean}>("/api/version").then(has => { store.set("sharp", has.sharp ? "1" : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
@@ -1157,7 +1171,7 @@ still_.addEventListener("change", wearMotion)
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
   const all = [...$("side").querySelectorAll("a")], top = all.filter(a => /on-top|in-wide/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
-  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && prefs.nav === "side" && prefs.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
