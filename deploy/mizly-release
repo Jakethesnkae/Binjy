@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Signs what GitHub built and puts it out. Only on the owner's server, because the keys are nowhere else:
 #   sudo mizly-release setup   once: gets ready, and takes over the key that GitHub has
-#   sudo mizly-release         shows what's waiting, asks, signs it and publishes it
+#   sudo mizly-release         shows what's waiting, asks, signs it, publishes it, and updates this server too
 # Whoever gets into the GitHub account can change code there, but no app and no server takes it without these keys. So read what this shows before saying yes.
 set -euo pipefail
 KEYS=/root/mizly-keys API=https://api.github.com OWNER=Mizlytv
@@ -12,7 +12,7 @@ declare -A KNOWN=(
   [windows]=597ced779f9114525625042ac75184b0c0dd04832c2b31d39c80531ef0e3d0e0
   [android]=57f283ee0604ae2db4ee478facbdf12c858692a554b82d0af0666d9d31cc18c7
 )
-GH=$KEYS/gh-2.89.0 WAIT=5
+GH=$KEYS/gh-2.89.0 WAIT=5 UPDATE=/usr/local/sbin/mizly-update
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -24,7 +24,7 @@ put() { # release.json file: replaces the one that's there
   [ -z "$old" ] || hub -X DELETE "$old" >/dev/null
   hub -H "Content-Type: application/octet-stream" --data-binary @"$2" "${up%%\{*}?name=$name" >/dev/null; echo "  $name"
 }
-yes_() { local a=""; { read -r -p "$1 Type yes: " a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
+yes_() { local a=""; printf '\n\033[1m%s\033[0m Type yes and press Enter: ' "$1"; { read -r a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
 
 # Gets the version of a project that waits as a draft, and makes sure that it is what it says: every file has GitHub's proof that it was built from
 # exactly that commit on main. So files that somebody put there by hand don't get a signature, and everything in them is in the list of changes.
@@ -45,7 +45,7 @@ waiting() { # project workflow tag. Called in a condition, where bash doesn't st
     echo "  All of it: https://github.com/$OWNER/$1/compare/$LAST...$COMMIT"
   fi
   yes_ "Sign and publish this?" || { echo "  Left as it was"; return 1; }
-  local name url
+  local name url; echo "  Checking that GitHub built it. This can take a few minutes"
   while IFS=$'\t' read -r name url; do
     [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "a file has a strange name"
     hub -H "Accept: application/octet-stream" -o "$D/$name" "$url" </dev/null || die "GitHub didn't give $name"
@@ -67,7 +67,7 @@ pages() { # Mizly's programs and pages, which every app takes by itself, and the
   ed new "$WORK/signed"; { cat "$WORK/signed"; echo "signature $(base64 -w0 "$WORK/s")"; } >"$D/signed.txt"
   hub "$API/repos/$OWNER/Mizly/releases/tags/apps" >"$R"
   local f; for f in "$D"/mizly-* "$D"/{sums.txt,pages.zip,pages.bin,pages-2.bin,signed.txt}; do put "$R" "$f"; done # signed.txt last, because it names the others
-  echo "$COMMIT" >"$KEYS/Mizly.last"
+  echo "$COMMIT" >"$KEYS/Mizly.last"; NEW=1
 }
 windows() { # installed Windows apps only take a version whose latest.yml is signed
   waiting mizly-desktop build.yml '^v[0-9.]+$' || return 0
@@ -147,3 +147,4 @@ tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-t
 say "Mizly and its pages"; if key new && key update; then pages; fi
 say "Mizly for Windows, Linux and Mac"; ! key windows || windows
 say "Mizly for Android"; ! key android || android
+if [ -n "${NEW:-}" ] && [ -x "$UPDATE" ]; then say "This server"; rm -rf "${WORK:?}"; "$UPDATE"; fi
