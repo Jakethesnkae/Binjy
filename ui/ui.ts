@@ -380,7 +380,10 @@ const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const posterSize = () => prefs.poster || (TV ? Math.round(innerWidth * .112) : innerWidth < 700 ? 148 : 168)
+/** A size someone chose, for this kind of screen: large posters on the TV say nothing about their phone. What they chose before there was a difference counts for all. */
+const sized = <K extends "poster" | "text">(name: K) => (TV ? name + "TV" : innerWidth < 700 ? name + "Phone" : name) as K
+const size_ = (name: "poster" | "text") => prefs[sized(name)] ?? prefs[name]
+const posterSize = () => size_("poster") || (TV ? Math.round(innerWidth * .112) : innerWidth < 700 ? 148 : 168)
 function applyPrefs() {
   wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout(); wearMotion()
   dispatchEvent(new Event("liked"))   // for the small Home that shows choices at once
@@ -641,7 +644,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       return a
     }))
     setTabs(tabs)
-    const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
+    const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref(sized("poster"), +size.value)})
     return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
@@ -1057,7 +1060,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     line({title: "Customize Mizly", sub: "Colors, style, Home and playback, step by step", href: "#/welcome"}),
     ...warmOptions(),
     option("Language", "For menus and buttons", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
-    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
+    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref(sized("poster"), +e.target.value)})),
     option("Animations", "Less only fades. Automatic does what your device is set to", el("select", {className: "set", onchange: e => setPref("motion", e.target.value || undefined)}, ...MOTIONS.map(([value, text]) => el("option", {value, selected: (prefs.motion ?? "") === value}, text)))),
     option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")),
     option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Shows artwork and a clock after three minutes", onOff("saver"))] : []))),
