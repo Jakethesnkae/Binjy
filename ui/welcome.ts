@@ -11,7 +11,7 @@ const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["watchlist", "Wat
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
-  set("nav", !TV && prefs.nav === "top" && "top"); set("navLook", prefs.navLook); set("navNames", prefs.navNames === false && "off")
+  set("nav", prefs.nav !== "side" && "top"); set("navLook", prefs.navLook); set("navNames", prefs.navNames === false && "off")
   set("names", prefs.names === false && "off"); set("scene", prefs.scene)
   document.documentElement.style.fontSize = prefs.text ? usualText * prefs.text / 100 + "px" : ""
   drawSide()
@@ -47,7 +47,7 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
 }
 const ownTitles = async () => { await wantHome().catch(() => {}); return oneEach(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode") ?? []) }
 const menuChoices = () => group(
-  ...(TV ? [] : [option("Menu position", "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "Side"], ["top", "Top"]].map(([value, text]) => el("option", {value, selected: (prefs.nav ?? "") === value}, text))))]),
+  option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "Top"], ["side", "Side"]].map(([value, text]) => el("option", {value, selected: (prefs.nav === "side" ? "side" : "") === value}, text)))),
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
   option("Show labels", "Turn off to show only icons", flip("navNames", true)),
   ...NAV_MAY_GO.map(([name, text]) => option(text, "Show in the menu", el("input", {type: "checkbox", role: "switch", checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])}))),
@@ -67,16 +67,19 @@ SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title
 SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, menuChoices())) }
 SETTINGS.home = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Home page", "#/settings/appearance"), el("div", {className: "yours"}, look, homeChoices())) }
 /** Something they haven't seen, from a library, genre and order that luck picks. */
-pages.surprise = async () => {
-  await wantHome()
-  const any = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)], libraries = myLibraries()
+async function lucky(libraries: Library[]) {
+  const any = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]
   for (const lib of libraries.map(l => ({l, n: Math.random()})).sort((a, b) => a.n - b.n).map(x => x.l)) {
     const genre = any(await genresOf([lib]).catch(() => null) ?? [""]) ?? ""
     for (const g of new Set([genre, ""])) {
       const books = readLibraries([lib], {sort: any(["", "added", "released", "rating"]), genre: g, unseen: true}); await books.read().catch(() => {})
-      const one = any(books.out.filter(i => !i.seen)); if (one) { location.replace(itemLink(one)); return }
+      const one = any(books.out.filter(i => !i.seen)); if (one) return one
     }
   }
+}
+pages.surprise = async () => {
+  await wantHome()
+  const one = await lucky(myLibraries()); if (one) { location.replace(itemLink(one)); return }
   return () => show(el("div", {className: "empty"}, el("h1", {}, "Nothing left to surprise you with"), el("p", {}, "You've watched everything in your libraries."), el("a", {href: "#/", className: "main"}, "Home")))
 }
 pages.welcome = async () => {

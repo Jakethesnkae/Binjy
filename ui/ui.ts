@@ -380,7 +380,9 @@ async function loadMe() {
   applyPrefs()
   const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
     : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
-  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "on-wide" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text))); $("you").replaceChildren(avatar(me!.name)); mark() }
+  const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
+    $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
+    : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
   draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
@@ -528,15 +530,16 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
     const tools = genres ? [el("div", {className: "look"}, picker("Sort by", look.sort, [["", "Title (A–Z)"], ["added", "Recently added"], ["released", "Newest first"], ["rating", "Highest rated"]], v => { look.sort = v as Look["sort"] }),
       ...(genres.length ? [picker("Genre", look.genre, [["", "All genres"], ...genres.map((g): [string, string] => [g, g])], v => { look.genre = v })] : []),
-      el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Unwatched only"))] : []
+      el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Unwatched only"),
+      el("button", {type: "button", onclick: () => lucky(mine).then(one => { one ? location.hash = itemLink(one) : toast("You've watched everything in your libraries.") }).catch(fail)}, icon("dice"), "Shuffle"))] : []
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
-      const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)
+      const a = el("a", {href: libraryLink(g[0]), className: groups.length < 4 ? "not-top" : ""}, icon(g[0].kind), g[0].title)
       if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
     setTabs(tabs)
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, ...tools, all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
@@ -1048,7 +1051,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  for (const a of $("side").querySelectorAll("a")) a.hash === at || a.hash === location.hash ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  const all = [...$("side").querySelectorAll("a")], top = all.filter(a => a.className === "on-top"), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  for (const a of all) a === lib || a.hash === at || a.hash === location.hash ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */

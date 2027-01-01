@@ -14,26 +14,29 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
-const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) [...main.querySelectorAll<HTMLElement>("form input, .main, .tabs [aria-current], a[href], button")].find(n => n.checkVisibility())?.focus() }   // one that's there but hidden can't have the remote
+const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
+const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) [...main.querySelectorAll<HTMLElement>(LANDS)].find(n => n.checkVisibility())?.focus() }   // one that's there but hidden can't have the remote
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
   if (from === document.body) return within === document ? land() : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
-  const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side")
-  if (rail(from) && x < 0) return
+  const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = prefs.nav !== "side"
+  if (rail(from) && (onTop ? y < 0 : x < 0)) return
+  if (onTop && rail(from) && y > 0 && within === document) return [...main.querySelectorAll<HTMLElement>(LANDS)].find(n => n.checkVisibility())?.focus()
   let best: HTMLElement | undefined, least = Infinity
   for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select, summary")) {
-    if (n === from || n === seek || n.disabled || !n.checkVisibility()) continue
+    if (n === from || n === seek || n.id === "brand" || n.disabled || !n.checkVisibility()) continue
     const b = n.getBoundingClientRect()
     const along = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom
     const aside = x ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right)
-    if (along < -8 || (x ? aside && rail(n) === rail(from) : rail(n) !== rail(from))) continue   // sideways stays in its row; up and down stay out of the menu
-    const far = along + aside * 2 + (x ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left)) / 10
+    if (along < -8 || (onTop ? x ? aside || rail(n) !== rail(from) : y < 0 && rail(n) && from.getBoundingClientRect().top + scrollY > innerHeight : x ? aside && rail(n) === rail(from) : rail(n) !== rail(from))) continue   // sideways stays in its row; up and down stay out of a menu at the side
+    const far = (rail(n) ? 1e5 : 0) + along + aside * 2 + (x ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left)) / 10
     if (far < least) { least = far; best = n }
   }
   if (!best) { if (y) scrollBy({top: y * innerHeight / 2, behavior: "smooth"}); return }
+  if (onTop && rail(best) && !rail(from)) best = document.querySelector<HTMLElement>("#side [aria-current]") ?? best   // into the menu where they are
   best.focus({preventScroll: true})
-  if (!rail(best)) best.scrollIntoView({block: "center", inline: "center", behavior: calm.matches ? "auto" : "smooth"})
+  if (rail(best)) { if (onTop) scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}) } else best.scrollIntoView({block: "center", inline: "center", behavior: calm.matches ? "auto" : "smooth"})
 }
 
 if (TV) {
