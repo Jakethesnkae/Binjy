@@ -9,7 +9,7 @@ async function tellServers(i: Card, what: Deed, stars = 0) {
   if (what === "watched" || what === "unwatched") onMarked?.(i.id, what === "watched")
   if (!i.also) getItem(i.server, i.id).then(copiesOf).then(others => others.length && tell(others)).catch(() => {})
 }
-const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved", save: "On your watchlist", unsave: "Off your watchlist"}
+const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved", save: "On your watchlist", unsave: "Removed from your watchlist"}
 /** Does it and says so. Gives whether it worked. */
 const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { toast(DONE[what]); return true }, e => { toast(reason(e)); return false })
 const rating = (n: number) => `${n} of 5 stars`

@@ -63,12 +63,12 @@ async function homeOption() {
   if (!HOME || OWN) return []
   const state = await lookState(), on = await mayLook(), sub = el("small", {}), box = el("input", {type: "checkbox", role: "switch", checked: on, disabled: state === "denied" || state === "granted"})
   sub.textContent = state === "denied" ? "This browser blocks it. Click the icon left of the address to allow it"
-    : state === "granted" ? "Films come straight from servers in the same home. To turn it off, click the icon left of the address" : "Films start faster from servers in the same home. Your browser asks for permission once, so choose Allow and let it remember"
+    : state === "granted" ? "Video plays directly from servers on your home network. To turn this off, click the icon left of the address" : "Video starts faster from servers on your home network. Choose Allow when your browser asks"
   box.onchange = async () => {
     if (!box.checked) return store.set("home-ok", "")
-    sub.textContent = "Looking. If your browser asks, choose Allow"
+    sub.textContent = "Checking. If your browser asks, choose Allow"
     const found = await useHome()
-    sub.textContent = found ? "It works. Films from that server now come over your home network" : "No server at home answered. This works for Plex when you're in the same home, and for others you added with their home address"
+    sub.textContent = found ? "It works. Video from that server now uses your home network" : "No server answered on this network. This works for Plex on the same network, and for servers you added with their local address"
   }
   return [el("label", {}, el("span", {}, el("b", {}, "Use my home network"), sub), box)]
 }

@@ -19,13 +19,13 @@ pages.watchlist = async () => {
   d.items = d.items.filter(isOn)
   const missing = (l: Later) => el("a", {className: "card", href: "#/watchlist", onclick: e => {
     e.preventDefault()
-    const box = sheet(l.title, facts(KIND[l.kind], l.year), group(line({lead: pic("search"), title: "Look for it", sub: seerr?.id ? "And request it" : "", href: "#/search/" + encodeURIComponent(l.title)})),
+    const box = sheet(l.title, facts(KIND[l.kind], l.year), group(line({lead: pic("search"), title: "Search for it", sub: seerr?.id ? "Or request it" : "", href: "#/search/" + encodeURIComponent(l.title)})),
       sureButton("Remove from watchlist", "Tap again to remove it", () => api("/api/watchlist/drop", {id: l.id}).then(() => refresh(box), e => toast(reason(e)))))
   }}, wishPicture(l), el("b", {}, l.title), facts(KIND[l.kind], l.year))
   const plex = d.account ? line({lead: badge("plex"), title: "Your Plex watchlist", sub: "Connected", onclick: () => {
     const box = sheet("Your Plex watchlist", el("p", {}, "It stays on Plex. Mizly stops showing it and forgets this sign-in."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: d.account}).then(() => refresh(box))))
   }}) : line({lead: badge("plex"), title: "Use your Plex watchlist", sub: "Approve Mizly on Plex's site once more, this time for your account", onclick: () => startPlex({page: "watchlist"}).catch(e => toast(reason(e)))})
-  return () => show(el("h1", {}, "Watchlist"), ...problems(d.errors), ...(d.items.length ? [grid(oneEach(d.items))] : d.missing.length ? [] : [el("p", {className: "lead"}, "Nothing yet. Open a title and press Watchlist to keep it for later.")]),
+  return () => show(el("h1", {}, "Watchlist"), ...problems(d.errors), ...(d.items.length ? [grid(oneEach(d.items))] : d.missing.length ? [] : [el("p", {className: "lead"}, "Your watchlist is empty. Open a title and press Watchlist to save it for later.")]),
     ...(d.missing.length ? [el("h2", {}, "Not on your servers"), el("div", {className: "grid"}, ...d.missing.map(missing))] : []),
     ...(d.plex || d.account ? [el("h2", {}, "Plex"), group(plex)] : []), ...(d.favorites ? [el("p", {className: "dim"}, "On Jellyfin, Emby and Silo these are your favorites, so you see them in their own apps too.")] : []))
 }

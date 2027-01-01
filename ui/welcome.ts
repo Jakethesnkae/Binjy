@@ -6,7 +6,7 @@ function arrive() {
   const to = untouched() && !me?.kids && !hosting ? "#/welcome" : "#/"
   location.hash === to ? void route() : location.hash = to
 }
-const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "See-through"], ["clear", "Clear"]]
+const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
 const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["watchlist", "Watchlist"], ["calendar", "Calendar"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
@@ -47,22 +47,22 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
 }
 const ownTitles = async () => { await wantHome().catch(() => {}); return oneEach(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode") ?? []) }
 const menuChoices = () => group(
-  ...(TV ? [] : [option("Where it is", "On phones it stays at the bottom", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "On the side"], ["top", "On top"]].map(([value, text]) => el("option", {value, selected: (prefs.nav ?? "") === value}, text))))]),
+  ...(TV ? [] : [option("Menu position", "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "Side"], ["top", "Top"]].map(([value, text]) => el("option", {value, selected: (prefs.nav ?? "") === value}, text))))]),
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
-  option("Show names", "Without them there are only pictures", flip("navNames", true)),
-  ...NAV_MAY_GO.map(([name, text]) => option(text, "Its button in the menu", el("input", {type: "checkbox", role: "switch", checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])}))),
-  ...(TV ? [] : [option("Search", "A button of its own in the menu. Search is always at the top too", flip("searchTab"))]),
-  option("Surprise me", "A button that picks something you haven't seen", flip("surprise")))
+  option("Show labels", "Turn off to show only icons", flip("navNames", true)),
+  ...NAV_MAY_GO.map(([name, text]) => option(text, "Show in the menu", el("input", {type: "checkbox", role: "switch", checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])}))),
+  ...(TV ? [] : [option("Search", "Show in the menu. Search is always at the top too", flip("searchTab"))]),
+  option("Surprise me", "Picks something you haven't watched", flip("surprise")))
 const homeChoices = () => group(
-  option("The big picture", "A few titles in large at the top", flip("hero", true)),
-  option("Rows", "Continue Watching always has wide ones", el("select", {className: "set", onchange: e => setPref("rows", e.target.value || undefined)}, ...[["", "Posters"], ["wide", "Wide pictures"]].map(([value, text]) => el("option", {value, selected: (prefs.rows ?? "") === value}, text)))),
+  option("Featured banner", "Large featured titles at the top of Home", flip("hero", true)),
+  option("Rows", "Continue Watching always uses wide images", el("select", {className: "set", onchange: e => setPref("rows", e.target.value || undefined)}, ...[["", "Posters"], ["wide", "Wide images"]].map(([value, text]) => el("option", {value, selected: (prefs.rows ?? "") === value}, text)))),
   option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
-  namesChoice(), option("Change featured titles by itself", "The big picture on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers up there", "Without sound, where the media server has one", onOff("trailers"))]),
-  option("Open first", "The page you see when Mizly starts", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))))
-const textChoice = () => option("Text size", "Everywhere except in films", el("select", {className: "set", onchange: e => setPref("text", +e.target.value === 100 ? undefined : +e.target.value)}, ...([[90, "Smaller"], [100, "Normal"], [110, "Larger"], [120, "Largest"]] as const).map(([value, text]) => el("option", {value, selected: (prefs.text ?? 100) === value}, text))))
-const namesChoice = () => option("Names under posters", "", flip("names", true))
+  namesChoice(), option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]),
+  option("Start page", "Shown when you open Mizly", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))))
+const textChoice = () => option("Text size", "Doesn't change subtitles", el("select", {className: "set", onchange: e => setPref("text", +e.target.value === 100 ? undefined : +e.target.value)}, ...([[90, "Smaller"], [100, "Normal"], [110, "Larger"], [120, "Largest"]] as const).map(([value, text]) => el("option", {value, selected: (prefs.text ?? 100) === value}, text))))
+const namesChoice = () => option("Titles under posters", "", flip("names", true))
 const titleChoices = () => group(textChoice(), namesChoice(),
-  option("Picture on a title's page", "", el("select", {className: "set", onchange: e => setPref("scene", e.target.value || undefined)}, ...[["", "Large"], ["soft", "Soft"], ["none", "None"]].map(([value, text]) => el("option", {value, selected: (prefs.scene ?? "") === value}, text)))))
+  option("Title page background", "", el("select", {className: "set", onchange: e => setPref("scene", e.target.value || undefined)}, ...[["", "Large"], ["soft", "Soft"], ["none", "None"]].map(([value, text]) => el("option", {value, selected: (prefs.scene ?? "") === value}, text)))))
 SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title"); return () => show(bar("Titles and text", "#/settings/appearance"), el("div", {className: "yours"}, look, titleChoices())) }
 SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, menuChoices())) }
 SETTINGS.home = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Home page", "#/settings/appearance"), el("div", {className: "yours"}, look, homeChoices())) }
@@ -77,21 +77,21 @@ pages.surprise = async () => {
       const one = any(books.out.filter(i => !i.seen)); if (one) { location.replace(itemLink(one)); return }
     }
   }
-  return () => show(el("div", {className: "empty"}, el("h1", {}, "Nothing left to surprise you with"), el("p", {}, "You have seen everything in your libraries."), el("a", {href: "#/", className: "main"}, "Home")))
+  return () => show(el("div", {className: "empty"}, el("h1", {}, "Nothing left to surprise you with"), el("p", {}, "You've watched everything in your libraries."), el("a", {href: "#/", className: "main"}, "Home")))
 }
 pages.welcome = async () => {
   const look = lookAlike(await ownTitles())
   const steps: [string, string, () => Kid[]][] = [
-    ["Pick your colors", "The whole app changes as you choose.", () => { const {list, draw} = themeList(); draw(); return [list] }],
-    ["Pick a style", "The shape of buttons, cards and menus.", () => [styleList(), group(textChoice(), option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")))]],
-    ["Your menu", "Where it is, and what's in it.", () => [menuChoices()]],
+    ["Pick your colors", "Changes apply right away.", () => { const {list, draw} = themeList(); draw(); return [list] }],
+    ["Pick a style", "The shape of buttons, cards and menus.", () => [styleList(), group(textChoice(), option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")))]],
+    ["Your menu", "Choose its position and buttons.", () => [menuChoices()]],
     ["Your Home page", "What you see first.", () => [homeChoices()]],
-    ["While you watch", "Your usual languages, and what Mizly may skip.", () => [group(
-      option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
-      option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-      shapeOption(), option("Description while paused", "What the film or episode is about", flip("pauseText")),
-      option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")), option("Skip credits by itself", "Goes to what comes after them, or to the next episode", flip("skipCredits")),
-      option("Next episode", "How long you can still choose to stay", number("nextIn", 10, [[0, "At once"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Only when I press it"]])), ...warmOptions())]],
+    ["Playback", "Your languages, and what to skip.", () => [group(
+      option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
+      option("Subtitles", "Used when available", choose("subs", [["", "Server default"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
+      shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")),
+      option("Skip intros automatically", "When your server has intro markers. Not in Watch together", flip("skipIntro")), option("Skip credits automatically", "Jumps to the next scene or episode", flip("skipCredits")),
+      option("Next episode", "How long the countdown lasts", number("nextIn", 10, [[0, "Immediately"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Don't play automatically"]])), ...warmOptions())]],
   ]
   let at = 0
   const side = el("div"), done = () => { setPref("welcomed", true); location.hash = "#/" }, skip = el("button", {type: "button", className: "skip", onclick: done}, "Skip")
@@ -106,8 +106,8 @@ pages.welcome = async () => {
   // The first time they choose: as it is, or the steps
   if (untouched()) return () => {
     const own = () => { look.parentElement!.before(skip); draw() }
-    side.replaceChildren(el("h1", {tabIndex: -1}, "You're connected"), el("p", {className: "say"}, "You can change all of it later in Settings."), el("br"), group(
-      line({lead: pic("play"), title: "Use the default settings", sub: "Goes straight to Home", onclick: done}), line({lead: pic("settings"), title: "Choose my own", sub: "Colors, style, menu, Home and how things play", onclick: own})))
+    side.replaceChildren(el("h1", {tabIndex: -1}, "You're connected"), el("p", {className: "say"}, "You can change this later in Settings."), el("br"), group(
+      line({lead: pic("play"), title: "Use the default settings", sub: "Goes straight to Home", onclick: done}), line({lead: pic("settings"), title: "Customize", sub: "Colors, style, menu, Home and playback", onclick: own})))
     show(el("div", {className: "yours"}, look, side)); if (TV) side.querySelector("button")!.focus()
   }
   return () => { show(skip, el("div", {className: "yours"}, look, side)); draw(false) }

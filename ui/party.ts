@@ -78,7 +78,7 @@ const aboutParty = () => el("small", {}, "Everyone plays the title from their ow
 function partyPage(code = "") {
   if (club && code !== "new" && (!code || code === club.room.me.room)) return enterClub()
   const name = field("Your name", {maxLength: 30, value: store.get("name") ?? (alone() ? "" : me?.name ?? ""), autocomplete: "nickname"})
-  if (code === "new" && wanted) return void gate("Watch together", [name, el("button", {className: "main"}, "Make a room"), aboutParty(), el("a", {href: itemLink(wanted.item), className: "quiet"}, "Back")], () => startClub(name.input.value))
+  if (code === "new" && wanted) return void gate("Watch together", [name, el("button", {className: "main"}, "Create a room"), aboutParty(), el("a", {href: itemLink(wanted.item), className: "quiet"}, "Back")], () => startClub(name.input.value))
   const typed = field("Room code", {value: code === "new" ? "" : code, maxLength: 12, autocapitalize: "characters", autocomplete: "off", spellcheck: false, placeholder: "K7M-Q2X"})
   gate("Join with a code", [typed, name, el("button", {className: "main"}, "Join the room"), aboutParty(), el("a", {href: "#/", className: "quiet"}, "Back to Home")], async () => {
     await openClub(name.input.value, typed.input.value)
@@ -189,15 +189,15 @@ function clubLobby() {
   c.room.drawn = key; frame(false)
   const apart = Math.round(Math.abs(mismatch?.deltaMs ?? 0) / 1000), says = isHost ? !media || !c.item ? "Choose something to watch." : guests.length ? `${able} of ${guests.length} ${guests.length === 1 ? "guest has" : "guests have"} it.` : "Send the link to your friends, then start when everyone is here. They can also type this code."
     : !media ? `Waiting for ${host} to choose something.` : mismatch ? `Your version is ${apart < 90 ? plural(apart, "second", "seconds") : plural(Math.round(apart / 60), "minute", "minutes")} ${mismatch.deltaMs > 0 ? "longer" : "shorter"}, so scenes may not line up.`
-    : match?.state === "unavailable" ? "It isn't on any of your servers, so it can't play here." : choice ? `Starts when ${host} presses Start.` : "Looking for it on your servers…"
+    : match?.state === "unavailable" ? "It isn't on any of your servers, so it can't play here." : choice ? `Starts when ${host} presses Start.` : "Checking your servers…"
   const art = i && el("img", {className: "scene", alt: "", src: picture(i.server, i.kind === "episode" ? i.poster : i.id, "wide")})
   if (art) { art.onload = () => tint(art); art.onerror = () => art.remove() }
-  const has = {matched: "Has it", mismatched: "Has another version", unavailable: "Doesn't have it", searching: "Looking for it"}
+  const has = {matched: "Has this title", mismatched: "Has another version", unavailable: "Doesn't have this title", searching: "Checking…"}
   show(el("section", {className: "hero lobby"}, ...(art ? [art] : []), el("div", {className: "words"}, el("h1", {}, i ? titleOf(i) : media ? media.series ? `${media.series.title}: ${media.title}` : media.title : "Watch together"),
     el("p", {className: "about"}, says), el("p", {className: "code"}, c.lib.formatCode(r!.code)),
     el("div", {className: "acts"}, ...(isHost && c.item ? [el("button", {className: "main", onclick: () => act("start")}, icon("play"), "Start")] : mismatch ? [el("button", {className: "main", onclick: () => { c.fine.add(mismatch.candidate.id); c.party.acceptMismatch() }}, "Use my version")] : []),
       el("button", {onclick: shareCode}, icon("link"), "share" in navigator ? "Share link" : "Copy link"), ...(isHost ? [el("a", {className: "plain", href: "#/"}, c.item ? "Choose something else" : "Choose something")] : []), el("button", {onclick: () => { void shutClub(); location.hash = "#/" }}, "Leave")))),
     el("section", {className: "crowd"}, el("h2", {}, r!.participants.length === 1 ? "Just you so far" : `${r!.participants.length} here`), group(...r!.participants.map(p => line({lead: avatar(p.name), title: p.peerId === mine ? `${p.name} (you)` : p.name,
       sub: [p.host ? "Host" : media ? has[p.match?.deltaMs && p.match.state === "searching" ? "mismatched" : p.match?.state ?? "searching"] : "", /^Mizly\//.test(p.client) ? "" : p.client.split("/")[0]].filter(Boolean).join(", ")})),
-      ...(isHost ? [option("Everyone has the remote", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: r!.control === "everyone", onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
+      ...(isHost ? [option("Everyone can control playback", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: r!.control === "everyone", onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
 }
