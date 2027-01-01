@@ -819,7 +819,9 @@ func main() {
 	}()
 	kept := make(chan struct{})
 	go func() {
-		app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
+		if app.local == nil { // an app has no page that shows it
+			app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
+		}
 		close(kept)
 	}()
 	if err := web.Serve(on); !errors.Is(err, http.ErrServerClosed) {

@@ -3,6 +3,7 @@ package main
 // How busy Mizly has been this week, for the admin page. It says how many, never who or what.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log"
@@ -15,6 +16,8 @@ import (
 )
 
 const history = 7 * 24 // hours
+
+var keepEvery = time.Minute
 
 type hour struct {
 	At      int64 `json:"at"`      // hours since 1970
@@ -92,8 +95,9 @@ func (h *Hub) remember(ctx context.Context, file string) {
 		h.hours = slices.DeleteFunc(old, func(o *hour) bool { return o == nil })
 		h.mu.Unlock()
 	}
-	every := time.NewTicker(time.Minute)
+	every := time.NewTicker(keepEvery)
 	defer every.Stop()
+	var kept []byte
 	for {
 		select {
 		case <-ctx.Done():
@@ -103,8 +107,12 @@ func (h *Hub) remember(ctx context.Context, file string) {
 		h.tally()
 		raw, _ := json.Marshal(h.hours)
 		h.mu.Unlock()
-		if err := replaceFile(file, raw); err != nil {
-			log.Print("couldn't keep the statistics: ", err)
+		if !bytes.Equal(raw, kept) { // writing wears out a memory card
+			if err := replaceFile(file, raw); err != nil {
+				log.Print("couldn't keep the statistics: ", err)
+			} else {
+				kept = raw
+			}
 		}
 		if ctx.Err() != nil {
 			return

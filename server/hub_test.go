@@ -2197,3 +2197,37 @@ func TestIdle(t *testing.T) {
 		}
 	}
 }
+
+// The statistics are only written again once there's something new in them.
+func TestWear(t *testing.T) {
+	was := keepEvery
+	keepEvery = 5 * time.Millisecond
+	defer func() { keepEvery = was }()
+	h, file := newHub(), filepath.Join(t.TempDir(), "busy.json")
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.remember(ctx, file); close(done) }()
+	exists := func() bool { _, err := os.Stat(file); return err == nil }
+	until := func(want bool) bool {
+		for range 200 {
+			if exists() == want {
+				return true
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return false
+	}
+	if !until(true) {
+		t.Fatal("nothing was written")
+	}
+	os.Remove(file)
+	if time.Sleep(60 * time.Millisecond); exists() {
+		t.Error("it was written again without news")
+	}
+	h.carried.Add(100)
+	if !until(true) {
+		t.Error("news wasn't written")
+	}
+	stop()
+	<-done
+}
