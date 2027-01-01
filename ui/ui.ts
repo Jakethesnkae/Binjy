@@ -425,10 +425,12 @@ const menuOnTop = () => prefs.nav ? prefs.nav === "top" : TV
 function inParts(shown: [string, string, Icon][], groups: Library[][]) {
   const to = (at: string, text: string, pic: Icon, more = {}) => el("a", {href: "#/" + at, ...more}, icon(pic), text)
   const some = (...names: string[]) => shown.filter(([name]) => names.includes(name)).map(l => to(...l)), part = (title: string, links: Node[]) => links.length ? [el("b", {className: "part"}, title), ...links] : []
-  return [...some("", "search"),
-    ...(some("lib").length ? [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))] : []),
-    ...part("Discover", some("foryou", "calendar", "surprise")),
-    ...part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "library"), to("party", "Watch together", "people"), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")]),
+  const parts: [string, Node[]][] = [   // in the order of the first of each in the menu they made
+    ["lib", some("lib").length ? [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))] : []],
+    ["foryou calendar", part("Discover", some("foryou", "calendar", "surprise"))],
+    ["watchlist settings/downloads", part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "library"), to("party", "Watch together", "people"), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")])]]
+  const place = ([names]: [string, Node[]]) => { const n = shown.findIndex(([name]) => name && names.split(" ").includes(name)); return n < 0 ? 99 : n }
+  return [...some("", "search"), ...parts.sort((a, b) => place(a) - place(b)).flatMap(([, links]) => links),
     el("i"), ...some("admin", "settings"), el("a", {href: alone() ? "#/settings/profiles" : "#/settings", className: "self", translate: false}, avatar(me!.name), me!.name)]
 }
 let mayCalendar = false   // an older app has none
