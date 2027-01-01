@@ -9,7 +9,7 @@ type Episode = {id: string, season: number | null, episode: number | null, title
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number, rating?: number, people?: {name: string, role: string, picture?: string, id?: string}[],
   file?: {container: string, video: string, range: string, width: number, height: number, kbps: number, size: number},
   chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[],
-  scores?: {from: string, value: string}[], trailer?: {id?: string, url?: string}}
+  scores?: {from: string, value: string}[], genres?: string[], by?: string[], trailer?: {id?: string, url?: string}}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
 type Problem = {server: string, error: string, expired?: ServerType, at?: string, type?: ServerType}

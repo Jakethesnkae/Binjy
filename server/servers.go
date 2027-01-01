@@ -272,6 +272,8 @@ type Item struct {
 	Chapters []Chapter `json:"chapters"`
 	Marks    []Mark    `json:"marks"`
 	Scores   []Score   `json:"scores,omitempty"`
+	Genres   []string  `json:"genres,omitempty"`
+	By       []string  `json:"by,omitempty"` // who directed it
 	Trailer  *Trailer  `json:"trailer,omitempty"`
 }
 
@@ -680,6 +682,7 @@ type plexItem struct {
 	ParentIndex, Index                    *int
 	ViewCount, LeafCount, ViewedLeafCount int
 	UserRating                            float64
+	Genre, Director                       []struct{ Tag string }
 	ChildCount                            json.Number // of a collection
 	Thumb, Composite, PlaylistType        string
 	Subtype                               string // what a collection is of
@@ -1032,6 +1035,12 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 		}
 		out.People = append(out.People, one)
 	}
+	for _, g := range m.Genre {
+		out.Genres = append(out.Genres, g.Tag)
+	}
+	for _, d := range m.Director {
+		out.By = append(out.By, d.Tag)
+	}
 	stars := max(0, m.UserRating) / 2
 	out.Rating, out.Scores = &stars, m.scores()
 	for _, x := range m.Extras.Metadata {
@@ -1371,6 +1380,7 @@ type EmbyFamily struct{ Connection }
 
 type embyItem struct {
 	OfficialRating                 string
+	Genres                         []string
 	ID                             string `json:"Id"`
 	Type, Name, SeriesName         string
 	SeriesID                       string `json:"SeriesId"`
@@ -1665,7 +1675,7 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,Genres,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
@@ -1680,6 +1690,12 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		}
 		out.People = append(out.People, one)
 	}
+	for _, p := range i.People {
+		if p.Type == "Director" {
+			out.By = append(out.By, p.Name)
+		}
+	}
+	out.Genres = i.Genres
 	if i.CommunityRating > 0 {
 		out.Scores = append(out.Scores, Score{"Viewers", outOfTen(i.CommunityRating)})
 	}

@@ -44,6 +44,8 @@ Restart|Desde el principio|Depuis le début|Von vorn|Do começo
 Play all|Reproducir todo|Tout lire|Alle abspielen|Assistir tudo
 Shuffle|Aleatorio|Aléatoire|Zufällig|Aleatório
 {} min left|Quedan {} min|Encore {} min|Noch {} Min.|Faltam {} min
+{} hr {} min|{} h {} min|{} h {} min|{} Std. {} Min.|{} h {} min
+Directed by |Dirigida por |Réalisé par |Regie: |Dirigido por 
 {} hr {} min left|Quedan {} h {} min|Encore {} h {} min|Noch {} Std. {} Min.|Faltam {} h {} min
 {} hr left|Quedan {} h|Encore {} h|Noch {} Std.|Faltam {} h
 Watch together|Ver juntos|Regarder ensemble|Zusammen schauen|Assistir juntos

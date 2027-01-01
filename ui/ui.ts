@@ -184,10 +184,18 @@ function titled(i: Card) {
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
-const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), facts(KIND[i.kind], i.rated, i.kind === "episode" ? "" : i.sub, i.serverName), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {}, el("b", {}, s.value), " " + s.from)))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...kids)
+const SHORT: Record<string, string> = {"Rotten Tomatoes": "RT", "RT audience": "Audience"}   // four of them fit in one line on a phone
+/** Year, length, what it's about and who may see it. */
+function about(i: Item) {
+  const min = Math.round(i.length / 60), several = new Set(home?.libraries.map(l => l.server)).size > 1
+  const p = facts(i.kind === "episode" ? KIND.episode : i.sub, i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
+  if (i.rated) p.append(el("span", {className: "rated"}, i.rated))
+  return p
+}
+const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", i.by.slice(0, 3).join(", "))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
-  const box = el("section", {className: "hero"}, words(i, ...kids))
+  const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), words(i, ...kids))
   scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
   return box
 }
@@ -265,7 +273,7 @@ function controls(i: Item, chooseTracks?: boolean) {
   }
   stopped(i.resume)
   if (chooseTracks) copiesOf(i).then(all => { const far = Math.max(0, ...all.filter(c => sameLength(c, i)).map(c => c.resume)); if (far > at && $("player").hidden) stopped(far) })   // they may have watched on there
-  const partying = hosting ? "Pick for the room" : "Watch together", party: HTMLButtonElement = chooseTracks ? labelled("people", partying, () => {}) : el("button", {}, icon("people"), partying)
+  const partying = hosting ? "Pick for the room" : "Watch together", party: HTMLButtonElement = chooseTracks ? Object.assign(labelled("people", partying, () => {}), {className: "labelled party"}) : el("button", {}, icon("people"), partying)
   play.onclick = () => openPlayer(title, choice(), early(at), i).catch(playerFail)
   again.onclick = () => openPlayer(title, choice(), 0, i).catch(playerFail)
   party.onclick = async () => {
