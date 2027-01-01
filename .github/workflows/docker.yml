@@ -11,7 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy: {fail-fast: false, matrix: {where: [alone, beside]}}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - run: bash -e test/restore.sh
       - run: |
           exec > >(tee -a /tmp/said) 2>&1; set -x
           sudo ss -ltnp "( sport = :80 or sport = :443 )"

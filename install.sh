@@ -152,8 +152,26 @@ alone() {
   nginx -t && systemctl reload nginx
 }
 
+# ---------- going back to a copy
+restore() { # a day like 2027-01-31, or nothing for the newest
+  local copies=$FOLDER/backup day=${1:-} copy
+  [ -z "$day" ] || [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "write the day like 2027-01-31"
+  copy=$(ls $copies/mizly-${day:-*}.db 2>/dev/null | sort | tail -1 || true)
+  [ -n "$copy" ] && [ -s $copies/secret ] || die "there is no copy${day:+ of $day} in $copies. There are: $(ls $copies 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | tr '\n' ' ' || true)"
+  say "Going back to $(basename "$copy" .db | cut -c7-)"
+  docker stop mizly >/dev/null 2>&1 || true
+  local kept=$FOLDER/before-restore # what's there now, in case the copy was the wrong one
+  rm -rf $kept && install -d -m 700 -o 1000 -g 1000 $kept
+  for file in mizly.db mizly.db-wal mizly.db-shm secret; do [ ! -e $FOLDER/$file ] || mv $FOLDER/$file $kept/; done
+  install -o 1000 -g 1000 -m 600 "$copy" $FOLDER/mizly.db
+  install -o 1000 -g 1000 -m 600 $copies/secret $FOLDER/secret
+  docker start mizly >/dev/null 2>&1 || die "the copy is back, but Mizly isn't installed here. Run this again without restore"
+  say "Done. What was there before is in $kept"
+}
+
 main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
+  if [ "${1:-}" = restore ]; then restore "${2:-}"; return; fi
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it

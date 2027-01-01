@@ -30,18 +30,15 @@ sudo tar czf ~/mizly-backup.tgz -C /home/Mizly backup && sudo chown "$USER" ~/mi
 
 Keep it private: whoever has it can use everyone's media server sign-ins.
 
-To go back to a copy, or to move to a new server, run `install.sh` there first and put the file in your own folder. Then, with the day you want:
+To go back to a copy:
 
 ```
-sudo docker stop mizly
-sudo tar xzf ~/mizly-backup.tgz -C /home/Mizly
-sudo rm -f /home/Mizly/mizly.db-wal /home/Mizly/mizly.db-shm
-sudo install -o 1000 -g 1000 -m 600 /home/Mizly/backup/mizly-2027-01-31.db /home/Mizly/mizly.db
-sudo install -o 1000 -g 1000 -m 600 /home/Mizly/backup/secret /home/Mizly/secret
-sudo docker start mizly
+curl -fsSL https://raw.githubusercontent.com/Mizlytv/Mizly/main/install.sh | sudo bash -s restore 2027-01-31
 ```
 
-On the server itself, leave out the line with `tar`. If an update doesn't start, `install.sh` turns the version from before back on by itself.
+Without a day it takes the newest. What was there before goes to `/home/Mizly/before-restore`.
+
+To move to a new server, install Mizly there, put the file in your own folder and run `sudo tar xzf ~/mizly-backup.tgz -C /home/Mizly` before that. If an update doesn't start, `install.sh` turns the version from before back on by itself.
 
 ## Who sees what
 
