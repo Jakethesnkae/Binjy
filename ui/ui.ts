@@ -882,7 +882,9 @@ const bar = (title: string, back: string) => el("div", {className: "titlebar"}, 
 const pic = (name: Icon) => el("i", {className: "pic"}, icon(name))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
-const number = (name: "back" | "ahead" | "rewind" | "nextIn" | "sleep", usual: number, choices: [number, string][]) => el("select", {className: "set", onchange: e => setPref(name, +e.target.value)}, ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? usual) === value}, text)))
+/** Stretching works only where the page itself shows the film. The choice stays on this device, because a phone and a TV have different shapes. */
+const shapeOption = () => option("Picture", "On this device", el("select", {className: "set", onchange: e => shapeTo(e.target.value)}, ...[["on", "Fills the screen"], ["off", "Whole picture"], ...(OWN ? [] : [["stretch", "Stretched"]])].map(([value, text]) => el("option", {value, selected: (store.get("borderless") ?? "on") === value}, text))))
+const number = (name: "back" | "ahead" | "rewind" | "again" | "nextIn" | "sleep", usual: number, choices: [number, string][]) => el("select", {className: "set", onchange: e => setPref(name, +e.target.value)}, ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? usual) === value}, text)))
 const choose = (name: "audio" | "subs" | "quality", choices: [string | number, string][]) => el("select", {className: "set", onchange: e => setPref(name, name === "quality" ? +e.target.value : e.target.value)},
   ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? choices[0][0]) === value}, text)))
 const onOff = (name: "color" | "featured" | "trailers" | "saver") => el("input", {type: "checkbox", role: "switch", checked: prefs[name] !== false, onchange: e => setPref(name, e.target.checked)})
@@ -945,14 +947,16 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when a title has it", choose("audio", [["", "Server's choice"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when a title has them", choose("subs", [["", "Server's choice"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    ...wordOptions(), ...(mayNight() ? [option("Night mode", "Loud scenes are quieter, and voices easier to hear", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother movement. The picture can go black for a moment when a film starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
+    shapeOption(), option("Description while paused", "What the film or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Loud scenes are quieter, and voices easier to hear", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother movement. The picture can go black for a moment when a film starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
       el("h2", {}, "Skipping"), group(
         option("Back", "The button, the arrow key and a double tap", number("back", 10, SKIPS.map(n => [n, `${n} seconds`]))),
         option("Forward", "The button and the arrow key. A double tap goes 10 seconds unless you choose here", number("ahead", 30, SKIPS.map(n => [n, `${n} seconds`]))),
+        ...(matchMedia("(any-pointer: fine)").matches && !TV ? [option("Mouse wheel", "Over the film", el("select", {className: "set", onchange: e => setPref("wheel", e.target.value || undefined)}, ...[["", "Does nothing"], ["volume", "Changes the volume"], ["skip", "Skips back and forward"]].map(([value, text]) => el("option", {value, selected: (prefs.wheel ?? "") === value}, text))))] : []),
         option("Skip intros by itself", "Where the server knows where one is. Not while watching together", flip("skipIntro")),
         option("Skip credits by itself", "Goes to what comes after them, or to the next episode", flip("skipCredits"))),
       el("h2", {}, "Starting and stopping"), group(
         option("Go back a little when you resume", "", number("rewind", 0, [[0, "Off"], ...[3, 5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`])])),
+        option("Go back a little when you play on", "After a pause", number("again", 0, [[0, "Off"], ...[1, 2, 3, 5, 10].map((n): [number, string] => [n, n === 1 ? "1 second" : `${n} seconds`])])),
         option("Next episode", "How long you can still choose to stay", number("nextIn", 10, [[0, "At once"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Only when I press it"]])),
         option("Remember the speed", "The next title plays as fast as the last one", flip("keepSpeed")),
         option("Sleep timer by itself", "Starts when you begin to watch", number("sleep", 0, [[0, "Off"], ...SLEEPS.map((n): [number, string] => [n, `In ${n} minutes`])]))))

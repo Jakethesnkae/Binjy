@@ -208,6 +208,18 @@ In 1 minute|En 1 minuto|Dans 1 minute|In 1 Minute|Em 1 minuto
 Pauses in {} minutes|Se pausa en {} minutos|Pause dans {} minutes|Pausiert in {} Minuten|Pausa em {} minutos
 Starting and stopping|Empezar y parar|Début et fin|Anfangen und aufhören|Começar e parar
 Go back a little when you resume|Retroceder un poco al reanudar|Reculer un peu à la reprise|Beim Fortsetzen etwas zurückgehen|Voltar um pouco ao continuar
+Go back a little when you play on|Retroceder un poco al seguir|Reculer un peu en relançant|Beim Weiterspielen etwas zurückgehen|Voltar um pouco ao retomar
+After a pause|Después de una pausa|Après une pause|Nach einer Pause|Depois de uma pausa
+1 second|1 segundo|1 seconde|1 Sekunde|1 segundo
+Picture|Imagen|Image|Bild|Imagem
+Stretched|Estirada|Étirée|Gestreckt|Esticada
+Description while paused|Descripción en pausa|Description en pause|Beschreibung bei Pause|Descrição na pausa
+What the film or episode is about|De qué trata la película o el episodio|De quoi parle le film ou l’épisode|Worum es im Film oder in der Folge geht|Do que trata o filme ou episódio
+Mouse wheel|Rueda del ratón|Molette de la souris|Mausrad|Roda do mouse
+Over the film|Sobre la película|Sur le film|Über dem Film|Sobre o filme
+Does nothing|No hace nada|Ne fait rien|Tut nichts|Não faz nada
+Changes the volume|Cambia el volumen|Change le volume|Ändert die Lautstärke|Muda o volume
+Skips back and forward|Salta atrás y adelante|Recule et avance|Springt zurück und vor|Pula para trás e para frente
 Next episode|Siguiente episodio|Épisode suivant|Nächste Folge|Próximo episódio
 How long you can still choose to stay|Cuánto tiempo puedes elegir quedarte|Le temps qu’il reste pour choisir de rester|So lange kannst du noch hierbleiben|Quanto tempo você ainda pode escolher ficar
 At once|Enseguida|Tout de suite|Sofort|Na hora
