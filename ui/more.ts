@@ -23,7 +23,7 @@ const moreSettings = () => [el("h2", {}, KEYS ? "Controls" : "Player"), group(
       file.onchange = async () => { try { usePrefs(checkPrefs(JSON.parse(await file.files![0].text()))); toast("Settings imported"); route() } catch { toast("That isn't a Mizly settings file") } }
       file.click()
     }}))])]
-function usePrefs(next: Prefs) { prefs = next; setPref("theme", next.theme) }
+function usePrefs(next: Prefs) { prefs = next; turned = {...next}; replaces = true; setPref("theme", next.theme) }
 
 /** Takes only settings Mizly knows, of the right kind, from a file that could hold anything. */
 function checkPrefs(from: unknown): Prefs {

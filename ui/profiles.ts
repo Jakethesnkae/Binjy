@@ -4,7 +4,7 @@ type Profiles = {parent?: boolean, locked: boolean, profiles: Profile[], known: 
 const profiles = () => api<Profiles>("/api/profiles")
 const nameOf = (p: Profile) => p.name || "Me"
 /** The app goes on as someone else, so nothing of the one before may stay. */
-function goOn() { forgetHome(); me = undefined; prefs = {}; /^#\/(party\/.+)?$/.test(location.hash) ? route() : location.hash = "#/" }   // a link to a room still leads there
+function goOn() { forgetHome(); me = undefined; dropPrefs(); /^#\/(party\/.+)?$/.test(location.hash) ? route() : location.hash = "#/" }   // a link to a room still leads there
 
 /** Shows who is watching. Gives false when there's nobody to choose from. `back` is for someone who is in already, and may change their mind. */
 async function chooseProfile(back = false) {

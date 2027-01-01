@@ -370,11 +370,21 @@ function applyPrefs() {
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
-let saving = 0
+let saving: number | undefined
+let turned: Partial<Prefs> = {}, replaces = false   // what was changed here and isn't saved yet, and whether that replaces everything
+/** Saves only that, so a device that was open all day doesn't take back what was chosen on another one. */
+async function savePrefs() {
+  const mine = turned, now = {...turned}, theirs = replaces ? {} : await api<Prefs | null>("/api/prefs")
+  if (mine !== turned) return   // somebody else uses this device by now
+  await api("/api/prefs", {...theirs, ...now}); replaces = false
+  for (const k of Object.keys(now) as (keyof Prefs)[]) if (mine[k] === now[k]) delete mine[k]
+}
+const dropPrefs = () => { clearTimeout(saving); turned = {}; replaces = false; prefs = {} }
 function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
   prefs = {...prefs, [name]: value}; applyPrefs(); for (const t of trail) delete t.left
+  turned[name] = value
   clearTimeout(saving)
-  saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("Couldn't save: " + reason(e))) }, 400)
+  saving = setTimeout(() => savePrefs().catch(e => toast("Couldn't save: " + reason(e))), 400)
 }
 function toast(text: string) {
   note("shown", text)
@@ -396,7 +406,7 @@ async function loadMe() {
   me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
   if (!me) throw failure("Sign in first", 401)
   const mine = await api<Prefs | null>("/api/prefs")
-  if (!saving) prefs = mine ?? {}   // unless a change is still on its way
+  prefs = {...!replaces && mine, ...turned}   // a change may still be on its way
   applyPrefs()
   const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
     : [["", "Home", "home"], ["lib", "Libraries", "library"], ["foryou", "For You", "spark"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
@@ -1076,7 +1086,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
       : can.google && !APP && !DESKTOP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
-    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); prefs = {}; applyPrefs(); location.hash = "#/"; route() }
+    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); dropPrefs(); applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
 }
