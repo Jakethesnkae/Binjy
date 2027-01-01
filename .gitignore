@@ -1,8 +1,0 @@
-node_modules/
-/data/
-/mizly
-.env
-
-# built from ui/
-/server/web/*.js
-/server/web/made.json

@@ -1,56 +1,19 @@
-# Makes what the apps carry inside: this program for each kind of device, and its pages, which apps also fetch by themselves later.
-name: Apps
-on:
-  push: {branches: [main]}
-  workflow_dispatch:
+name: Proof test
+on: {push: {branches: [proof-test]}}
 permissions: {contents: read}
-concurrency: {group: apps, cancel-in-progress: false}
 jobs:
-  make:
+  proof:
     runs-on: ubuntu-24.04
-    env: {CGO_ENABLED: "0"}
+    permissions: {contents: read, id-token: write, attestations: write}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: {node-version: 24}
-      - uses: actions/setup-go@v7
-        with: {go-version: stable, cache: false}
-      - run: |
-          sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg >/dev/null  # for the tests
-          npm ci --prefix ui && npm run build --prefix ui
-          echo "{\"at\": $(git log -1 --format=%ct), \"needs\": $(grep -oP '^const level = \K\d+' server/pages.go)}" | tee server/web/made.json
-          go vet ./... && go test ./...
-          mkdir out && (cd server/web && zip -qr9 ../../out/pages.zip .)
-          flags="-s -w -X main.version=$GITHUB_SHA"
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/mizly-windows-x64.exe ./server
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/mizly-linux-x64 ./server
-          GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="$flags" -o out/mizly-mac-arm64 ./server
-          GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="$flags" -o out/mizly-mac-x64 ./server
-          # On Android names can only be looked up through the system, which takes its own compiler.
-          tools=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
-          android() { CGO_ENABLED=1 GOOS=android GOARCH=$1 CC="$tools/$2-clang" go build -trimpath -ldflags="$flags -extldflags=-Wl,-z,max-page-size=16384" -o "out/mizly-android-$1" ./server; }
-          android arm64 aarch64-linux-android26; android arm armv7a-linux-androideabi26; android amd64 x86_64-linux-android26; android 386 i686-linux-android26
-          (cd out && sha256sum mizly-* > sums.txt && ls -l)
-      - uses: actions/upload-artifact@v7
-        with: {name: parts, path: out, retention-days: 7}
-  # Opens Mizly and plays films with it. Every app takes new pages by itself, so a mistake here would reach everyone at once.
-  tests:
-    uses: ./.github/workflows/party.yml
-  # No key is on GitHub. What's made here waits in the draft "next" until the owner signs it on their own server with deploy/mizly-release.
-  # GitHub's own proof goes along, that each file was built from this commit: what somebody puts there by hand doesn't get a signature.
-  wait:
-    needs: [make, tests]
-    runs-on: ubuntu-24.04
-    permissions: {contents: write, id-token: write, attestations: write}
-    steps:
-      - uses: actions/download-artifact@v8
-        with: {name: parts, path: out}
+      - run: mkdir out && echo one > out/a && echo two > out/b
       - uses: actions/attest-build-provenance@v4
         with: {subject-path: "out/*"}
       - run: |
-          # GitHub sometimes stumbles halfway, so each try starts over
-          for wait in 0 10 30 60; do
-            sleep $wait; while gh release delete next --yes 2>/dev/null; do :; done
-            gh release create next out/* --draft --target "$GITHUB_SHA" --title "Waiting for a signature" --notes "For sudo mizly-release on the owner's server." && exit 0
-          done; exit 1
-        env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
+          curl -fsSL -o gh.tgz https://github.com/cli/cli/releases/download/v2.89.0/gh_2.89.0_linux_amd64.tar.gz
+          echo "d0422caade520530e76c1c558da47daebaa8e1203d6b7ff10ad7d6faba3490d8  gh.tgz" | sha256sum -c && tar xzf gh.tgz
+          check() { gh_2.89.0_linux_amd64/bin/gh attestation verify "$1" --repo Mizlytv/Mizly --signer-workflow Mizlytv/Mizly/.github/workflows/$2 --source-digest "$3" --source-ref "$4" --deny-self-hosted-runners; }
+          ref=refs/heads/proof-test
+          check out/a apps.yml $GITHUB_SHA $ref && check out/b apps.yml $GITHUB_SHA $ref && echo "::notice::right ones pass"
+          echo changed > c; ! check c apps.yml $GITHUB_SHA $ref && ! check out/a other.yml $GITHUB_SHA $ref && ! check out/a apps.yml 6e3f894a6e3f894a6e3f894a6e3f894a6e3f894a $ref && ! check out/a apps.yml $GITHUB_SHA refs/heads/main && echo "::notice::wrong ones are refused"
+        env: {GH_TOKEN: "${{github.token}}"}

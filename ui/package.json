@@ -1,6 +1,0 @@
-{
-  "name": "mizly-ui",
-  "private": true,
-  "scripts": {"build": "tsc"},
-  "devDependencies": {"typescript": "7.1.2"}
-}
