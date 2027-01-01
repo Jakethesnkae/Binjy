@@ -234,6 +234,25 @@ Stopping after this title|Se detiene después de este|S’arrête après celui-c
 Paused by the sleep timer|En pausa por el temporizador|Mis en pause par le minuteur|Vom Schlaftimer pausiert|Pausado pelo temporizador
 Stopped by the sleep timer|Detenido por el temporizador|Arrêté par le minuteur|Vom Schlaftimer beendet|Parado pelo temporizador
 Night mode|Modo noche|Mode nuit|Nachtmodus|Modo noturno
+Listen on a phone|Escuchar en un teléfono|Écouter sur un téléphone|Auf einem Handy hören|Ouvir em um celular
+Hear the audio in your headphones, in your own language|El sonido de la película en tus auriculares, en tu idioma|Le son du film dans vos écouteurs, dans votre langue|Der Ton des Films im Kopfhörer, in deiner Sprache|O som do filme nos seus fones, no seu idioma
+Scan this with a phone on the same Wi-Fi. It only plays the audio.|Escanea esto con un teléfono en el mismo wifi. Solo reproduce el sonido.|Scannez ceci avec un téléphone sur le même Wi-Fi. Il ne joue que le son.|Scanne das mit einem Handy im selben WLAN. Es spielt nur den Ton.|Escaneie isto com um celular no mesmo Wi-Fi. Ele toca só o som.
+Scan this with a phone. It only plays the audio.|Escanea esto con un teléfono. Solo reproduce el sonido.|Scannez ceci avec un téléphone. Il ne joue que le son.|Scanne das mit einem Handy. Es spielt nur den Ton.|Escaneie isto com um celular. Ele toca só o som.
+No phone is listening yet|Ningún teléfono escucha todavía|Aucun téléphone n’écoute encore|Noch hört kein Handy zu|Nenhum celular está ouvindo ainda
+{} phone is listening|{} teléfono escucha|{} téléphone écoute|{} Handy hört zu|{} celular ouvindo
+{} phones are listening|{} teléfonos escuchan|{} téléphones écoutent|{} Handys hören zu|{} celulares ouvindo
+Listen|Escuchar|Écouter|Hören|Ouvir
+Stop listening|Dejar de escuchar|Arrêter l’écoute|Nicht mehr hören|Parar de ouvir
+Connect your headphones first|Primero ponte los auriculares|Mettez d’abord vos écouteurs|Setz zuerst deine Kopfhörer auf|Coloque os fones primeiro
+Paused|En pausa|En pause|Pausiert|Em pausa
+In sync|Sincronizado|Synchronisé|Synchron|Sincronizado
+Adjust this if the audio is early or late|Muévelo si tus auriculares van tarde o pronto|Déplacez-le si vos écouteurs sont en retard ou en avance|Verschieb ihn, wenn dein Kopfhörer zu spät oder zu früh ist|Mova se os fones estiverem atrasados ou adiantados
+Earlier|Antes|Plus tôt|Früher|Antes
+Playback ended|La reproducción terminó|La lecture est terminée|Die Wiedergabe ist zu Ende|A reprodução terminou
+You can close this page.|Puedes cerrar esta página.|Vous pouvez fermer cette page.|Du kannst diese Seite schließen.|Você pode fechar esta página.
+Too many phones are listening|Escuchan demasiados teléfonos|Trop de téléphones écoutent|Zu viele Handys hören zu|Há celulares demais ouvindo
+Ask someone to stop listening first.|Pide a alguien que deje de escuchar.|Demandez à quelqu’un d’arrêter d’écouter.|Bitte erst jemanden, nicht mehr zuzuhören.|Peça para alguém parar de ouvir.
+The audio couldn't be loaded|No se pudo cargar el sonido|Le son n’a pas pu être chargé|Der Ton konnte nicht geladen werden|Não foi possível carregar o som
 Makes loud scenes quieter|Baja las escenas ruidosas|Baisse les scènes bruyantes|Macht laute Szenen leiser|Abaixa as cenas barulhentas
 Night mode is on|El modo nocturno está activado|Le mode nuit est activé|Der Nachtmodus ist an|O modo noturno está ativado
 Night mode is off|Modo noche desactivado|Mode nuit désactivé|Nachtmodus ist aus|Modo noturno desligado

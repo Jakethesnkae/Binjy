@@ -52,7 +52,7 @@ declare class Hls {
   constructor(options: Record<string, unknown>)
   on(event: string, heard: (event: string, data: {fatal: boolean, type: string, details: string}) => void): void
   loadSource(url: string): void
-  attachMedia(video: HTMLVideoElement): void
+  attachMedia(film: HTMLMediaElement): void
   recoverMediaError(): void
   startLoad(): void
   destroy(): void

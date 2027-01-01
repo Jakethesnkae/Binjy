@@ -222,6 +222,7 @@ function unload() {
   forgetLooks(); void forget(play, at); play = null; $("how").textContent = ""
 }
 function closePlayer(another?: boolean) {
+  if (!another) endEars()
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
@@ -541,6 +542,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     ...(room ? [] : [{title: "Sleep timer", sub: sleepSays(), act: sleepMenu}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
+    ...(watching && !trailer && mayListen ? [{title: "Listen on a phone", sub: ears?.people ? plural(ears.people, "phone is listening", "phones are listening") : "Hear the audio in your headphones, in your own language", act: () => void earsMenu()}] : []),
     ...(watching && !room && !me?.kids ? [{title: "Watch together", sub: "Start a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
     ...(watching?.item.kind === "episode" ? [{title: "Go to show", act: () => { const {item} = watching!; location.hash = itemLink({server: item.server, id: item.poster}) }}] : []),
   ])}

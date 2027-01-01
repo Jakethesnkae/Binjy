@@ -265,6 +265,9 @@ main>.titlebar+.yours{margin:0;padding-top:.5rem}
 /* Without names, posters say them only to screen readers. Wide pictures keep theirs, because those say which episode it is. */
 [data-names=off] .card:not(.wide)>:is(b,.facts){position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}[data-names=off] .card{position:relative}
 [data-scene=soft] [data-page=item] .scene{filter:blur(24px) saturate(1.3)}[data-scene=none] [data-page=item] .scene{display:none}
+/* Listen along: the code in the player, and the page on the phone. */
+.scanning svg.qr{width:min(11rem,40vh);margin:0 auto}.scanning{gap:.9rem!important}.scanning p{max-width:30ch;margin:0 auto;text-align:center;text-wrap:balance}.scanning>button{margin:0 auto}
+#listening .group button[aria-pressed=true]{background:var(--main);color:var(--on)}#listening .timing{display:grid;grid-template-columns:auto 1fr auto;gap:.3rem .8rem;align-items:center;font-size:.9rem;color:var(--dim)}#listening .timing label,#listening .timing>b{grid-column:1/-1}#listening .timing label b{display:block;color:#fff;font-size:1rem}#listening .timing>b{text-align:center;font-variant-numeric:tabular-nums}#listening .timing input{width:100%;min-height:44px;accent-color:var(--main)}
 /* A title's page on a phone: the picture on top, its name where the picture ends, and the rest on calm ground where it can be read. */
 .leave{display:none}
 @media(max-width:699px){
