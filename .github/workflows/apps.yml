@@ -56,5 +56,6 @@ jobs:
         env: {UPDATE_KEY: "${{secrets.UPDATE_KEY}}"}
       - run: |
           gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Mizly apps fetch by themselves. There is nothing here to install."
-          gh release upload apps out/* --clobber
+          # GitHub sometimes stumbles halfway, and then a part would be missing for everyone
+          for wait in 0 10 30 60; do sleep $wait; gh release upload apps out/* --clobber && exit 0; done; exit 1
         env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}
