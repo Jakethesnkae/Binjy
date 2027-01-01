@@ -407,7 +407,8 @@ const box = $("player"), seek = $("seek") as HTMLInputElement
 let hiding: number | undefined, dragging = false
 const volume = $("volume") as HTMLInputElement
 const wake = () => {
-  box.classList.remove("quiet"); clearTimeout(hiding)
+  const was = box.classList.contains("quiet")
+  box.classList.remove("quiet"); clearTimeout(hiding); if (was) draw()
   hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
@@ -434,8 +435,8 @@ function dressSkips() {
 }
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 let passed: Item["marks"][number] | undefined
-function draw() {
-  const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
+/** The line with where they are, and the time. */
+function drawLine(at: number, long: number) {
   seek.max = String(long); if (!dragging) seek.value = String(at)
   const share = (t: number) => String(long ? Math.min(1, t / long) : 0)
   let got = 0
@@ -444,6 +445,10 @@ function draw() {
   seek.setAttribute("aria-valuetext", clock(at))
   const ends = new Date(Date.now() + (long - at) / (video.playbackRate || 1) * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
   $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${ends}`)] : []))
+}
+function draw() {
+  const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
+  if (!box.classList.contains("quiet") || mini) drawLine(at, long)   // while nobody sees it, a TV has better things to do
   const mark = watching?.item.marks?.find(m => at >= m.from && at < m.to - 3)   // titles kept from before this existed have none
   $("jump").hidden = !mark || !!room
   box.classList.toggle("offer", !!mark && !room && at - mark.from < 10)   // at first it also shows by itself, without the controls

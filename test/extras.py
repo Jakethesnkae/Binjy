@@ -109,6 +109,7 @@ try:
         page.click('.card:has-text("Harbor Saga")');until('what is in one',lambda:page.locator('.grid .card').count()==3)
         page.goto(base+'/#/sets/playlist');page.click('.card:has-text("Friday night")');page.wait_for_selector('button:has-text("Play all")');picture('playlist');page.click('button:has-text("Play all")')
         until('a playlist plays',lambda:js("video.currentTime>.5&&watching.item.id==='Df1'"));js('video.currentTime=119.5');until('and says what is next',lambda:'Up next' in page.inner_text('#people'),20);js('upNext.go()');until('goes on with it',lambda:js("video.currentTime>.3&&watching.item.id==='Df2'"))
+        js("wake(),box.classList.add('quiet'),0");time_=js("$('time').textContent");page.wait_for_timeout(2300);ok('hidden buttons are not drawn',js("$('time').textContent")==time_ and js("!video.paused"));js("wake(),0");ok('until someone wants to see them',js("$('time').textContent")!=time_)
         # The sleep timer
         js('MENUS.more()');page.click('dialog.pop button:has-text("Sleep timer")');picture('sleep');page.click('dialog.pop button:has-text("In 15 minutes")');ok('says when',js('sleepSays()')=='In 15 minutes');js('sleepAt=Date.now()-1');until('it stops by itself',lambda:js('video.paused&&sleepAt===null'));js("video.play();sleepAt='end';video.currentTime=119.6;1")
         until('or after this one',lambda:js('video.ended&&sleepAt===null'),20);page.wait_for_timeout(800);ok('without a next one',js("!upNext"));js("$('close').click()")
