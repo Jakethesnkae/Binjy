@@ -55,6 +55,7 @@ section>.head .round{display:none}section>.head:not(:has(.round:enabled)) .round
 .row{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:-6px calc(var(--pad)*-1) 0 calc(var(--pad)*-1);padding:6px var(--pad) 4px var(--pad);scroll-padding-left:var(--pad);scroll-snap-type:x proximity}
 .row .card{flex:0 0 var(--poster);scroll-snap-align:start}.row .wide{flex-basis:calc(var(--poster)*1.9)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--poster),45%),1fr));gap:1.5rem 12px}
+@supports(overflow-anchor:auto){.grid>.card{content-visibility:auto;contain-intrinsic-size:auto 9rem auto 18rem}.grid>.card:is(:hover,:focus,:focus-within){content-visibility:visible}}
 .card{display:block;min-width:0}button.card,button.card:hover{min-height:0;padding:0;border-radius:calc(14px*var(--round));background:none;text-align:start;font-weight:inherit}button.card .art{width:100%}.card b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.95rem;line-height:1.25;margin-top:.6rem}
 .card .facts{font-size:.85rem;line-height:1.35;margin-top:.15rem;gap:0 .5rem}.card .facts span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .art{position:relative;display:grid;aspect-ratio:2/3;border-radius:calc(14px*var(--round));overflow:hidden;background:var(--s1)}.wide .art,.eps .art,.watching .art{aspect-ratio:16/9}
