@@ -157,10 +157,11 @@ const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Mat
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
 function tint(img?: HTMLImageElement) {
   const root = document.documentElement.style
-  if (!img || prefs.color === false) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
+  if (!img || prefs.color === false) { for (const name of ["--glow", "--tint", "--art"]) root.removeProperty(name); return }
   try {
     const c = el("canvas", {width: 24, height: 24}).getContext("2d", {willReadFrequently: true})!
     c.drawImage(img, 0, 0, 24, 24)
+    root.setProperty("--art", `url(${c.canvas.toDataURL()})`)   // so small that stretching it is most of the blur
     const px = c.getImageData(0, 0, 24, 24).data, bins = Array.from({length: 18}, () => [0, 0, 0])
     for (let n = 0; n < px.length; n += 4) {
       const [r, g, b] = [px[n] / 255, px[n + 1] / 255, px[n + 2] / 255], top = Math.max(r, g, b), d = top - Math.min(r, g, b)
@@ -169,7 +170,7 @@ function tint(img?: HTMLImageElement) {
       bin[0] += d; bin[1] += d * hue; bin[2] += d * d / top
     }
     const best = bins.reduce((a, b) => b[0] > a[0] ? b : a)
-    if (best[0] < 6) return tint()
+    if (best[0] < 6) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
     const hue = Math.round(best[1] / best[0]), vivid = Math.round(Math.min(.85, .35 + best[2] / best[0]) * 100)
     root.setProperty("--glow", `hsl(${hue} ${vivid}% 32%)`); root.setProperty("--tint", `hsl(${hue} ${vivid}% 78%)`)
   } catch { tint() }
@@ -191,12 +192,14 @@ const SHORT: Record<string, string> = {"Rotten Tomatoes": "RT", "RT audience": "
 /** Year, length, what it's about and who may see it. */
 function about(i: Item) {
   const min = Math.round(i.length / 60), several = new Set(home?.libraries.map(l => l.server)).size > 1
-  const p = facts(i.kind === "episode" ? KIND.episode : i.sub, i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
+  const seasons = new Set(i.episodes.map(e => e.season).filter(Boolean)).size
+  const p = facts(i.kind === "episode" ? KIND.episode : i.sub, !!seasons && plural(seasons, "season", "seasons"), i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
   if (i.rated) p.append(el("span", {className: "rated"}, i.rated))
   return p
 }
+const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
 const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", i.by.slice(0, 3).join(", "))] : []), ...kids)
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", i.by.slice(0, 3).join(", "))] : []), ...(stars(i).length ? [el("p", {className: "by"}, "Starring ", stars(i).join(", "))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), words(i, ...kids))
   scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
@@ -578,6 +581,13 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
     const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
     const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
+    // The one after the last they saw, or that one itself if they stopped in it.
+    const play = el("button", {type: "button", className: "main"}), dressPlay = () => {
+      const all = [...seasons].filter(([n]) => n !== 0).flatMap(([, e]) => e), last = all.findLastIndex(e => e.seen || e.percent), e = (all[last]?.seen ? all[last + 1] : all[last]) ?? all[0]
+      play.hidden = !e; if (!e) return
+      play.replaceChildren(icon("play"), `${e.percent && !e.seen ? "Resume" : "Play"} S${e.season ?? "?"}, E${e.episode ?? "?"}`)
+      play.onclick = () => getItem(e.server, e.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+    }
     const open = (n: number | null) => {
       on = n
       for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
@@ -589,6 +599,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }
     // A season is watched on every server that has it.
     const dressSeason = () => {
+      dressPlay()
       const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
       whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
       whole.onclick = async () => {
@@ -604,7 +615,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }
     fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
     copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
+    return () => { here(); show(hero(i, el("div", {className: "acts"}, play), row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
   },
   settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {

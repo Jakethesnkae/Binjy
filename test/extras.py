@@ -174,7 +174,7 @@ try:
         page.goto(base+'/#/');page.click('section[aria-label="Recently Added in Movies"] .card >> nth=1');page.wait_for_selector('.labels');page.click('button:has-text("Download")')
         page.wait_for_selector('dialog .group');ok('says how big',re.search('About|with every',page.inner_text('dialog')) is not None,page.inner_text('dialog').replace(chr(10),' '));picture('download');page.click('dialog .group button >> nth=0')
         until('it downloads',lambda:page.locator('button:has-text("Downloaded")').count()==1,30)
-        page.goto(base+'/#/search/Lantern');page.click('.grid .card');page.wait_for_selector('.eps a');page.click('button:has-text("Download season")');page.wait_for_selector('dialog .group');page.click('dialog .group button >> nth=0')
+        page.goto(base+'/#/search/Lantern');page.click('.grid .card');page.wait_for_selector('.eps a');ok('its button says which episode',re.search(r'(Play|Resume) S\d+, E\d+',page.inner_text('.hero .main')),page.inner_text('.hero .main'));page.click('button:has-text("Download season")');page.wait_for_selector('dialog .group');page.click('dialog .group button >> nth=0')
         page.click('button:has-text("Auto-download")');page.click('dialog button:has-text("original")');until('follows a show',lambda:page.locator('button:has-text("Auto-downloading")').count()==1);js("api('/api/downloads/check',{})");page.wait_for_timeout(700)
         page.goto(base+'/#/settings/downloads');until('a whole season, and nothing twice',lambda:len(re.findall(r'\d MB',page.inner_text('main .group >> nth=0')))==4 and 'download automatically' in page.inner_text('main'),30);picture('downloads')
         den.kill();den.wait();page.goto(base+'/#/');page.reload()

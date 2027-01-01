@@ -23,3 +23,5 @@ pages.foryou = async () => {
   const full = rows.filter((r): r is Shelf => !!r?.items.length)
   return () => show(el("div", {className: "head"}, el("h1", {}, "For You")), ...(full.length ? full.map(r => shelf(r, false)) : [el("p", {className: "lead"}, "Nothing to suggest yet.")]))
 }
+// These pages leave room for the phone's clock and buttons themselves, so the app may put pictures behind those. It answers with --high and --low.
+if (APP && !TV) (window as unknown as {ReactNativeWebView?: {postMessage(what: string): void}}).ReactNativeWebView?.postMessage("edge")

@@ -606,3 +606,8 @@ Top rated in {}|Lo mejor de {}|Les mieux notés dans {}|Bestbewertet in {}|Mais 
 Because you're watching {}|Porque ves {}|Parce que vous regardez {}|Weil du {} schaust|Porque você está vendo {}
 Nothing to suggest yet.|Aún no hay sugerencias.|Rien à suggérer pour l'instant.|Noch keine Vorschläge.|Nada para sugerir ainda.
 Nothing is playing on your other devices|No se reproduce nada en tus otros dispositivos|Rien n'est en lecture sur vos autres appareils|Auf deinen anderen Geräten läuft nichts|Nada está tocando nos seus outros aparelhos
+Starring |Con |Avec |Mit |Com 
+{} season|{} temporada|{} saison|{} Staffel|{} temporada
+{} seasons|{} temporadas|{} saisons|{} Staffeln|{} temporadas
+Play S{}, E{}|Reproducir T{}, E{}|Lire S{}, É{}|S{}, F{} abspielen|Reproduzir T{}, E{}
+Resume S{}, E{}|Reanudar T{}, E{}|Reprendre S{}, É{}|S{}, F{} fortsetzen|Retomar T{}, E{}
