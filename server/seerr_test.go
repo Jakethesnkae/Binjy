@@ -55,6 +55,8 @@ func fakeSeerr(t *testing.T, kind string, asked *[]string) *httptest.Server {
 				return
 			}
 			say(201, `{"id":1}`)
+		case path == "request" && r.URL.Query().Get("skip") == "20":
+			say(200, `{"results":[`+strings.TrimSuffix(strings.Repeat(`{"status":1,"type":"movie","media":{"tmdbId":603}},`, 20), ",")+`]}`)
 		case path == "request" && r.URL.Query().Get("requestedBy") == "7":
 			say(200, `{"results":[{"status":2,"type":"movie","media":{"tmdbId":603,"status":5}},{"status":3,"type":"tv","media":{"tmdbId":1399,"status":1}},{"status":1,"type":"movie","media":{"tmdbId":404}}]}`)
 		default:
@@ -116,7 +118,8 @@ func TestSeerr(t *testing.T) {
 	if len(asked) != 3 || asked[0] != `{"mediaId":603,"mediaType":"movie"}` || asked[1] != `{"mediaId":1399,"mediaType":"tv","seasons":[3,5]}` {
 		t.Error(asked)
 	}
-	call(200, "/api/seerr/asked", nil, `"title":"The Matrix"`, `"state":"here"`, `"state":"declined"`)
+	call(200, "/api/seerr/asked", nil, `"title":"The Matrix"`, `"state":"here"`, `"state":"declined"`, `"more":false`)
+	call(200, "/api/seerr/asked?start=20", nil, `"title":"The Matrix"`, `"more":true`)
 
 	l.has.Connections[0].Token = "old"
 	a.visitors.forget("")
