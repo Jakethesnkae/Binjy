@@ -337,7 +337,7 @@ let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
 const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
 function applyPrefs() {
-  wearTheme(prefs.theme)
+  wearTheme(prefs.theme); wearWarm()
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
@@ -928,6 +928,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     line({title: "Theme", sub: (themeOf(prefs.theme) ?? THEMES.charcoal).name, href: "#/settings/themes"}),
+    ...warmOptions(),
     option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "As on this device"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),

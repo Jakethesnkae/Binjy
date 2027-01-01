@@ -316,6 +316,15 @@ General|General|Général|Allgemein|Geral
 Appearance|Apariencia|Apparence|Aussehen|Aparência
 Theme, language, poster size, artwork colors|Tema, idioma, tamaño de los pósters, colores|Thème, langue, taille des affiches, couleurs|Design, Sprache, Postergröße, Farben|Tema, idioma, tamanho dos pôsteres, cores
 Theme|Tema|Thème|Design|Tema
+Less blue light|Menos luz azul|Moins de lumière bleue|Weniger blaues Licht|Menos luz azul
+Warmer colors for the evening, also over films|Colores más cálidos para la noche, también sobre las películas|Des couleurs plus chaudes pour le soir, aussi sur les films|Wärmere Farben für den Abend, auch über Filmen|Cores mais quentes para a noite, também sobre os filmes
+Warmer colors for the evening. Films in this app keep theirs|Colores más cálidos para la noche. Las películas en esta app mantienen los suyos|Des couleurs plus chaudes pour le soir. Les films dans cette app gardent les leurs|Wärmere Farben für den Abend. Filme behalten in dieser App ihre eigenen|Cores mais quentes para a noite. Os filmes neste app mantêm as deles
+8 PM to 6 AM|De 20:00 a 6:00|De 20 h à 6 h|20 bis 6 Uhr|Das 20h às 6h
+Always|Siempre|Toujours|Immer|Sempre
+How warm|Cuánta calidez|Quelle chaleur|Wie warm|Quão quente
+Gentle|Suave|Doux|Sanft|Suave
+Warm|Cálido|Chaud|Warm|Quente
+Very warm|Muy cálido|Très chaud|Sehr warm|Muito quente
 Themes|Temas|Thèmes|Designs|Temas
 Language|Idioma|Langue|Sprache|Idioma
 Of the menus|De los menús|Des menus|Der Menüs|Dos menus
