@@ -2,7 +2,7 @@
 # Signs what GitHub built and puts it out. Only on the owner's server, because the keys are nowhere else:
 #   sudo mizly-release setup   once: gets ready, and takes over the key that GitHub has
 #   sudo mizly-release         shows what's waiting, asks, signs it, publishes it, and updates this server too
-#   sudo mizly-release auto    does all of that by itself from now on, and asks with a notification on your phone. "auto off" stops it
+#   sudo mizly-release auto    does all of that by itself from now on, and asks under Admin in your Mizly. "auto off" stops it
 # Whoever gets into the GitHub account can change code there, but no app and no server takes it without these keys. So read what this shows before saying yes.
 set -euo pipefail
 KEYS=/root/mizly-keys API=https://api.github.com OWNER=Mizlytv
@@ -13,19 +13,13 @@ declare -A KNOWN=(
   [windows]=597ced779f9114525625042ac75184b0c0dd04832c2b31d39c80531ef0e3d0e0
   [android]=57f283ee0604ae2db4ee478facbdf12c858692a554b82d0af0666d9d31cc18c7
 )
-GH=$KEYS/gh-2.89.0 WAIT=5 UPDATE=/usr/local/sbin/mizly-update NTFY=https://ntfy.sh UNITS=/etc/systemd/system
+GH=$KEYS/gh-2.89.0 WAIT=5 UPDATE=/usr/local/sbin/mizly-update UNITS=/etc/systemd/system
+# Where this and the Admin page of Mizly meet. That folder belongs to Mizly, so root doesn't touch it: whoever gets into Mizly could lead root to other files there
+SHARED=/home/Mizly/signing AS="setpriv --reuid=1000 --regid=1000 --clear-groups"
 AUTO=""; [ "${1:-}" != watch ] || AUTO=1
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
-die() { # by itself it says so on the phone: once for each problem, and only if it's still there the next time
-  printf '\nStopped: %s\n' "$*" >&2
-  if [ -n "$AUTO" ]; then case $(cat "$KEYS/trouble" 2>/dev/null) in
-    "$*") ;;
-    "once $*") if tell "Mizly couldn't be signed" "$*" '[]'; then echo "$*" >"$KEYS/trouble"; fi;;
-    *) echo "once $*" >"$KEYS/trouble";;
-  esac; fi
-  exit 1
-}
+die() { printf '\nStopped: %s\n' "$*" >&2; [ -z "$AUTO" ] || page "$*" || true; exit 1; }
 sum() { sha256sum | cut -d' ' -f1; }
 
 hub() { curl -fsSL --retry 3 --retry-all-errors -H @"$WORK/who" "$@"; } # the token is in a file, so the list of running programs doesn't show it
@@ -34,22 +28,19 @@ put() { # release.json file: replaces the one that's there
   [ -z "$old" ] || hub -X DELETE "$old" >/dev/null
   hub -H "Content-Type: application/octet-stream" --data-binary @"$2" "${up%%\{*}?name=$name" >/dev/null; echo "  $name"
 }
-# The phone. Its two addresses on ntfy.sh are long random names that only this server and the phone know: one for questions, one for answers.
-tell() { # title text buttons
-  jq -n --arg topic "$(sed -n 1p "$KEYS/phone")" --arg title "$1" --arg message "${2:0:1500}" --argjson actions "$3" '$ARGS.named + {priority: 4}' | curl -fsS --max-time 30 --retry 2 -d @- "$NTFY" >/dev/null
+# What the Admin page shows: the versions that wait for a yes, and what went wrong.
+page() {
+  touch "$WORK/waiting"
+  jq -n --slurpfile waiting "$WORK/waiting" --arg trouble "${1:-}" '{at: (now | floor), $waiting, $trouble}' | $AS sh -c 'umask 077; mkdir -p "$1" && cat >"$1/new" && mv -f "$1/new" "$1/ask.json"' sh "$SHARED"
 }
-# The answer is a code for exactly this commit. It's only in the notification, so a newer version needs a new tap.
-tapped() {
-  local asked=$KEYS/$1.asked code; code=$(sed -n "s/^$COMMIT //p" "$asked" 2>/dev/null || true)
-  [ "$code" != tapped ] || return 0
-  if [ -n "$code" ]; then
-    curl -fsS --max-time 30 "$NTFY/$(sed -n 2p "$KEYS/phone")/json?poll=1&since=12h" | jq -r 'select(.event == "message").message' | grep -qxF "$code" || { echo "  Waiting for your phone"; return 1; }
-    echo "$COMMIT tapped" >"$asked"; return 0 # also counts for the next try, if GitHub doesn't answer halfway
-  fi
-  code=$(openssl rand -hex 16)
-  tell "New version: $1" "$CHANGES"$'\n'"Only tap Sign it if this is yours." "$(jq -n --arg code "$code" --arg to "$NTFY/$(sed -n 2p "$KEYS/phone")" --arg see "$SEE" \
-    '[{action: "http", label: "Sign it", url: $to, method: "POST", body: $code, clear: true}, {action: "view", label: "See changes", url: $see}]')" || die "the notification couldn't be sent"
-  echo "$COMMIT $code" >"$asked"; echo "  Asked on your phone"; return 1
+# A yes is for exactly this commit, so a newer version needs a new one. It stays, so another try doesn't ask again.
+agreed() {
+  jq -nc --arg project "$1" --arg tag "$TAG" --arg commit "$COMMIT" --arg see "$SEE" --arg changes "${CHANGES:0:3000}" '$ARGS.named' >>"$WORK/waiting"
+  $AS cat "$SHARED/yes" 2>/dev/null | grep -qxF "$1 $COMMIT" || { echo "  Waiting for your yes under Admin"; return 1; }
+}
+signed() { # project: it's out, so it doesn't wait any more
+  echo "$COMMIT" >"$KEYS/$1.last"; [ -s "$WORK/waiting" ] || return 0
+  jq -c --arg p "$1" 'select(.project != $p)' "$WORK/waiting" >"$WORK/left"; mv "$WORK/left" "$WORK/waiting"
 }
 yes_() { local a=""; printf '\n\033[1m%s\033[0m Type yes and press Enter: ' "$1"; { read -r a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
 
@@ -73,7 +64,7 @@ waiting() { # project workflow tag. Called in a condition, where bash doesn't st
     SEE=https://github.com/$OWNER/$1/compare/$LAST...$COMMIT; echo "  All of it: $SEE"
     CHANGES=$(jq -r '"\(.total_commits) changes:", (.commits[-8:][] | "- " + (.commit.message | split("\n")[0][:90]))' "$WORK/changes")
   fi
-  if [ -n "$AUTO" ]; then tapped "$1" || return 1; else yes_ "Sign and publish this?" || { echo "  Left as it was"; return 1; }; fi
+  if [ -n "$AUTO" ]; then agreed "$1" || return 1; else yes_ "Sign and publish this?" || { echo "  Left as it was"; return 1; }; fi
   local name url; echo "  Checking that GitHub built it. This can take a few minutes"
   while IFS=$'\t' read -r name url; do
     [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "a file has a strange name"
@@ -83,7 +74,7 @@ waiting() { # project workflow tag. Called in a condition, where bash doesn't st
   done < <(jq -r '.assets[] | [.name, .url] | @tsv' "$R")
 }
 publish() { # project: what was a draft is the newest version now
-  hub -X PATCH -d '{"draft": false, "make_latest": "true"}' "$(jq -r .url "$R")" >/dev/null; echo "$COMMIT" >"$KEYS/$1.last"; echo "  $TAG is out"; OUT+=" $1 $TAG,"
+  hub -X PATCH -d '{"draft": false, "make_latest": "true"}' "$(jq -r .url "$R")" >/dev/null; signed "$1"; echo "  $TAG is out"
 }
 
 pages() { # Mizly's programs and pages, which every app takes by itself, and the version for servers
@@ -96,7 +87,7 @@ pages() { # Mizly's programs and pages, which every app takes by itself, and the
   ed new "$WORK/signed"; { cat "$WORK/signed"; echo "signature $(base64 -w0 "$WORK/s")"; } >"$D/signed.txt"
   hub "$API/repos/$OWNER/Mizly/releases/tags/apps" >"$R"
   local f; for f in "$D"/mizly-* "$D"/{sums.txt,pages.zip,pages.bin,pages-2.bin,signed.txt}; do put "$R" "$f"; done # signed.txt last, because it names the others
-  echo "$COMMIT" >"$KEYS/Mizly.last"; NEW=1 OUT+=" Mizly,"
+  signed Mizly; NEW=1
 }
 windows() { # installed Windows apps only take a version whose latest.yml is signed
   waiting mizly-desktop build.yml '^v[0-9.]+$' || return 0
@@ -173,20 +164,17 @@ if [ "${1:-}" = setup ]; then
   exit 0
 fi
 if [ "${1:-}" = auto ]; then
-  if [ "${2:-}" = off ]; then systemctl disable --now mizly-release.timer; rm -f "$UNITS"/mizly-release.{timer,service} "$KEYS/phone"; echo "It no longer runs by itself"; exit 0; fi
-  tools; [ -s "$KEYS/phone" ] || printf 'mizly-%s\nmizly-%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" >"$KEYS/phone"
-  printf '[Unit]\nDescription=Signs new versions of Mizly after a tap on the phone\n[Service]\nType=oneshot\nEnvironment=HOME=/root\nExecStart=/usr/local/sbin/mizly-release watch\n' >"$UNITS/mizly-release.service"
-  printf '[Unit]\nDescription=Looks for new versions of Mizly to sign\n[Timer]\nOnBootSec=2min\nOnUnitInactiveSec=3min\n[Install]\nWantedBy=timers.target\n' >"$UNITS/mizly-release.timer"
+  if [ "${2:-}" = off ]; then systemctl disable --now mizly-release.timer; rm -f "$UNITS"/mizly-release.{timer,service}; $AS rm -rf "$SHARED"; echo "It no longer runs by itself"; exit 0; fi
+  tools; page || die "Mizly's own folder isn't there. Is Mizly installed on this server?"
+  printf '[Unit]\nDescription=Signs new versions of Mizly after a yes on the Admin page\n[Service]\nType=oneshot\nEnvironment=HOME=/root\nExecStart=/usr/local/sbin/mizly-release watch\n' >"$UNITS/mizly-release.service"
+  printf '[Unit]\nDescription=Looks for new versions of Mizly to sign\n[Timer]\nOnBootSec=2min\nOnUnitInactiveSec=1min\n[Install]\nWantedBy=timers.target\n' >"$UNITS/mizly-release.timer"
   systemctl daemon-reload; systemctl enable --now mizly-release.timer
-  printf '\nOn your phone: install the app "ntfy", press +, and subscribe to this name. Keep it to yourself: whoever has it can answer for you.\n\n  %s\n\n' "$(sed -n 1p "$KEYS/phone")"
-  yes_ "Done?" || true; tell "Mizly" "This phone signs new versions from now on." '[]'; echo "  A test notification is on its way"
-  exit 0
+  echo "From now on, new versions wait under Admin in your Mizly. Only the owner's account can sign them"; exit 0
 fi
 exec 9>"$KEYS/lock"; flock -n 9 || { echo "It's already running"; exit 0; }
-[ -z "$AUTO" ] || [ -s "$KEYS/phone" ] || exit 0
-OUT=""; tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-token")" >"$WORK/who"
+tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-token")" >"$WORK/who"
 say "Mizly and its pages"; if key new && key update; then pages; fi
 say "Mizly for Windows, Linux and Mac"; ! key windows || windows
 say "Mizly for Android"; ! key android || android
-if [ -n "$AUTO" ]; then rm -f "$KEYS/trouble"; [ -z "$OUT" ] || tell "Signed and out" "${OUT%,}"$'\n'"Apps and servers can take it now." '[]' || true; fi
+[ -z "$AUTO" ] || page || true
 if [ -n "${NEW:-}" ] && [ -x "$UPDATE" ]; then say "This server"; rm -rf "${WORK:?}"; "$UPDATE" 9>&-; fi
