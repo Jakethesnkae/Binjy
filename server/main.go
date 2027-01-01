@@ -67,6 +67,8 @@ type App struct {
 	quick      map[string]*quickCode
 	tokens     tokens // of the trackers
 	keys       keys   // for them, on a server of your own
+	joins      joins
+	anime      animeList
 	visitors   visitors
 	local      *local    // inside an app: instead of the sign-in service
 	casts      *casts    // inside an app: the TVs at home
@@ -109,7 +111,7 @@ func (a *App) user(r *http.Request) (*User, error) {
 				if c.Own {
 					u.seerr = &c
 				}
-			case "metadb", "trakt", "simkl", "mdblist":
+			case "metadb", "trakt", "simkl", "mdblist", "anilist":
 				if c.Own {
 					u.trackers.all = append(u.trackers.all, &c)
 				}

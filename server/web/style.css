@@ -215,3 +215,4 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 /* ---- trackers */
 svg.qr{display:block;width:min(15rem,60vw);height:auto;aspect-ratio:1;stroke:none;border-radius:16px;background:#fff;fill:#000}.lobby.typed.scan{grid-template-columns:auto 1fr;max-width:46rem;align-items:center;gap:2.4rem;text-align:start;justify-items:start}.lobby.typed.scan>div{display:grid;gap:1.1rem;justify-items:start}.lobby.typed.scan>div>*{margin:0}.scan .code{white-space:nowrap}@media(max-width:46rem){.lobby.typed.scan{grid-template-columns:1fr;justify-items:center;text-align:center}.lobby.typed.scan>div{justify-items:center}}
 details.other{max-width:30rem;margin:2.4rem auto 0}details.other summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--dim)}
+#joining .code{margin:.2rem 0 1rem;font-size:2.3rem;font-weight:700;letter-spacing:.08em}

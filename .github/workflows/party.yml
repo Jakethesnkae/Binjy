@@ -23,3 +23,4 @@ jobs:
           python3 test/plex.py
           python3 test/extras.py
           RELAY=$(go env GOPATH)/bin/owp-relay python3 test/party.py
+          npm ci --prefix auth && python3 test/join.py

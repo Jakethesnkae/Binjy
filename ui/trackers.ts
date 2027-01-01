@@ -5,6 +5,7 @@ const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: 
   trakt: {name: "Trakt", sub: "Movies and shows. A free account can only have one app"},
   simkl: {name: "Simkl", sub: "Movies, shows and anime"},
   mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
+  anilist: {name: "AniList", sub: "Anime"},
 }
 SETTINGS.services = async () => {
   const [all, discord] = await Promise.all([api<Tracker[]>("/api/trackers").catch(async e => {
@@ -32,10 +33,12 @@ async function joinTracker(t: Tracker) {
   if (!t.code) return onlyKey()
   let got: {key: string, code: string, url: string, link?: string}
   try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
-  const link = got.link ?? got.url
+  // Trakt and Simkl fill in a code that's in the address. For the others the button copies it.
+  const link = got.link && got.link !== got.url ? got.link : ["trakt", "simkl"].includes(t.type) ? `${got.url}/${got.code}` : got.url
+  const copy = () => { if (link === got.url) navigator.clipboard?.writeText(got.code).then(() => toast("The code is copied. Paste it there"), () => {}) }
   const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once you've allowed it there")
   show(top, el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
-    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [opensAt(link, `Open ${name}`)]), says)),
+    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [Object.assign(opensAt(link, `Open ${name}`), {onclick: copy})]), says)),
     ...(key ? [el("details", {className: "other"}, el("summary", {}, "Use a key instead"), ...withKey())] : []))
   for (const until = Date.now() + 14 * 60e3; Date.now() < until;) {
     await new Promise(ok => setTimeout(ok, 5000))
@@ -63,7 +66,7 @@ if (OWN?.discord) for (const e of ["playing", "pause", "seeked", "ended", "empti
 
 /** For the owner: the ids that Mizly has as an app at each of them. */
 function serviceKeys(has: Record<string, string>, save: (s: Record<string, {id: string}>) => Promise<unknown>) {
-  const WHERE: Record<string, [string, string]> = {trakt: ["https://app.trakt.tv/settings/apps", "Redirect address: https://app.mizly.org/connected"], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices"], mdblist: ["https://mdblist.com/developer/", "A Device Code App"],
+  const WHERE: Record<string, [string, string]> = {trakt: ["https://app.trakt.tv/settings/apps", "Redirect address: https://app.mizly.org/connected"], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices"], mdblist: ["https://mdblist.com/developer/", "A Device Code App"], anilist: ["https://anilist.co/settings/developer", "Redirect URL: https://app.mizly.org/connected. Only the ID, not the secret"],
     discord: ["https://discord.com/developers/applications", "What Discord calls the Application ID, for the apps on computers"]}, nameOf = (type: string) => TRACKERS[type]?.name ?? "Discord"
   const rows = Object.entries(WHERE).map(([type, [href, help]]) => ({type, href, id: field(nameOf(type) + " client ID", {value: has[type] ?? "", autocomplete: "off", required: false}, help)}))
   sheet("Trackers", el("p", {}, "Make Mizly known as an app at each of them, and fill in what they give you. The apps for phones, TVs and computers ask this Mizly for them. These IDs aren't secret, and Mizly needs no secrets here."),

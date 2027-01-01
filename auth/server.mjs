@@ -135,8 +135,8 @@ const role = person => one("SELECT role FROM user WHERE id = ?", person)?.role
 const mayChange = (person, other) => ({owner: ["admin", "member"], admin: ["member"]})[role(person)]?.includes(role(other)) ?? false
 const people = () => ({
   people: all(`SELECT id, name, email, role, createdAt AS joined, (SELECT MAX(updatedAt) FROM session WHERE userId = user.id) AS seen,
-    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS servers,
-    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
+    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist', 'anilist')) AS servers,
+    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist', 'anilist')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
   invites: all("SELECT id, note FROM invite WHERE expires > ? AND role = 'member' ORDER BY expires", Date.now()),
 })
 const settings = person => {
@@ -144,7 +144,7 @@ const settings = person => {
   const google = setting("google"), m = setting("mail")
   return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, services: Object.fromEntries(Object.entries(setting("services") ?? {}).map(([k, v]) => [k, v.id])), google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
-const SERVICES = ["trakt", "simkl", "mdblist", "discord"]   // where Mizly is known as an app
+const SERVICES = ["trakt", "simkl", "mdblist", "anilist", "discord"]   // where Mizly is known as an app
 const text = (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : ""
 
 const internal = {
