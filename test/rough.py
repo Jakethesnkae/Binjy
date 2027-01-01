@@ -83,9 +83,9 @@ try:
         if step('2 a skip while it is gone'):
             film();den.set('cut');js('seekTo(300),0');page.wait_for_timeout(4000);print('   ',says());den.set('fine');goes_on('goes on from where they skipped to',300,25)
         if step('3 a minute without'):
-            film();js('seekTo(200),0');until(lambda:js('video.currentTime>201'),9);den.set('cut');page.wait_for_timeout(60000);s=says();ok('it says so',"Connection lost" in s['says'] and s['busy'],s);den.set('fine');goes_on('goes on by itself',200,45)
+            film();js('seekTo(200),0');until(lambda:js('video.currentTime>201'),9);den.set('cut');page.wait_for_timeout(60000);s=says();ok('it says so',"Connection lost" in s['says'] and s['busy'],s);den.set('fine');goes_on('Reconnecting automatically',200,45)
         if step('4 the connection goes silent'):
-            film();js('seekTo(150),0');until(lambda:js('video.currentTime>151'),9);den.set('silent');page.wait_for_timeout(8000);den.set('fine');goes_on('goes on by itself',js('video.currentTime')+12,90)
+            film();js('seekTo(150),0');until(lambda:js('video.currentTime>151'),9);den.set('silent');page.wait_for_timeout(8000);den.set('fine');goes_on('Reconnecting automatically',js('video.currentTime')+12,90)
         if step('5 paused on purpose'):
             film();js('video.pause(),0');den.set('cut');js('seekTo(100),0');page.wait_for_timeout(5000);den.set('fine');ok('is back',until(lambda:js('video.readyState>2&&video.currentTime>99'),40),says());ok('and still paused',js('video.paused'))
         if step('6 one of two servers is silent'):

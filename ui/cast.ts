@@ -36,8 +36,8 @@ function castMenu() {
     const key = JSON.stringify([casts.map(c => [c.id, c.name, c.state?.title, c.taken]), starting, performance.now() - began > 5000])
     if (key === drawn) return
     drawn = key
-    list.replaceChildren(...(native()?.airplay ? [line({lead: pic("cast"), title: "AirPlay", sub: "Apple TV and TVs that know AirPlay", onclick: () => { menu.close(); native()!.airplay!() }})] : []),
-      ...casts.map(c => line({lead: pic("cast"), title: c.name, sub: c.id === starting ? "Starting…" : c.state ? `Playing ${c.state.title}` : c.taken ? "Someone else is watching there" : c.how === "chromecast" ? "Chromecast" : "TV on your network", onclick: () => {
+    list.replaceChildren(...(native()?.airplay ? [line({lead: pic("cast"), title: "AirPlay", sub: "Apple TV and AirPlay TVs", onclick: () => { menu.close(); native()!.airplay!() }})] : []),
+      ...casts.map(c => line({lead: pic("cast"), title: c.name, sub: c.id === starting ? "Starting…" : c.state ? `Playing ${c.state.title}` : c.taken ? "In use by someone else" : c.how === "chromecast" ? "Chromecast" : "TV on your network", onclick: () => {
         if (starting) return
         starting = c.id; redrawCasts?.()
         castTo(c).then(() => menu.close(), e => { starting = ""; redrawCasts?.(); note.textContent = reason(e) })

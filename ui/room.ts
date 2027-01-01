@@ -98,7 +98,7 @@ function dress() {
   box.classList.toggle("watcher", !host && !everyone)
   const left = next ? Math.max(0, Math.ceil((next.at - serverNow()) / 1000)) : 0
   $("people").replaceChildren(...(next ? [`Up next in ${left} s: ${next.title}`, ...(host ? [el("button", {onclick: () => act("stay")}, "Stay here")] : [])]
-    : [r.refused ? "Press play to join in" : missing.length && !(missing.length === 1 && people.length === 1) ? `Waiting for ${missing.join(", ")}` : `${people.length} watching${!host && !everyone ? `. ${people.find(p => p.host)?.name ?? "The host"} has the remote` : ""}`]))
+    : [r.refused ? "Press play to join" : missing.length && !(missing.length === 1 && people.length === 1) ? `Waiting for ${missing.join(", ")}` : `${people.length} watching${!host && !everyone ? `. ${people.find(p => p.host)?.name ?? "The host"} has the remote` : ""}`]))
   if (next) wake()
 }
 const start = () => video.play().then(() => { if (room) room.refused = false }, e => { if (room && e.name === "NotAllowedError") { room.refused = true; dress(); state(); wake() } })
@@ -180,7 +180,7 @@ function lobby() {
     el("div", {className: "acts"}, host ? el("button", {className: "main", onclick: () => act("start")}, icon("play"), "Start") : el("button", {className: me.ready ? "" : "main", ariaPressed: String(me.ready), onclick: () => act("ready", {on: !me.ready})}, me.ready ? "Not ready yet" : "I'm ready"),
       el("button", {onclick: invite}, icon("link"), "Invite"), ...(host ? [el("a", {className: "plain", href: "#/"}, "Choose something else"), el("button", {onclick: withCode}, "Use a room code")] : [])))),
     el("section", {className: "crowd"}, el("h2", {}, people.length === 1 ? "Just you so far" : `${people.length} here`), group(...people.map(p => line({lead: avatar(p.name), title: p.you ? `${p.name} (you)` : p.name, sub: p.host ? "Host" : p.ready ? "Ready" : "Not ready yet"})),
-      ...(host ? [option("Everyone has the remote", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: everyone, onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
+      ...(host ? [option("Everyone can control playback", "Off: only you can play, pause and skip", el("input", {type: "checkbox", role: "switch", checked: everyone, onchange: e => act("everyone", {on: e.target.checked})}))] : []))))
 }
 /** For friends without an account here: the same title in a room with a code. */
 async function withCode() {

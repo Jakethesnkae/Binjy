@@ -22,7 +22,7 @@ function readable(t: Theme): Theme {
 }
 function themeOf(id?: string): Theme | undefined {
   if (id && Object.hasOwn(THEMES, id)) return THEMES[id]
-  if (id && OWN_THEME.test(id)) { const [ground, main] = id.split(","); return readable({name: "Your own", ground, main}) }
+  if (id && OWN_THEME.test(id)) { const [ground, main] = id.split(","); return readable({name: "Custom", ground, main}) }
 }
 const skyOf = ({sky: [a, b]}: {sky: [string, string]}) => `radial-gradient(75% 65% at 100% 0%,${a}8c,transparent),radial-gradient(70% 60% at 0% 100%,${b}80,transparent)`
 function wearTheme(id?: string) {
@@ -34,15 +34,15 @@ function wearTheme(id?: string) {
 }
 // ---------- less blue light
 const WARM_WHEN: [string, string][] = [["", "Off"], ["evening", "8 PM to 6 AM"], ["on", "Always"]]
-const WARMTHS: Record<number, [string, string]> = {1: ["Gentle", "#ffe4c4"], 2: ["Warm", "#ffcb94"], 3: ["Very warm", "#ffab5e"]}
+const WARMTHS: Record<number, [string, string]> = {1: ["Mild", "#ffe4c4"], 2: ["Warm", "#ffcb94"], 3: ["Very warm", "#ffab5e"]}
 function wearWarm() {
   const hour = new Date().getHours(), on = prefs.warm === "on" || prefs.warm === "evening" && (hour >= 20 || hour < 6), root = document.documentElement
   if (on) { root.style.setProperty("--warm", WARMTHS[prefs.warmth ?? 2][1]); root.dataset.warm = "" } else delete root.dataset.warm
 }
 setInterval(wearWarm, 60000)
 const warmOptions = () => [
-  option("Less blue light", OWN ? "Warmer colors for the evening. Films in this app keep theirs" : "Warmer colors for the evening, also over films", el("select", {className: "set", onchange: e => { setPref("warm", e.target.value) }}, ...WARM_WHEN.map(([value, text]) => el("option", {value, selected: (prefs.warm ?? "") === value}, text)))),
-  option("How warm", "", el("select", {className: "set", onchange: e => { setPref("warmth", +e.target.value) }}, ...Object.entries(WARMTHS).map(([value, [text]]) => el("option", {value, selected: (prefs.warmth ?? 2) === +value}, text))))]
+  option("Blue light filter", OWN ? "Warmer colors in the evening. Video in this app isn't changed" : "Warmer colors in the evening, also over video", el("select", {className: "set", onchange: e => { setPref("warm", e.target.value) }}, ...WARM_WHEN.map(([value, text]) => el("option", {value, selected: (prefs.warm ?? "") === value}, text)))),
+  option("Warmth", "", el("select", {className: "set", onchange: e => { setPref("warmth", +e.target.value) }}, ...Object.entries(WARMTHS).map(([value, [text]]) => el("option", {value, selected: (prefs.warmth ?? 2) === +value}, text))))]
 // ---------- styles
 const STYLES: Record<string, string> = {soft: "Soft", sharp: "Sharp", bubble: "Bubble", glass: "Glass", lines: "Lines"}
 const wearStyle = () => { const s = prefs.style; s && s !== "soft" && Object.hasOwn(STYLES, s) ? document.documentElement.dataset.style = s : delete document.documentElement.dataset.style }
@@ -61,9 +61,9 @@ SETTINGS.themes = () => {
   const {list, draw} = themeList()
   const wear = () => { setPref("theme", ground.value + "," + main_.value); code.input.value = prefs.theme!; draw() }
   const ground = el("input", {type: "color", className: "set", value: g, oninput: wear}), main_ = el("input", {type: "color", className: "set", value: m, oninput: wear})
-  const code = field("Theme code", {value: OWN_THEME.test(prefs.theme ?? "") ? prefs.theme : "", placeholder: "#12161f,#7cc7ff", autocapitalize: "none", spellcheck: false, required: false}, "Send this to a friend, or enter the one they sent you")
+  const code = field("Theme code", {value: OWN_THEME.test(prefs.theme ?? "") ? prefs.theme : "", placeholder: "#12161f,#7cc7ff", autocapitalize: "none", spellcheck: false, required: false}, "Share this code, or enter one from a friend")
   draw()
-  return () => show(bar("Themes", "#/settings/appearance"), el("h2", {}, "Style"), styleList(), el("h2", {}, "Colors"), list, el("h2", {}, "Make your own"), group(option("Background", "Stays dark, because the words are white", ground), option("Buttons and highlights", "", main_)),
-    form([code], "Use this code", async () => { const c = code.input.value.trim().toLowerCase().replace(/\s/g, ""); if (!OWN_THEME.test(c)) throw Error("A theme code looks like #12161f,#7cc7ff"); setPref("theme", c); [ground.value, main_.value] = c.split(","); draw(); toast("Your new theme is on") }))
+  return () => show(bar("Themes", "#/settings/appearance"), el("h2", {}, "Style"), styleList(), el("h2", {}, "Colors"), list, el("h2", {}, "Create your own"), group(option("Background", "Always dark, so text stays readable", ground), option("Accent color", "", main_)),
+    form([code], "Use this code", async () => { const c = code.input.value.trim().toLowerCase().replace(/\s/g, ""); if (!OWN_THEME.test(c)) throw Error("A theme code looks like #12161f,#7cc7ff"); setPref("theme", c); [ground.value, main_.value] = c.split(","); draw(); toast("Theme applied") }))
 }
 applyPrefs()   // the first time, as the last script that it needs is here now

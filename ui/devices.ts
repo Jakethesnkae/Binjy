@@ -156,7 +156,7 @@ function devicesMenu() {
     const row = (d: {name: string, kind: Kind_}, sub: string, checked: boolean, flip: (on: boolean) => void) => { const r = option(d.name, sub, el("input", {type: "checkbox", role: "switch", checked, onchange: e => flip(e.target.checked)})); r.prepend(el("i", {className: "pic"}, icon(icons[d.kind]))); return r }
     const idle = all.filter(d => d.kind === "tv" && !d.state && !wanted.has(d.id)), here = all.filter(on), start = (to: Device[]) => { to.forEach(d => { wanted.add(d.id); setTimeout(() => { wanted.delete(d.id); redraw() }, 25000) }); startOn(to); redraw() }
     list.replaceChildren(row({name: deviceName(), kind: SCREEN}, "This device", true, () => { menu.close(); closePlayer(); drawDevices() }),
-      ...all.map(d => row(d, on(d) ? "Playing along" : wanted.has(d.id) ? "Starting…" : d.state ? `Playing ${d.state.title}` : "Ready", on(d) || wanted.has(d.id), yes => { if (yes) start([d]); else { wanted.delete(d.id); tellTo([d], {do: "stop"}) } })))
+      ...all.map(d => row(d, on(d) ? "Playing in sync" : wanted.has(d.id) ? "Starting…" : d.state ? `Playing ${d.state.title}` : "Ready", on(d) || wanted.has(d.id), yes => { if (yes) start([d]); else { wanted.delete(d.id); tellTo([d], {do: "stop"}) } })))
     more.replaceChildren(
       ...(idle.length && all.filter(d => d.kind === "tv").length > 1 ? [el("button", {type: "button", className: "main", onclick: () => start(idle)}, "Play on all TVs")] : []),
       ...groups.map((g, n) => el("div", {className: "pair"}, el("button", {type: "button", onclick: () => start(all.filter(d => g.ids.includes(d.id) && !on(d)))}, icon("people"), g.name),
