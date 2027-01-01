@@ -646,7 +646,20 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       real.then(draw => { if (mine === visit) draw() }, e => { if (mine === visit) fail(e) })
     }
   },
-  settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
+  // Where there's place, the sections stay at the side and the chosen one opens next to them.
+  async settings(name) {
+    if (me?.kids) return kidsPage()
+    if (!sides.matches) return (SETTINGS[name] ?? SETTINGS.menu)()
+    const [draw, lines] = await Promise.all([(SETTINGS[name] ?? SETTINGS.general)(), sections()])
+    return draw && (() => {
+      const old = main.querySelector(".sections"), from = old?.scrollTop ?? 0, held = old?.contains(document.activeElement)
+      draw()
+      const up = main.querySelector<HTMLAnchorElement>(".titlebar a")?.hash, here = [location.hash, up, "#/settings/general"]
+      const side = el("nav", {className: "sections", ariaLabel: "Settings"}, el("h1", {}, "Settings"), ...lines), all = [...side.querySelectorAll("a")], now = here.map(h => all.find(a => a.hash === h)).find(a => a)
+      main.replaceChildren(side, el("div", {className: "section"}, ...main.childNodes))
+      now?.setAttribute("aria-current", "page"); side.scrollTop = from; if (held) now?.focus({preventScroll: true})
+    })
+  },
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
     if (kind in KINDS) return () => connectForm(kind as ServerType, key)
@@ -979,25 +992,28 @@ function backFromPlex(page: string) {
   sessionStorage.removeItem("plex-for")
   return left
 }
+const sides = matchMedia("(min-width:900px)")
+sides.addEventListener("change", () => { if (document.body.dataset.page === "settings" && !document.querySelector("dialog[open]")) void route() })   // a window that got narrower or wider
+/** Everything there is to set, as a list of what it opens. */
+async function sections(): Promise<Kid[]> {
+  const {name, email} = me!
+  const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
+  const hidden = home ? home.libraries.length - myLibraries().length : 0
+  return [...expired(home?.errors ?? []),
+    group(line({lead: pic("settings"), title: "General", sub: "Start page", href: "#/settings/general"}),
+      line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
+      line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
+      line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
+      ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Movies and episodes saved on this device", href: "#/settings/downloads"})] : [])),
+    el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
+      ...(me!.kids ? [] : [line({lead: pic("link"), title: "Services", sub: [...servers.connections.flatMap(c => TRACKERS[c.type]?.name ?? []), ...(seerr?.id ? ["Seerr"] : [])].join(", ") || "Trackers, requests, a calendar and more", href: "#/settings/services"})])),
+    el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "Enter a friend's room code", href: "#/party"})),
+    ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add a profile for each person", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
+      ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
+    ...moreSettings(), ...appLine(), aboutLine()]
+}
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
-  async menu() {
-    const {name, email} = me!
-    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
-    const hidden = home ? home.libraries.length - myLibraries().length : 0
-    return () => show(el("h1", {}, "Settings"),
-      ...expired(home?.errors ?? []),
-      group(line({lead: pic("settings"), title: "General", sub: "Start page", href: "#/settings/general"}),
-        line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
-        line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
-        line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
-        ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Movies and episodes saved on this device", href: "#/settings/downloads"})] : [])),
-      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
-        ...(me!.kids ? [] : [line({lead: pic("link"), title: "Services", sub: [...servers.connections.flatMap(c => TRACKERS[c.type]?.name ?? []), ...(seerr?.id ? ["Seerr"] : [])].join(", ") || "Trackers, requests, a calendar and more", href: "#/settings/services"})])),
-      el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "Enter a friend's room code", href: "#/party"})),
-      ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add a profile for each person", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
-      ...moreSettings(), ...appLine(), aboutLine())
-  },
+  async menu() { const lines = await sections(); return () => show(el("h1", {}, "Settings"), ...lines) },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     line({title: "Theme and style", sub: [(themeOf(prefs.theme) ?? THEMES.charcoal).name, STYLES[prefs.style ?? "soft"]].filter(Boolean).join(", "), href: "#/settings/themes"}),
     line({title: "Menu", sub: "Position, style and buttons", href: "#/settings/buttons"}), line({title: "Home page", sub: "Banner, rows and posters", href: "#/settings/home"}), line({title: "Titles and text", sub: "Text size and title pages", href: "#/settings/titles"}),

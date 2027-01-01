@@ -34,6 +34,9 @@ function steer([x, y]: Way) {
     const far = (rail(n) ? 1e5 : 0) + along + aside * 2 + (x ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left)) / 10
     if (far < least) { least = far; best = n }
   }
+  const side = x ? main.querySelector<HTMLElement>(".sections [aria-current]") : null   // in Settings: from the sections into the chosen one, and back
+  if (side && x > 0 && from.closest(".sections") && !best?.closest(".section")) best = [...main.querySelectorAll<HTMLElement>(".section :is(a, button, input, select)")].find(n => n.checkVisibility())
+  if (side && x < 0 && best?.closest(".sections")) best = side
   if (!best) { if (y && !front.isConnected) scrollBy({top: y * innerHeight / 2, behavior: "smooth"}); return }
   if (onTop && rail(best) && !rail(from)) best = document.querySelector<HTMLElement>("#side [aria-current]") ?? best   // into the menu where they are
   best.focus({preventScroll: true})
