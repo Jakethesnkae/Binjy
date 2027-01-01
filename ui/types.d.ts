@@ -16,7 +16,7 @@ type Problem = {server: string, error: string, expired?: ServerType, at?: string
 type Home = {libraries: Library[], rows: Shelf[], errors: Problem[], servers: number}
 type Watching = Card & {user: string, device: string, paused: boolean}
 
-type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
+type Prefs = {theme?: string, poster?: number, posterTV?: number, posterPhone?: number, textTV?: number, textPhone?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean, saver?: boolean, lang?: string, warm?: string, warmth?: number,
   back?: number, ahead?: number, rewind?: number, nextIn?: number, skipCredits?: boolean, sleep?: number, keepSpeed?: boolean, speed?: number, style?: string, welcomed?: boolean,
   nav?: string, navLook?: string, navNames?: boolean, navOff?: string[], surprise?: boolean, rows?: string, hero?: boolean, again?: number, pauseText?: boolean, wheel?: string, names?: boolean, sideways?: boolean, labels?: boolean, searchTab?: boolean, scene?: string, text?: number, motion?: string, side?: string, navOrder?: string[], rowOrder?: string[], rowsOff?: string[]}   // nextIn: seconds until the next episode, -1 for never; sleep: minutes
