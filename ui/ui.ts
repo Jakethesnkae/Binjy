@@ -269,22 +269,34 @@ function featured(items: Card[], first?: Item) {
 const LANGUAGES: Record<string, string> = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
 const speaks = (track: Track, want: string) => (({fra: "fre", deu: "ger", zho: "chi"} as Record<string, string>)[track.lang] ?? track.lang) === want
 const preferred = (tracks: Track[], want?: string) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
-const usualTracks = (i: Item): Tracks => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
+/** What somebody chose by hand for a show, on this device. Its other episodes have that too, also next week. */
+type Chosen = {audio?: Pick<Track, "lang" | "label">, sub?: Pick<Track, "lang" | "label"> | null}
+const chosen = (): Record<string, Chosen> => { try { return JSON.parse(store.get("chosen")!) ?? {} } catch { return {} } }
+function rememberTracks(i: Item, now: Partial<Tracks>) {
+  if (i.kind !== "episode") return
+  const key = i.title.toLowerCase(), {[key]: was, ...rest} = chosen(), words = (all: Track[], id?: string | null) => { const t = all.find(t => t.id === id); return t && {lang: t.lang, label: t.label} }
+  const next: Chosen = {...was, ...(now.audio && {audio: words(i.audio, now.audio)}), ...(now.sub !== undefined && {sub: words(i.subs, now.sub) ?? null})}
+  store.set("chosen", JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-200), [key, next]])))
+}
+function usualTracks(i: Item): Tracks {
+  const mine = i.kind === "episode" ? chosen()[i.title.toLowerCase()] : undefined, again = (all: Track[], t?: Chosen["sub"]) => t && (all.find(x => x.label === t.label) ?? all.find(x => x.lang === t.lang))
+  return {audio: (i.audio.length > 1 && (again(i.audio, mine?.audio) ?? preferred(i.audio, prefs.audio))?.id) || null, sub: mine?.sub === null ? null : (again(i.subs, mine?.sub) ?? preferred(i.subs, prefs.subs))?.id ?? null}
+}
 const titleOf = (i: Item) => [i.title, i.code, i.sub].filter(Boolean).join("  ")
 function controls(i: Item, chooseTracks?: boolean) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
-  const pick = (label: string, tracks: Track[], want?: string, none?: boolean) => {
-    const chosen = preferred(tracks, want)
+  const usually = usualTracks(i), pick = (label: string, tracks: Track[], want: string | null, none?: boolean) => {
+    const chosen = tracks.find(t => t.id === want) ?? (none ? undefined : tracks.find(t => t.default))
     return el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
   }
-  const audio = pick("Audio", i.audio, prefs.audio), sub = pick("Subtitles", i.subs, prefs.subs, true)
+  const audio = pick("Audio", i.audio, usually.audio), sub = pick("Subtitles", i.subs, usually.sub, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = titleOf(i)
   if (chooseTracks) {
     const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice(), early(at)) }, 250)
     // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
     const usual = () => !audio.value || audio.value === (i.audio.find(t => t.default) ?? i.audio[0])?.id
-    audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
+    audio.onchange = sub.onchange = e => { rememberTracks(i, e.target === audio ? {audio: audio.value} : {sub: sub.value || null}); usual() ? soon() : unprepare() }
     if (usual()) soon()
   }
   const play = el("button", {className: "main"}), again = round("again", "Restart")
