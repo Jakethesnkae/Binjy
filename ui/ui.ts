@@ -512,6 +512,9 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       more.hidden = !d.more; none.hidden = !!books.out.length || !look.genre && !look.unseen
     }
     more.onclick = () => load().catch(fail)
+    // More come by themselves before someone gets there. Watching again each time also goes on when a page of titles doesn't fill the screen.
+    const ahead = new IntersectionObserver(([e]) => { if (e.isIntersecting && !more.disabled && !more.hidden) load().then(() => { ahead.unobserve(more); if (more.isConnected) ahead.observe(more) }, () => {}) }, {rootMargin: "1500px"})
+    ahead.observe(more)
     const [genres] = await Promise.all([genresOf(mine), load()])
     const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail) }
     const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
@@ -1071,9 +1074,10 @@ async function route() {
       scrollTo(0, 0); main.scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
-    "startViewTransition" in document && !calm.matches && !mini ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
+    "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
+let drawn = 0   // pages so far. The first one has nothing to fade from and would only show later, and a very long one takes too long to copy
 addEventListener("hashchange", route)
 addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); void Promise.race([speak().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]).then(() => route()) })

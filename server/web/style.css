@@ -5,7 +5,7 @@
 /* Room for the phone's own bars. The app already leaves it, so there it would come twice. */
 :root{--low:env(safe-area-inset-bottom,0px);--high:env(safe-area-inset-top,0px)}[data-app]{--low:0px;--high:0px}
 :root{--round:1;--ground:#101012;--rail:#0a0a0c;--main:#fff;--on:#000}
-:root{--s1:color-mix(in srgb,var(--ground),#fff 6%);--s2:color-mix(in srgb,var(--ground),#fff 12%);--dim:#adadb3;--bad:#ffb38a;--pad:18px;--top:30px;--poster:124px;transition:--glow .7s,--tint .7s}
+:root{--s1:color-mix(in srgb,var(--ground),#fff 6%);--s2:color-mix(in srgb,var(--ground),#fff 12%);--dim:#adadb3;--bad:#ffb38a;--pad:18px;--top:30px;--poster:124px}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html{background:var(--ground);scrollbar-color:#4a4a50 var(--ground)}
 body{margin:0;min-height:100vh;min-height:100dvh;background:var(--ground);color:#fff;font:1rem/1.5 Host,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -32,7 +32,8 @@ main{padding:var(--top) var(--pad) 6.5rem}
 main>h1{margin:.4rem 0 1.5rem}main>h2{margin:2.3rem 0 .8rem}main>.bad{margin:1rem 0}
 
 /* ---- the big picture */
-.hero{position:relative;isolation:isolate;margin:calc(var(--top)*-1) calc(var(--pad)*-1) 0;background:radial-gradient(130% 70% at 50% 35%,var(--glow),transparent 75%)}
+/* It fades here and not on the whole page, or a browser works out every element again on each frame. */
+.hero{transition:--glow .7s;position:relative;isolation:isolate;margin:calc(var(--top)*-1) calc(var(--pad)*-1) 0;background:radial-gradient(130% 70% at 50% 35%,var(--glow),transparent 75%)}
 .words{display:grid;justify-items:center;text-align:center;align-content:end;min-height:min(76vh,38rem);padding:0 var(--pad) 1rem}
 .scene{position:absolute;z-index:-1;inset:0;width:100%;height:min(66vh,33rem);object-fit:cover;-webkit-mask:linear-gradient(#000 45%,transparent);mask:linear-gradient(#000 45%,transparent);animation:appear .7s}@keyframes appear{from{opacity:0}}
 .scene.soft{filter:blur(24px) saturate(1.3)}
