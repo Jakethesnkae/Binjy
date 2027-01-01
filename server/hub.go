@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -154,16 +155,81 @@ func tag(a Adapter, cards []Card) []Card {
 	return cards
 }
 
-func (all sources) Home(ctx context.Context) object {
-	type part struct {
-		libraries []Library
-		rows      []Row
-		problems  []Problem
+// homePart is what one server has for Home.
+type homePart struct {
+	libraries []Library
+	rows      []Row
+	problems  []Problem
+	at        time.Time
+}
+
+// homeParts has what each server had for somebody the last time, for when it's slow.
+var homeParts struct {
+	sync.Mutex
+	all map[string]homePart
+}
+
+const homePatience, homeKept = 2500 * time.Millisecond, time.Hour
+
+// inTime gives what the server had last time if it takes long to answer now. The new answer is there for the next time.
+func inTime(a Adapter, run func(context.Context) (homePart, error)) func(context.Context) (homePart, error) {
+	c := a.Conn()
+	key := strings.Join([]string{c.ID, c.URL, c.UserID, c.Token}, " ")
+	if k, ok := a.(*forKids); ok {
+		key += " kids " + strconv.Itoa(k.most)
 	}
+	return func(ctx context.Context) (homePart, error) {
+		homeParts.Lock()
+		last, known := homeParts.all[key]
+		homeParts.Unlock()
+		known = known && time.Since(last.at) < homeKept
+		type answer struct {
+			part homePart
+			err  error
+		}
+		done := make(chan answer, 1)
+		cancel := func() {}
+		if known { // it may take its time, without anybody waiting
+			ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		}
+		go func() {
+			defer cancel()
+			defer func() {
+				if e := recover(); e != nil {
+					log.Printf("%v\n%s", e, debug.Stack())
+					done <- answer{err: errors.New("crashed")}
+				}
+			}()
+			got, err := run(ctx)
+			if err == nil && len(got.problems) == 0 {
+				got.at = time.Now()
+				homeParts.Lock()
+				if homeParts.all == nil || len(homeParts.all) > 500 {
+					homeParts.all = map[string]homePart{}
+				}
+				homeParts.all[key] = got
+				homeParts.Unlock()
+			}
+			done <- answer{got, err}
+		}()
+		if !known {
+			got := <-done
+			return got.part, got.err
+		}
+		select {
+		case got := <-done:
+			return got.part, got.err
+		case <-time.After(homePatience):
+			return last, nil
+		}
+	}
+}
+
+func (all sources) Home(ctx context.Context) object {
 	// Each server goes through both rounds by itself, so one that doesn't answer takes no time from the others.
-	var ask []job[part]
+	var ask []job[homePart]
 	for _, a := range all {
-		ask = append(ask, job[part]{a, func(ctx context.Context) (part, error) {
+		ask = append(ask, job[homePart]{a, inTime(a, func(ctx context.Context) (homePart, error) {
 			_, isPlex := a.(*Plex)
 			var jobs []job[[]Row]
 			add := func(libraries []Library) {
@@ -180,7 +246,7 @@ func (all sources) Home(ctx context.Context) object {
 			}
 			libraries, err := a.Libraries(ctx)
 			if err != nil {
-				return part{}, err
+				return homePart{}, err
 			}
 			if isPlex {
 				<-early
@@ -192,14 +258,14 @@ func (all sources) Home(ctx context.Context) object {
 			for i := range libraries {
 				libraries[i].Server, libraries[i].ServerName = c.ID, c.Name
 			}
-			got := part{libraries: libraries, problems: problems}
+			got := homePart{libraries: libraries, problems: problems}
 			for _, r := range slices.Concat(groups...) {
 				if len(r.Items) > 0 {
 					got.rows = append(got.rows, Row{r.Title, c.Name, tag(a, r.Items)})
 				}
 			}
 			return got, nil
-		}})
+		})})
 	}
 	found, problems := gather(ctx, ask)
 	libraries, rows := []Library{}, []Row{}
