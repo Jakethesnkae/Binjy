@@ -57,6 +57,12 @@ const dressWords = () => { if (/\+words/.test(navigator.userAgent)) { OWN!.set("
 /** What the performance overlay says about it. Older apps don't tell everything, and what's missing is left out. */
 type Stats = [string, [string, string | number | false | null | undefined][]][]
 let aboutOwn = (): Stats => []
+/** Whether the height of Atmos or DTS:X is heard, as far as the player can know. FFmpeg, in mpv too, decodes only the channels below it. */
+function heights(name = "", codec = "", out: {format?: string, "channel-count"?: number} = {}, decoder = "") {
+  if (!/atmos|dts[:-]?x\b/i.test(name) && !/joc/i.test(codec) || !out.format) return ""
+  const many = out["channel-count"] ?? 0
+  return /^spdif/.test(out.format) ? "Sent to the receiver" : many > 8 ? "Used" : /dolby|joc/i.test(decoder) ? "Up to this device's Dolby decoder" : `Not used, plays as ${({8: "7.1", 6: "5.1", 2: "stereo"} as Record<number, string>)[many] ?? "the other channels"}`
+}
 if (OWN) {
   const s = {src: "", time: 0, at: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null as {code: number, message?: string} | null, loaded: 0, rate: 1, usual: 1, volume: video.volume, muted: video.muted}
   const info: Record<string, any> = {}, say = (...names: string[]) => { for (const n of names) video.dispatchEvent(new Event(n)) }
@@ -152,7 +158,7 @@ if (OWN) {
       ["Video", [["Codec", plain(info["video-codec"]?.split(" ")[0])], ["Resolution", picture.w && `${picture.w} × ${picture.h}`], ["FPS", fps && +fps.toFixed(3)], ["Bitrate", rate(info["video-bitrate"])],
         ["Decoder", EXO ? decoder : decoder && decoder !== "no" ? `Graphics card (${decoder})` : "Processor"], ["Dolby Vision", dolby ? `Profile ${dolby}` : picture.colormatrix === "dolbyvision" && "Yes"]]],
       ["Audio", [["Codec", plain(info["audio-codec-name"])], ["Sample rate", sound.samplerate && `${sound.samplerate / 1000} kHz`], ["Channels", sound["hr-channels"] ?? sound["channel-count"] ?? out["channel-count"]], ["Bitrate", rate(info["audio-bitrate"])],
-        ["Decoder", info["audio-decoder"]], ["Night mode", info.night && "On"], ["Passthrough", out.format && (pass ? "To the receiver as it is" : "No")]]],
+        ["Decoder", info["audio-decoder"]], ["Night mode", info.night && "On"], ["Height channels", heights(heardNow()?.label, info["audio-codec-name"], out, info["audio-decoder"])], ["Passthrough", out.format && (pass ? "To the receiver as it is" : "No")]]],
       ["Color", [["Pixel format", picture["hw-pixelformat"] ?? picture.pixelformat], ["Matrix", picture.colormatrix], ["Primaries", picture.primaries], ["Transfer", picture.gamma],
         ["Shown as", hdr(picture.gamma) && (hdr(info["video-target-params"]?.gamma) ? "HDR" : "Fitted to a normal screen")]]],
       ["HDR", hdr(picture.gamma) ? [["Max luma", nits(picture["max-luma"])], ["Min luma", nits(picture["min-luma"])], ["MaxCLL", nits(picture["max-cll"])], ["MaxFALL", nits(picture["max-fall"])]] : []],
