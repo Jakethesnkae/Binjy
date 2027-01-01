@@ -40,7 +40,8 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Trailers from the media server playing in the banner on Home
 - [x] New episodes of a show downloaded by themselves, and removed once watched
 - [x] Rooms on a Mizly server: chat, reactions, and voting on what to watch
-- [x] Sixteen themes, and your own with a code to share
+- [x] Twenty-six themes, ten of them with colored lights, and your own with a code to share
+- [x] Less blue light in the evening
 - [x] A screensaver on TVs
 - [x] Menus in Spanish, French, German and Portuguese
 
