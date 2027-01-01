@@ -31,9 +31,12 @@ jobs:
           (cd out && sha256sum mizly-* > sums.txt && ls -l)
       - uses: actions/upload-artifact@v7
         with: {name: parts, path: out, retention-days: 7}
+  # Opens Mizly and plays films with it. Every app takes new pages by itself, so a mistake here would reach everyone at once.
+  tests:
+    uses: ./.github/workflows/party.yml
   # On a machine of its own, because it has the key and may publish: nothing that others wrote runs here.
   sign:
-    needs: make
+    needs: [make, tests]
     runs-on: ubuntu-24.04
     permissions: {contents: write}
     steps:

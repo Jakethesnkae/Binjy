@@ -438,6 +438,9 @@ type userError string
 
 func (e userError) Error() string { return string(e) }
 
+// noticeGone finds out within half a minute that a connection is dead, such as after changing from Wi-Fi to mobile data.
+var noticeGone = net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second, Count: 3}
+
 func newClient(dialer *net.Dialer) *http.Client {
 	return &http.Client{
 		Transport: transport(dialer),
@@ -447,10 +450,10 @@ func newClient(dialer *net.Dialer) *http.Client {
 }
 
 var (
-	anywhere = newClient(&net.Dialer{Timeout: 10 * time.Second})
+	anywhere = newClient(&net.Dialer{Timeout: 10 * time.Second, KeepAliveConfig: noticeGone})
 	// outside is for servers that invited people add. Without it, a made-up "server" could make Mizly
 	// read pages from the owner's home network.
-	outside = newClient(&net.Dialer{Timeout: 10 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+	outside = newClient(&net.Dialer{Timeout: 10 * time.Second, KeepAliveConfig: noticeGone, Control: func(_, address string, _ syscall.RawConn) error {
 		ip, err := netip.ParseAddrPort(address)
 		if err != nil || !publicAddress(ip.Addr().Unmap()) {
 			return userError("That address is on a private network. Only the owner can add it first")
@@ -600,6 +603,8 @@ func explain(err error) string {
 		return fmt.Sprintf("The server answered HTTP %d", int(status))
 	case errors.As(err, &syntax), errors.As(err, &kind), errors.Is(err, io.EOF):
 		return "Unexpected answer from the server"
+	case errors.Is(err, syscall.ENOSPC):
+		return "The storage is full, so this couldn't be saved"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "It took too long to answer. Refresh to try again"
 	}

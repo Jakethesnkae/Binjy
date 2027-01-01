@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -115,7 +116,15 @@ func gather[T any](ctx context.Context, jobs []job[T]) ([]T, []Problem) {
 	results, errs := make([]T, len(jobs)), make([]error, len(jobs))
 	var wg sync.WaitGroup
 	for i, j := range jobs {
-		wg.Go(func() { results[i], errs[i] = j.run(ctx) })
+		wg.Go(func() {
+			defer func() { // a mistake with one server must not stop Mizly for everyone
+				if e := recover(); e != nil {
+					log.Printf("%v\n%s", e, debug.Stack())
+					errs[i] = errors.New("crashed")
+				}
+			}()
+			results[i], errs[i] = j.run(ctx)
+		})
 	}
 	wg.Wait()
 	problems := []Problem{}
@@ -146,56 +155,60 @@ func tag(a Adapter, cards []Card) []Card {
 }
 
 func (all sources) Home(ctx context.Context) object {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second) // for both rounds together
-	defer cancel()
-	var ask []job[[]Library]
-	for _, a := range all {
-		ask = append(ask, job[[]Library]{a, a.Libraries})
+	type part struct {
+		libraries []Library
+		rows      []Row
+		problems  []Problem
 	}
-	// Plex makes its rows without knowing the libraries, so it can work on both at once.
-	early := map[Adapter][]RowJob{}
+	// Each server goes through both rounds by itself, so one that doesn't answer takes no time from the others.
+	var ask []job[part]
 	for _, a := range all {
-		if p, ok := a.(*Plex); ok {
-			for _, run := range p.Rows(nil) {
-				started := sync.OnceValues(func() ([]Row, error) { return run(ctx) })
-				go started()
-				early[a] = append(early[a], func(context.Context) ([]Row, error) { return started() })
+		ask = append(ask, job[part]{a, func(ctx context.Context) (part, error) {
+			_, isPlex := a.(*Plex)
+			var jobs []job[[]Row]
+			add := func(libraries []Library) {
+				for _, run := range a.Rows(libraries) {
+					jobs = append(jobs, job[[]Row]{a, run})
+				}
 			}
-		}
+			var groups [][]Row
+			var problems []Problem
+			early := make(chan struct{})
+			if isPlex { // it makes its rows without knowing the libraries, so it can work on both at once
+				add(nil)
+				go func() { defer close(early); groups, problems = gather(ctx, jobs) }()
+			}
+			libraries, err := a.Libraries(ctx)
+			if err != nil {
+				return part{}, err
+			}
+			if isPlex {
+				<-early
+			} else {
+				add(libraries)
+				groups, problems = gather(ctx, jobs)
+			}
+			c := a.Conn()
+			for i := range libraries {
+				libraries[i].Server, libraries[i].ServerName = c.ID, c.Name
+			}
+			got := part{libraries: libraries, problems: problems}
+			for _, r := range slices.Concat(groups...) {
+				if len(r.Items) > 0 {
+					got.rows = append(got.rows, Row{r.Title, c.Name, tag(a, r.Items)})
+				}
+			}
+			return got, nil
+		}})
 	}
 	found, problems := gather(ctx, ask)
-	libraries := []Library{}
-	var rowJobs []job[[]Row]
-	for n, a := range all {
-		c := a.Conn()
-		if slices.ContainsFunc(problems, func(p Problem) bool { return p.id == c.ID }) {
-			continue
-		}
-		for i := range found[n] {
-			found[n][i].Server, found[n][i].ServerName = c.ID, c.Name
-		}
-		libraries = append(libraries, found[n]...)
-		jobs := early[a]
-		if jobs == nil {
-			jobs = a.Rows(found[n])
-		}
-		for _, run := range jobs {
-			rowJobs = append(rowJobs, job[[]Row]{a, run})
-		}
-	}
-	groups, more := gather(ctx, rowJobs)
-	rows := []Row{}
-	for i, group := range groups {
-		a := rowJobs[i].on
-		for _, r := range group {
-			if len(r.Items) > 0 {
-				rows = append(rows, Row{r.Title, a.Conn().Name, tag(a, r.Items)})
-			}
-		}
+	libraries, rows := []Library{}, []Row{}
+	for _, f := range found {
+		libraries, rows, problems = append(libraries, f.libraries...), append(rows, f.rows...), append(problems, f.problems...)
 	}
 	// Everyone's unfinished titles come first, whichever server they are on.
 	slices.SortStableFunc(rows, func(a, b Row) int { return rank(a) - rank(b) })
-	return object{"servers": len(all), "libraries": libraries, "rows": rows, "errors": append(problems, more...)}
+	return object{"servers": len(all), "libraries": libraries, "rows": rows, "errors": problems}
 }
 
 func rank(r Row) int {

@@ -39,6 +39,12 @@ jobs:
             curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/x | tr -d '\r' | grep -x "location: https://app.mizly.org/x"   # the address from before only sends people on
             sudo docker rm -f mizly; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
+          # A new version that doesn't start: the one from before has to come back
+          mkdir /tmp/fake; printf '#!/bin/sh\n[ "$1" = build ] || exec /usr/bin/docker "$@"\nprintf "FROM mizly\\nENTRYPOINT [\\"false\\"]" | /usr/bin/docker build -q -t mizly -\n' > /tmp/fake/docker; chmod +x /tmp/fake/docker; cat /tmp/fake/docker
+          if sudo --preserve-env=MIZLY_REPO,MIZLY_REF,MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE env PATH="/tmp/fake:$PATH" bash < install.sh > /tmp/broken 2>&1; then cat /tmp/broken; exit 1; fi
+          tail -5 /tmp/broken; grep "the one from before is back on" /tmp/broken
+          api sign-in/email -c /tmp/me -d '{"email":"sam@example.com","password":"a long password"}' | grep sam@example.com
+          sudo ls /home/Mizly/backup | tee /tmp/kept; grep -x secret /tmp/kept; grep -E "^mizly-[0-9-]+\.db$" /tmp/kept
           echo "::notice::${{ matrix.where }}: updated in $((SECONDS - first)) s"
       - if: failure()
         run: echo "::error::$({ head -8 /tmp/said; tail -30 /tmp/said; sudo docker logs --tail 8 mizly; sudo docker logs --tail 8 metadb-nginx-1; } 2>&1 | cut -c1-300 | sed ':a;N;$!ba;s/\n/%0A/g')"

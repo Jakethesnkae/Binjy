@@ -21,7 +21,27 @@ To update, run it again. For another address, put it in front of `bash`: `sudo M
 
 ## Backup
 
-`/home/Mizly` holds the accounts, server sign-ins and the key that locks them. Back it up, and keep the backup private.
+`/home/Mizly` holds the accounts, server sign-ins and the key that locks them. Mizly puts a copy of all of it in `/home/Mizly/backup` once a day and before
+each update, and keeps the last seven. **That copy is on the same disk, so get one off the server now and then.** This makes one file to download:
+
+```
+sudo tar czf ~/mizly-backup.tgz -C /home/Mizly backup && sudo chown "$USER" ~/mizly-backup.tgz
+```
+
+Keep it private: whoever has it can use everyone's media server sign-ins.
+
+To go back to a copy, or to move to a new server, run `install.sh` there first and put the file in your own folder. Then, with the day you want:
+
+```
+sudo docker stop mizly
+sudo tar xzf ~/mizly-backup.tgz -C /home/Mizly
+sudo rm -f /home/Mizly/mizly.db-wal /home/Mizly/mizly.db-shm
+sudo install -o 1000 -g 1000 -m 600 /home/Mizly/backup/mizly-2027-01-31.db /home/Mizly/mizly.db
+sudo install -o 1000 -g 1000 -m 600 /home/Mizly/backup/secret /home/Mizly/secret
+sudo docker start mizly
+```
+
+On the server itself, leave out the line with `tar`. If an update doesn't start, `install.sh` turns the version from before back on by itself.
 
 ## Who sees what
 
