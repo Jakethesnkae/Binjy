@@ -37,7 +37,7 @@ type Later struct {
 	Poster string `json:"poster"`
 }
 
-const mostLater = 200 // titles of each list, the newest first
+const mostLater, laterPage = 2000, 200 // titles of each list, the newest first, and how many to ask for at once
 
 // saved lists the favorites on one server.
 func (e *EmbyFamily) saved(ctx context.Context) ([]Card, error) {
@@ -46,20 +46,24 @@ func (e *EmbyFamily) saved(ctx context.Context) ([]Card, error) {
 
 // watchlist reads the account's list and looks for each title on the person's Plex servers.
 func (u *User) watchlist(ctx context.Context) ([]Card, []Later, error) {
-	var got struct {
-		MediaContainer struct {
-			Metadata []struct {
-				plexItem
-				Thumb string
-			}
+	type title struct {
+		plexItem
+		Thumb string
+	}
+	var titles []title
+	for len(titles) < mostLater {
+		var got struct{ MediaContainer struct{ Metadata []title } }
+		err := plexAccount{u.plex}.call(ctx, "GET", plexDiscover+"/library/sections/watchlist/all", url.Values{"sort": {"watchlistedAt:desc"},
+			"X-Plex-Container-Start": {strconv.Itoa(len(titles))}, "X-Plex-Container-Size": {strconv.Itoa(laterPage)}}, &got)
+		if err != nil {
+			return nil, nil, err
+		}
+		page := got.MediaContainer.Metadata
+		titles = append(titles, page...)
+		if len(page) < laterPage {
+			break
 		}
 	}
-	err := plexAccount{u.plex}.call(ctx, "GET", plexDiscover+"/library/sections/watchlist/all", url.Values{"sort": {"watchlistedAt:desc"},
-		"X-Plex-Container-Start": {"0"}, "X-Plex-Container-Size": {strconv.Itoa(mostLater)}}, &got)
-	if err != nil {
-		return nil, nil, err
-	}
-	titles := got.MediaContainer.Metadata
 	found := make([][]Card, len(titles))
 	var wait sync.WaitGroup
 	var mu sync.Mutex

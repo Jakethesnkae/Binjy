@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +13,7 @@ import (
 
 func TestWatchlist(t *testing.T) {
 	saved := map[string]bool{"5d77": true, "gone": true} // on the Plex account
-	favorite, asked := false, []string{}
+	favorite, many, asked := false, false, []string{}
 	plexCom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.Method+" "+r.URL.Path)
 		if r.URL.Path == "/api/v2/resources" {
@@ -34,6 +35,16 @@ func TestWatchlist(t *testing.T) {
 				}
 			}
 			slices.Sort(titles)
+			if many { // the first page is full, and the two from above are on the next
+				if r.URL.Query().Get("X-Plex-Container-Start") == "0" {
+					titles = nil
+					for n := range laterPage {
+						titles = append(titles, fmt.Sprintf(`{"type":"movie","ratingKey":"x%d","guid":"plex://movie/x%d","title":"Film %d"}`, n, n, n))
+					}
+				} else if r.URL.Query().Get("X-Plex-Container-Start") != "200" {
+					t.Error("it goes on at", r.URL.Query().Get("X-Plex-Container-Start"))
+				}
+			}
 			io.WriteString(w, plexBox("Metadata", strings.Join(titles, ",")))
 		case "/actions/addToWatchlist", "/actions/removeFromWatchlist":
 			if r.Method != "PUT" {
@@ -129,6 +140,11 @@ func TestWatchlist(t *testing.T) {
 	if len(d.Items) != 1 || d.Items[0].ID != "7" || d.Items[0].Server != plex || len(d.Missing) != 1 || d.Missing[0] != (Later{"gone", "movie", "Elsewhere", "2020", "https://pictures/x.jpg"}) || d.Account == "" {
 		t.Errorf("%+v", d)
 	}
+	many = true
+	if d := read("/api/watchlist"); len(d.Items) != 1 || len(d.Missing) != laterPage+1 {
+		t.Errorf("a long list has %d and %d", len(d.Items), len(d.Missing))
+	}
+	many = false
 	call(200, "/api/watchlist/drop", object{"id": "gone"})
 	call(400, "/api/watchlist/drop", object{"id": "../x"})
 	call(200, "/api/mark", mark("unsave", plex, "7"))
