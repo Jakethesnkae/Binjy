@@ -1065,7 +1065,16 @@ func (p *Plex) metadata(ctx context.Context, id string) (plexItem, error) {
 	return c.Metadata[0], nil
 }
 
+// asShow is for a title that the page already knows to be a show, so its episodes can be asked for along with the rest.
+func asShow(ctx context.Context) context.Context { return context.WithValue(ctx, showKey{}, true) }
+
+type showKey struct{}
+
 func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
+	episodes := sync.OnceValues(func() (*plexContainer, error) { return p.get(ctx, "/library/metadata/"+id+"/allLeaves", "mizly", nil) })
+	if ctx.Value(showKey{}) != nil {
+		go episodes()
+	}
 	m, err := p.metadata(ctx, id)
 	if err != nil {
 		return nil, err
@@ -1110,7 +1119,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 		}
 	}
 	if m.Type == "show" {
-		c, err := p.get(ctx, "/library/metadata/"+id+"/allLeaves", "mizly", nil)
+		c, err := episodes()
 		if err != nil {
 			return nil, err
 		}
@@ -1795,8 +1804,10 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	if i.CriticRating > 0 {
 		out.Scores = append(out.Scores, Score{"Critics", fmt.Sprintf("%.0f%%", i.CriticRating)})
 	}
-	out.Trailer = e.trailer(ctx, i)
-	e.chapters(ctx, out, i)
+	var wait sync.WaitGroup // all at once, because each is a question of its own
+	wait.Go(func() { out.Trailer = e.trailer(ctx, i) })
+	wait.Go(func() { e.chapters(ctx, out, i) })
+	defer wait.Wait()
 	if out.Kind == "show" {
 		page.Items = nil
 		if err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page); err != nil {

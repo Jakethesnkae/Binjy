@@ -412,7 +412,11 @@ func (a *App) routes() http.Handler {
 			}
 			return nil, err
 		}
-		item, err := on.Item(r.Context(), id)
+		ctx := r.Context()
+		if r.URL.Query().Get("kind") == "show" {
+			ctx = asShow(ctx)
+		}
+		item, err := on.Item(ctx, id)
 		if err != nil {
 			if here := a.shelf.instead(u, on.Conn().ID, id); here != nil { // without internet, or without that server
 				return here, nil

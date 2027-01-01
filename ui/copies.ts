@@ -80,8 +80,8 @@ const codeOf = (e: Episode) => e.season == null || e.episode == null ? "" : `S${
 const sameLength = (a: Item, b: Item) => Math.abs(a.length - b.length) < 120   // another cut has other places
 
 /** A title from the highest server that has it. */
-async function bestCopy(server: string, id: string) {
-  const i = await getItem(server, id).catch(async e => {
+async function bestCopy(server: string, id: string, kind?: string) {
+  const i = await getItem(server, id, kind).catch(async e => {
     for (const c of standIns.get(keyOf({server, id})) ?? []) { const got = await getItem(c.server, c.id).catch(() => null); if (got) return got }
     throw e
   })

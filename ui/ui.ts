@@ -417,7 +417,8 @@ async function askHome() {
 /** Whether this is on a server that they didn't turn off. */
 const isOn = ({server}: {server: string}) => !prefs.off?.includes(server)
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
-const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
+/** The kind, where it's known, lets a show's episodes come sooner. */
+const getItem = (server: string, id: string, kind?: string) => api<Item>("/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}))
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
@@ -501,8 +502,8 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
 }
 type Page = (() => void) | void
 let clicked: Card | null = null   // the poster that leads to the page that is opening
-async function titlePage(server: string, id: string, season?: string): Promise<() => void> {
-  const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
+async function titlePage(server: string, id: string, season?: string, kind?: string): Promise<() => void> {
+  const i = await bestCopy(server, id, kind), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
   if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
   let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
   const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
@@ -635,7 +636,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   // What the poster already told shows at once, and the rest comes when the server has answered.
   async item(server, id, season) {
-    const real = titlePage(server, id, season), c = clicked
+    const c = clicked, real = titlePage(server, id, season, c?.id === id ? c.kind : undefined)
     clicked = null; real.catch(() => {})
     const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 80, null))]) : await real
     if (soon || !c) return soon ?? undefined

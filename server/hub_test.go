@@ -2035,3 +2035,64 @@ func TestServersTurnedOff(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// What a title's page needs is asked for at the same time: each of these only answers once the other question is there too.
+func TestAtOnce(t *testing.T) {
+	both := func(paths ...string) func(path string) {
+		var mu sync.Mutex
+		seen, all := map[string]bool{}, make(chan struct{})
+		return func(path string) {
+			for _, p := range paths {
+				if strings.HasSuffix(path, p) {
+					mu.Lock()
+					if !seen[p] && len(seen) == len(paths)-1 {
+						close(all)
+					}
+					seen[p] = true
+					mu.Unlock()
+					select {
+					case <-all:
+					case <-time.After(time.Second):
+						t.Error(path, " waits for the others")
+					}
+				}
+			}
+		}
+	}
+	meet := both("/LocalTrailers", "/Episodes")
+	jelly := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		meet(r.URL.Path)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/LocalTrailers"):
+			io.WriteString(w, `[{"Id":"t1"}]`)
+		case strings.HasSuffix(r.URL.Path, "/Episodes"):
+			io.WriteString(w, `{"Items":[{"Id":"e1","Name":"One"}]}`)
+		default:
+			io.WriteString(w, `{"Items":[{"Id":"s1","Type":"Series","Name":"Nice","LocalTrailerCount":1}]}`)
+		}
+	}))
+	defer jelly.Close()
+	i, err := adapterFor(Connection{Type: "jellyfin", URL: jelly.URL, Trusted: true}).Item(t.Context(), "s1")
+	if err != nil || len(i.Episodes) != 1 || i.Trailer == nil || i.Trailer.ID != "t1" {
+		t.Errorf("%+v %v", i, err)
+	}
+	meetToo := both("/s1", "/allLeaves")
+	plex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/library/metadata/m1" {
+			meetToo(r.URL.Path)
+		}
+		if strings.HasSuffix(r.URL.Path, "/allLeaves") {
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"e1","type":"episode","title":"One"}]}}`)
+			return
+		}
+		io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"s1","type":"`+map[bool]string{true: "movie", false: "show"}[strings.HasSuffix(r.URL.Path, "m1")]+`","title":"Nice"}]}}`)
+	}))
+	defer plex.Close()
+	p := adapterFor(Connection{Type: "plex", URL: plex.URL, Trusted: true})
+	if i, err := p.Item(asShow(t.Context()), "s1"); err != nil || len(i.Episodes) != 1 {
+		t.Errorf("%+v %v", i, err)
+	}
+	if i, err := p.Item(asShow(t.Context()), "m1"); err != nil || i.Kind != "movie" || len(i.Episodes) != 0 { // the page was wrong about it
+		t.Errorf("%+v %v", i, err)
+	}
+}
