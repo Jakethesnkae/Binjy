@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -167,4 +168,19 @@ func TestPeople(t *testing.T) {
 	call(400, "/api/connect/people", object{"address": "192.168.1.20:8096"}) // only as it was found, never guessed
 	hidden = true
 	call(502, "/api/connect/people", object{"address": jelly.URL})
+}
+
+// A screen with many dots gets a picture with more in it, and the usual sizes stay what they were.
+func TestSharperPictures(t *testing.T) {
+	for _, on := range []Adapter{&Plex{}, &EmbyFamily{}} {
+		for _, size := range []string{"", "wide", "card", "still"} {
+			width := regexp.MustCompile(`(?i)width=(\d+)`)
+			usual, sharp := width.FindStringSubmatch(on.Picture("7", size)), width.FindStringSubmatch(on.Picture("7", size+"2"))
+			a, _ := strconv.Atoi(usual[1])
+			b, _ := strconv.Atoi(sharp[1])
+			if want := map[string]int{"": 300, "wide": 1280}[size]; want != 0 && a != want || b <= a || b > 1920 {
+				t.Errorf("%T %q: %d, then %d", on, size, a, b)
+			}
+		}
+	}
 }

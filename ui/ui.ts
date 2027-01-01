@@ -100,14 +100,19 @@ let picturesOf = "", finding: Promise<void> | null = null
 /** Once per person, and again after their servers changed. */
 const knowPictures = () => { if (me && picturesOf !== me.id) { picturesOf = me.id; finding = findPictures() } return finding }
 function showPicture(img: HTMLImageElement, server: string, id: string, size = "") {
-  const at = pictures[server]?.[size]
+  const at = pictures[server]?.[sharper(size)] ?? pictures[server]?.[size]
   if (!at) { img.src = picture(server, id, size); return img }
   img.addEventListener("load", () => fine.add(server), {once: true})
   img.addEventListener("error", e => { if (fine.has(server)) return; e.stopImmediatePropagation(); if (!size && (misses[server] = (misses[server] ?? 0) + 1) > 2) delete pictures[server]; img.src = picture(server, id, size) }, {once: true})
   img.src = at.replace("PICTURE", encodeURIComponent(id))
   return img
 }
-const picture = (server: string, id: string, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
+const picture = (server: string, id: string, size = "") => { size = sharper(size); return `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}` }
+/** The same size with more in it, where the screen can show that: most phones, and large screens. An older app has only the usual ones. */
+function sharper(size: string) {
+  const dots = devicePixelRatio || 1, tall = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots > 1500 : size === "card" || size === "still" ? dots >= 1.5 : !size && posterSize() * dots > 340
+  return tall && store.get("sharp") && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData ? size + "2" : size
+}
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
   const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
@@ -415,7 +420,7 @@ async function loadMe() {
     $("side").replaceChildren(...list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
     : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
-  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean}>("/api/version").then(has => { store.set("sharp", has.sharp ? "1" : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */

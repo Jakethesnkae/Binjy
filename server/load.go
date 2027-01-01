@@ -174,7 +174,7 @@ func (m metered) Write(b []byte) (int, error) {
 
 // ---------- pictures straight from the media server
 
-var pictureSizes = []string{"", "wide", "card", "still", "logo"}
+var pictureSizes = []string{"", "wide", "card", "still", "logo", "2", "wide2", "card2", "still2"}
 
 const pictureID = "PICTURE" // the page puts a title's id here
 
