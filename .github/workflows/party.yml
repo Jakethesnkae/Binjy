@@ -4,10 +4,15 @@ on:
   pull_request:
   workflow_call:   # apps.yml runs it on main, and nothing goes out to the apps before it passes
 permissions: {contents: read}
+# Another push to a pull request ends the run for the one before, so the others don't wait for it.
+concurrency: {group: "party-${{ github.head_ref || github.run_id }}", cancel-in-progress: true}
 jobs:
   party:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # Side by side, because one after the other took a quarter of an hour.
+    strategy: {fail-fast: false, matrix: {part: [pages, party, program]}}
+    name: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -17,11 +22,18 @@ jobs:
       - run: |
           sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg >/dev/null
           npm ci --prefix ui && npm run build --prefix ui
-          go vet ./... && go test ./...
+      - if: matrix.part == 'program'
+        run: |
+          go vet ./... && go test -race ./...   # also finds two things that touch the same memory at once
+          npm ci --prefix auth && npm test --prefix auth
+      - if: matrix.part != 'program'
+        run: pip install -q playwright==1.63.0 websockets==17.4 opencv-python-headless
+      - if: matrix.part == 'pages'
+        run: python3 test/extras.py
+      - if: matrix.part == 'party'
+        run: |
           go install github.com/edde746/openwatchparty/relay/cmd/owp-relay@9ec02e12d69c469253d316e904339cc09f803e96
-          pip install -q playwright==1.63.0 websockets==17.4 opencv-python-headless
           python3 test/plex.py
-          python3 test/extras.py
           python3 test/rough.py
           RELAY=$(go env GOPATH)/bin/owp-relay python3 test/party.py
           npm ci --prefix auth && python3 test/join.py

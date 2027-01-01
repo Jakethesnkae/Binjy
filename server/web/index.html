@@ -9,6 +9,9 @@
 <link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css">
 <nav id="side" aria-label="Main" hidden></nav>
+<a id="brand" href="#/"><img src="/icon.svg" alt="">Mizly</a>
+<button id="far" type="button" aria-label="Mizly Control"></button>
+<button id="you" type="button" aria-label="Your menu"></button>
 <form id="find" role="search"><input type="search" placeholder="Search movies and shows" aria-label="Search all servers" autocomplete="off" enterkeyhint="search"><div id="found" class="group" role="status" hidden></div></form>
 <main id="main"></main>
 <button id="control" hidden></button>
@@ -28,7 +31,7 @@
         <div class="mid"><button id="rewind" class="round"></button><button id="toggle" class="round"></button><button id="forward" class="round"></button></div>
         <div class="tools">
           <button id="mute"></button><input id="volume" type="range" min="0" max="1" step="0.01" value="1" aria-label="Volume">
-          <button id="audio"></button><button id="subs"></button><button id="chapters"></button><button id="quality"></button><button id="devices" hidden></button><button id="more"></button><button id="size"></button><button id="full"></button>
+          <button id="audio"></button><button id="subs"></button><button id="episodes"></button><button id="chapters"></button><button id="quality"></button><button id="devices" hidden></button><button id="more"></button><button id="size"></button><button id="full"></button>
         </div>
       </div>
     </div>
@@ -45,6 +48,8 @@
 <script src="/copies.js"></script>
 <script src="/menu.js"></script>
 <script src="/profiles.js"></script>
+<script src="/you.js"></script>
+<script src="/tv.js"></script>
 <script src="/room.js"></script>
 <script src="/talk.js"></script>
 <script src="/party.js"></script>

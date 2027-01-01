@@ -17,7 +17,7 @@ import (
 // More takes "like" or "extras" with a title's id, "person" with a name, "collections" or "playlists" with nothing, and "collection" or "playlist" with the id of one.
 // People go by name, because the same person has another number on every server.
 func (e *EmbyFamily) More(ctx context.Context, what, of string) ([]Card, error) {
-	fields := url.Values{"Fields": {"ProviderIds,OfficialRating"}}
+	fields := url.Values{"Fields": {"ProviderIds,OfficialRating,Width,Height"}}
 	ask := func(path string, q url.Values) ([]Card, error) {
 		for k, v := range fields {
 			q[k] = v

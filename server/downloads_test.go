@@ -236,3 +236,47 @@ func TestDownloads(t *testing.T) {
 		t.Error("still there", left)
 	}
 }
+
+// A server that's away doesn't hold up what comes from another one.
+func TestDownloadsGoOn(t *testing.T) {
+	serve := func(away bool) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case away:
+				panic(http.ErrAbortHandler)
+			case r.URL.Path == "/Items/f1/Download":
+				w.Header().Set("Content-Type", "video/x-matroska")
+				io.WriteString(w, "a whole film")
+			default:
+				io.WriteString(w, "{}")
+			}
+		}))
+	}
+	gone, there := serve(true), serve(false)
+	defer gone.Close()
+	defer there.Close()
+	a, _, _ := inApp(t, object{"type": "jellyfin", "name": "Gone", "url": gone.URL, "token": "t", "userId": "u"}, object{"type": "jellyfin", "name": "There", "url": there.URL, "token": "t", "userId": "u"})
+	a.shelf = openShelf(t.TempDir())
+	for n, c := range a.local.has.Connections {
+		d := &download{Key: fmt.Sprint("k", n), User: a.local.has.ID, Server: c.ID, State: "waiting", File: "film.mkv", Item: &Item{Card: Card{ID: "f1", Poster: "f1"}}}
+		os.MkdirAll(a.shelf.path(d, ""), 0o700)
+		a.shelf.all = append(a.shelf.all, d)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { a.keepLoading(ctx); close(done) }()
+	defer func() { stop(); <-done }()
+	for range 100 {
+		a.shelf.mu.Lock()
+		first, second := a.shelf.all[0].State, a.shelf.all[1].State
+		a.shelf.mu.Unlock()
+		if second == "done" {
+			if first == "done" || first == "failed" {
+				t.Fatal("the one that's away is ", first)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("it waits for the server that's away")
+}

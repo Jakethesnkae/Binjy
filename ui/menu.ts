@@ -1,10 +1,12 @@
 // What people can do with a title besides playing it: the menu behind a poster, and the buttons on a title's own page.
 type Deed = "watched" | "unwatched" | "forget" | "rate" | "save" | "unsave"
+const news = new Map<string, Partial<Card>>()   // what they watched or marked since this page was opened, for posters that were drawn before
 let onMarked: ((id: string, seen: boolean) => void) | null = null   // lets the page underneath show it
 /** Tells every server that has the title. The ones known already must hear it; others are looked for afterwards. A season comes with all its copies. */
 async function tellServers(i: Card, what: Deed, stars = 0) {
   const tell = (items: {server: string, id: string}[]) => api("/api/mark", {what, stars, items: items.map(({server, id}) => ({server, id}))})
   await tell([i, ...(i.also ?? [])])
+  if (what === "watched" || what === "unwatched") for (const {id} of [i, ...(i.also ?? [])]) news.set(id, {seen: what === "watched", percent: 0})
   store.set("home", "")   // the page as it was kept shows the old state
   if (what === "watched" || what === "unwatched") onMarked?.(i.id, what === "watched")
   if (!i.also) getItem(i.server, i.id).then(copiesOf).then(others => others.length && tell(others)).catch(() => {})
@@ -62,15 +64,22 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
   const resumable = () => !!a.closest("section[aria-label='Continue Watching']")
   const done = (what: Deed) => {
     if (what === "forget" || what === "watched" && resumable()) return a.remove()
-    i = {...i, seen: what === "watched", percent: 0}
-    const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots")); old.replaceWith(next)
+    again({seen: what === "watched", percent: 0})
   }
+  const again = (now: Partial<Card>) => { i = {...i, ...now}; cardOf.set(a, i); const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots, .go-now")); old.replaceWith(next) }
+  a.addEventListener("news", () => { const now = news.get(i.id); if (now) again(now) })
   const open = () => { clearTimeout(timer); if (!document.querySelector("dialog[open]")) titleMenu(i, {done, resumable: resumable()}) }
+  a.addEventListener("click", () => { clicked = i })
+  cardOf.set(a, i)
   a.addEventListener("contextmenu", e => { e.preventDefault(); open() })
   // iPhones have no event for holding something.
   a.addEventListener("touchstart", () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; open() }, 600) }, {passive: true})
   for (const e of ["touchmove", "touchcancel"]) a.addEventListener(e, () => clearTimeout(timer), {passive: true})
   a.addEventListener("touchend", e => { clearTimeout(timer); if (held) e.preventDefault() })
+  if (!TV && i.kind !== "show") a.querySelector(".art")!.append(el("button", {type: "button", className: "round go-now", tabIndex: -1, ariaLabel: "Play " + i.title, onclick: e => {
+    e.preventDefault(); e.stopPropagation()
+    getItem(i.server, i.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+  }}, icon("play")))
   if (!TV) a.querySelector(".art")!.append(el("button", {type: "button", className: "round dots", tabIndex: -1, ariaLabel: "More for " + i.title, onclick: e => { e.preventDefault(); e.stopPropagation(); open() }}, icon("dots")))
   return a
 }
@@ -92,11 +101,15 @@ function titleTools(i: Item, ...first: Node[]) {
 }
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {
-  const row = (name: string, value: Node | string) => value ? [el("label", {}, el("span", {}, name), value)] : []
+  const row = (name: string, value: Node | string) => value ? [el("label", {className: name.toLowerCase()}, el("span", {}, name), value)] : []
   return el("div", {className: "specs"}, ...row("Video", videoOf(i) && el("b", {}, videoOf(i))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
 }
+/** Directors first, then writers, then who is in it. */
+const CREW = ["Director", "Writer"]
+const inOrder = (people: NonNullable<Item["people"]>) => [...people].sort((a, b) => crewRank(a) - crewRank(b))
+const crewRank = (p: {role: string}) => { const n = CREW.indexOf(p.role); return n < 0 ? CREW.length : n }
 /** Who is in it. */
-const castRow = (i: Item) => i.people?.length ? [el("section", {className: "cast", ariaLabel: "Cast & Crew"}, el("div", {className: "head"}, el("h2", {}, "Cast & Crew")), el("div", {className: "row"}, ...i.people.map(p => {
+const castRow = (i: Item) => i.people?.length ? [el("section", {className: "cast", ariaLabel: "Cast & Crew"}, el("div", {className: "head"}, el("h2", {}, "Cast & Crew")), el("div", {className: "row"}, ...inOrder(i.people).map(p => {
   const face = el("img", {alt: "", loading: "lazy", referrerPolicy: "no-referrer"})
   if (p.id) showPicture(face, i.server, p.id); else if (p.picture) face.src = p.picture
   face.onerror = () => face.replaceWith(avatar(p.name))

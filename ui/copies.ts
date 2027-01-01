@@ -80,8 +80,8 @@ const codeOf = (e: Episode) => e.season == null || e.episode == null ? "" : `S${
 const sameLength = (a: Item, b: Item) => Math.abs(a.length - b.length) < 120   // another cut has other places
 
 /** A title from the highest server that has it. */
-async function bestCopy(server: string, id: string) {
-  const i = await getItem(server, id).catch(async e => {
+async function bestCopy(server: string, id: string, kind?: string) {
+  const i = await getItem(server, id, kind).catch(async e => {
     for (const c of standIns.get(keyOf({server, id})) ?? []) { const got = await getItem(c.server, c.id).catch(() => null); if (got) return got }
     throw e
   })
@@ -124,11 +124,11 @@ const libraryName = (l: Library) => /^(movies?|films?|filme|filmes|pel[ií]culas
   : /^(tv|tv[ -]?(shows?|series|serier)|shows?|series?|serien|s[ée]ries|serie ?tv|s[ée]ries tv|serier|seriale|sarjat|сериалы|ドラマ|电视剧|電視劇|드라마)$/i.test(l.title.trim()) ? "shows" : l.title.trim().toLowerCase()
 const sameName = (all: Library[]) => { const by = new Map<string, Library[]>(); for (const l of all) { const k = l.kind + " " + libraryName(l); by.set(k, [...by.get(k) ?? [], l]) } return [...by.values()] }
 const byName = new Intl.Collator(undefined, {numeric: true}), sorted = (i: Card) => i.title.replace(/^(the|a|an) /i, "")
-type Look = {sort: "" | "added" | "released" | "rating", genre: string, unseen: boolean}
+type Look = {sort: "" | "added" | "released" | "rating", genre: string, unseen: boolean, from?: string}
 /** Whether a comes before b: by name, or the highest first by what the servers sorted them by. */
 const goesFirst = (a: Card, b: Card) => (a.order ?? "") === (b.order ?? "") ? byName.compare(sorted(a), sorted(b)) < 0 : (a.order ?? "") > (b.order ?? "")
 /** Reads several libraries as one, in the order that's asked for. Each server sorts its own, so only the next title of each has to be compared. */
-function readLibraries(libraries: Library[], {sort, genre, unseen}: Look) {
+function readLibraries(libraries: Library[], {sort, genre, unseen, from: letter}: Look) {
   const from = libraries.map(lib => ({lib, start: 0, more: true, next: [] as Card[]})), all = joining()
   /** Gives the places in the list that are new or changed. */
   const read = async (most = 60) => {
@@ -136,7 +136,7 @@ function readLibraries(libraries: Library[], {sort, genre, unseen}: Look) {
     while (changed.size < most) {
       await Promise.all(from.filter(f => f.more && !f.next.length).map(async f => {
         try {
-          const d = await api<{items: Card[], more: boolean, next?: number}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""})})}`)
+          const d = await api<{items: Card[], more: boolean, next?: number}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""}), ...(letter && !sort && {from: letter})})}`)
           f.next = d.items; f.more = d.more && (d.next ?? f.start + d.items.length) > f.start; f.start = d.next ?? f.start + d.items.length
         } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`Can't reach ${f.lib.serverName}. Its titles aren't shown`) }
       }))

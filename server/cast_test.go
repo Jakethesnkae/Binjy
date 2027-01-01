@@ -456,3 +456,27 @@ func TestDLNA(t *testing.T) {
 		t.Error("and only while it plays")
 	}
 }
+
+// A film that a TV couldn't play says nothing about one of another kind, nor about what someone chose.
+func TestCastQuality(t *testing.T) {
+	file := func(video, hdr string) *Item { return &Item{File: &File{Container: "mkv", Video: video, Range: hdr}} }
+	for _, x := range []struct {
+		a, b *Item
+		same bool
+	}{{file("hevc", "HDR10"), file("hevc", "HDR10"), true}, {file("hevc", "HDR10"), file("h264", ""), false}, {file("hevc", "HDR10"), &Item{}, false}} {
+		if sameFormat(x.a, x.b) != x.same {
+			t.Error(x.a.File, x.b.File)
+		}
+	}
+	c := &casting{plain: true}
+	if c.kbps() != 8000 || c.want.Kbps != 0 {
+		t.Error("the plain way became what they chose")
+	}
+	if c.plain = false; c.kbps() != 0 {
+		t.Error("the next film stays small")
+	}
+	c.plain, c.want.Kbps = true, 1500
+	if c.kbps() != 1500 {
+		t.Error("they chose less")
+	}
+}

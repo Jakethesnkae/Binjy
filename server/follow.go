@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 )
 
@@ -99,13 +100,25 @@ func (a *App) checkFollows(_ http.ResponseWriter, r *http.Request, u *User) (any
 	added := 0
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
-	for _, f := range mine {
-		on, err := u.all.find(f.Server, f.Show)
-		if err != nil {
-			continue
+	// A few at a time, so a long list is quick and doesn't flood a small server.
+	shows, busy := make([]*Item, len(mine)), make(chan struct{}, 6)
+	var wait sync.WaitGroup
+	for n, f := range mine {
+		if on, err := u.all.find(f.Server, f.Show); err == nil {
+			wait.Go(func() {
+				busy <- struct{}{}
+				defer func() { <-busy }()
+				if show, err := on.Item(asShow(ctx), f.Show); err == nil {
+					shows[n] = show
+				}
+			})
 		}
-		show, err := on.Item(ctx, f.Show)
-		if err != nil {
+	}
+	wait.Wait()
+	for n, f := range mine {
+		show := shows[n]
+		on, err := u.all.find(f.Server, f.Show)
+		if show == nil || err != nil {
 			continue
 		}
 		for _, e := range show.Episodes {

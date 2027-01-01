@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -154,16 +155,81 @@ func tag(a Adapter, cards []Card) []Card {
 	return cards
 }
 
-func (all sources) Home(ctx context.Context) object {
-	type part struct {
-		libraries []Library
-		rows      []Row
-		problems  []Problem
+// homePart is what one server has for Home.
+type homePart struct {
+	libraries []Library
+	rows      []Row
+	problems  []Problem
+	at        time.Time
+}
+
+// homeParts has what each server had for somebody the last time, for when it's slow.
+var homeParts struct {
+	sync.Mutex
+	all map[string]homePart
+}
+
+const homePatience, homeKept = 2500 * time.Millisecond, time.Hour
+
+// inTime gives what the server had last time if it takes long to answer now. The new answer is there for the next time.
+func inTime(a Adapter, run func(context.Context) (homePart, error)) func(context.Context) (homePart, error) {
+	c := a.Conn()
+	key := strings.Join([]string{c.ID, c.URL, c.UserID, c.Token}, " ")
+	if k, ok := a.(*forKids); ok {
+		key += " kids " + strconv.Itoa(k.most)
 	}
+	return func(ctx context.Context) (homePart, error) {
+		homeParts.Lock()
+		last, known := homeParts.all[key]
+		homeParts.Unlock()
+		known = known && time.Since(last.at) < homeKept
+		type answer struct {
+			part homePart
+			err  error
+		}
+		done := make(chan answer, 1)
+		cancel := func() {}
+		if known { // it may take its time, without anybody waiting
+			ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		}
+		go func() {
+			defer cancel()
+			defer func() {
+				if e := recover(); e != nil {
+					log.Printf("%v\n%s", e, debug.Stack())
+					done <- answer{err: errors.New("crashed")}
+				}
+			}()
+			got, err := run(ctx)
+			if err == nil && len(got.problems) == 0 {
+				got.at = time.Now()
+				homeParts.Lock()
+				if homeParts.all == nil || len(homeParts.all) > 500 {
+					homeParts.all = map[string]homePart{}
+				}
+				homeParts.all[key] = got
+				homeParts.Unlock()
+			}
+			done <- answer{got, err}
+		}()
+		if !known {
+			got := <-done
+			return got.part, got.err
+		}
+		select {
+		case got := <-done:
+			return got.part, got.err
+		case <-time.After(homePatience):
+			return last, nil
+		}
+	}
+}
+
+func (all sources) Home(ctx context.Context) object {
 	// Each server goes through both rounds by itself, so one that doesn't answer takes no time from the others.
-	var ask []job[part]
+	var ask []job[homePart]
 	for _, a := range all {
-		ask = append(ask, job[part]{a, func(ctx context.Context) (part, error) {
+		ask = append(ask, job[homePart]{a, inTime(a, func(ctx context.Context) (homePart, error) {
 			_, isPlex := a.(*Plex)
 			var jobs []job[[]Row]
 			add := func(libraries []Library) {
@@ -180,7 +246,7 @@ func (all sources) Home(ctx context.Context) object {
 			}
 			libraries, err := a.Libraries(ctx)
 			if err != nil {
-				return part{}, err
+				return homePart{}, err
 			}
 			if isPlex {
 				<-early
@@ -192,14 +258,14 @@ func (all sources) Home(ctx context.Context) object {
 			for i := range libraries {
 				libraries[i].Server, libraries[i].ServerName = c.ID, c.Name
 			}
-			got := part{libraries: libraries, problems: problems}
+			got := homePart{libraries: libraries, problems: problems}
 			for _, r := range slices.Concat(groups...) {
 				if len(r.Items) > 0 {
 					got.rows = append(got.rows, Row{r.Title, c.Name, tag(a, r.Items)})
 				}
 			}
 			return got, nil
-		}})
+		})})
 	}
 	found, problems := gather(ctx, ask)
 	libraries, rows := []Library{}, []Row{}
@@ -357,8 +423,10 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 	return answer, nil
 }
 
-// abouts holds what each server said about itself, by address, because that hardly ever changes.
+// abouts holds what each server said about itself, by address, because that hardly ever changes. It does when a router gives out new addresses, so it's asked again after a while.
 var abouts sync.Map
+
+var aboutLasts = 15 * time.Minute
 
 // near is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
 // Like direct it holds the person's own sign-in. The app only uses it once a server with this id has answered there.
@@ -376,24 +444,29 @@ func (c *Connection) near(ctx context.Context) object {
 		return nil
 	}
 	type about struct {
-		id string
-		at []string
+		id    string
+		at    []string
+		asked time.Time
 	}
 	known, ok := abouts.Load(c.URL)
-	if !ok {
+	said, _ := known.(about)
+	if !ok || time.Since(said.asked) > aboutLasts {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		id, at := c.about(ctx)
-		if id == "" {
+		if id == "" && !ok {
 			return nil
 		}
-		if _, inside := c.home(); inside != "" {
-			at = append(at, inside)
-		}
-		known = about{id, append(at, c.URL)}
-		abouts.Store(c.URL, known)
+		if id != "" {
+			if _, inside := c.home(); inside != "" {
+				at = append(at, inside)
+			}
+			said.id, said.at = id, append(at, c.URL)
+		} // without an answer, what it said before has to do
+		said.asked = time.Now()
+		abouts.Store(c.URL, said)
 	}
-	return object{"type": c.Type, "id": known.(about).id, "tried": slices.Concat(c.Home, known.(about).at)}
+	return object{"type": c.Type, "id": said.id, "tried": slices.Concat(c.Home, said.at)}
 }
 
 // signed is this play's path on the media server, with the sign-in.

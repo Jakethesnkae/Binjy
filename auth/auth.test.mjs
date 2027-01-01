@@ -135,6 +135,9 @@ test("everyone keeps their own preferences", async () => {
   await call("/internal/prefs?user=a", {theme: "black"})
   assert.deepEqual((await call("/internal/prefs?user=a")).data, {theme: "black"})
   assert.deepEqual((await call("/internal/prefs?user=b")).data, {})
+  const many = {order: Array.from({length: 2000}, (_, n) => `søster/${n}`.padEnd(40, "é"))}   // somebody with very many libraries
+  await call("/internal/prefs?user=b", many)
+  assert.deepEqual((await call("/internal/prefs?user=b")).data, many)
 })
 test("Google keys and email are set from the page", async () => {
   assert.match((await call(`/internal/settings?user=${bossId}`, {google: {id: "g"}})).data.error, /secret/)

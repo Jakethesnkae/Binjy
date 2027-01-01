@@ -14,7 +14,7 @@ const CAN = (() => {
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there. Not in the app, which has its own full screen.
 const DRAWS = (APP || !!document.fullscreenEnabled) && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
-const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
+const HOW: Record<string, string> = {original: "Direct Play", copy: "Direct Stream", convert: "Transcode"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
 const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, name: calledName(), quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
@@ -122,8 +122,9 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
     if (prefs.keepSpeed) setSpeed(prefs.speed ?? 1)
     if (prefs.sleep && sleepAt === null) sleepAt = Date.now() + prefs.sleep * 6e4
   }
+  if (box.hidden && !mini && OWN && APP && !TV && prefs.sideways !== false && innerWidth < innerHeight) void box.requestFullscreen().catch(() => {})   // the phone turns by itself
   box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
-  dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
+  tellSystem(); dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
   const mine = session
   try { await begin(source, start, false, answer) } catch (e) { if (mine !== session) return; throw e }   // the person is watching something else by now
@@ -225,11 +226,11 @@ function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
   if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
-  box.hidden = true; document.body.classList.remove("watching"); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  box.hidden = true; document.body.classList.remove("watching"); coming = null; if (!another) tellSystem(); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
 }
 
 // ---------- subtitles, drawn over the video with their own fonts and positions
@@ -299,30 +300,82 @@ let onWatched: ((id: string, at: number) => void) | null = null   // lets the pa
 let upNext: {go(): void, timer: number} | null = null
 function stay() { if (upNext) { clearInterval(upNext.timer); upNext = null; $("people").textContent = "" } }
 video.addEventListener("pause", tell)
-/** The episode after this one, also when only another server has it. */
-async function following(item: Item) {
-  const series = await getItem(item.server, item.poster), after = (all: ReturnType<typeof allEpisodes>) => { const n = all.findIndex(e => keyOf(e) === keyOf(item)); return n < 0 ? undefined : all[n + 1] }
-  return after(allEpisodes(series, [])) ?? after(allEpisodes(series, await copiesOf(series)))
+/** Every episode of the show that's playing, with the servers that have them. */
+async function episodesOf(item: Item) {
+  const series = await getItem(item.server, item.poster), own = allEpisodes(series, [])
+  return {own, all: async () => allEpisodes(series, await copiesOf(series))}
 }
+/** What comes after this one: in the list they play, or else the show's next episode, also when only another server has it. */
+let coming: {of: string, item: Promise<Item | null>, known?: Item, ahead?: boolean} | null = null
+function upcoming() {
+  const now = watching?.item
+  if (!now || room || trailer) return null
+  if (coming?.of === keyOf(now)) return coming
+  const line = queue.findIndex(q => [q, ...q.also ?? []].some(a => keyOf(a) === keyOf(now)))
+  if (line < 0 && now.kind !== "episode") return null
+  const look = async () => {
+    const after = (all: ReturnType<typeof allEpisodes>) => { const n = all.findIndex(e => keyOf(e) === keyOf(now)); return n < 0 ? undefined : all[n + 1] }
+    const e = line >= 0 ? null : await episodesOf(now), then = line >= 0 ? queue[line + 1] : after(e!.own) ?? after(await e!.all())
+    return then ? getItem(then.server, then.id) : null
+  }
+  const mine: NonNullable<typeof coming> = coming = {of: keyOf(now), item: look()}
+  mine.item.then(next => { if (next) mine.known = next }, () => { if (coming === mine) coming = null })   // asked again the next time
+  return mine
+}
+/** The same languages as in this one, also when they were chosen by hand. */
+function sourceOf(next: Item): Source {
+  const {item, source} = watching!
+  return {server: next.server, id: next.id, ...(next.kind !== "episode" || item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}
+}
+const playThis = (next: Item) => { staySmall = mini; return openPlayer(titleOf(next), sourceOf(next), 0, next).catch(playerFail) }
+/** Near the end the next one is looked up and settled, so it starts at once. */
+function getAhead(at: number, long: number) {
+  if (!long || long - at > 75 || video.paused || sleepAt === "end") return
+  const then = upcoming()
+  if (!then || then.ahead) return
+  then.ahead = true; then.item.then(next => { if (next && coming === then && then.of === keyOf(watching?.item ?? next)) prepare(sourceOf(next)) }, () => {})
+}
+const playNext = () => { const mine = session; upcoming()?.item.then(next => { if (mine !== session) return; next ? playThis(next) : toast("This is the last one") }, () => toast("The next episode couldn't be found")) }
 video.addEventListener("ended", async () => {
-  const mine = session, was = watching
+  const mine = session
   if (!room && trailer) return closePlayer()
-  if (room || !was) return
+  if (room || !watching) return
   if (sleepAt === "end") { sleepAt = null; return toast("Stopped by the sleep timer") }
-  const {item, source} = was, line = queue.findIndex(q => [q, ...q.also ?? []].some(a => keyOf(a) === keyOf(item)))
-  if (line < 0 && item.kind !== "episode") return
+  const then = upcoming()
+  if (!then) return
   try {
-    const then = line >= 0 ? queue[line + 1] : await following(item), next = then && await getItem(then.server, then.id)
+    const next = await then.item
     if (!next || mine !== session || !video.ended) return
-    // The same languages as in this one, also when they were chosen by hand.
-    const go = () => { staySmall = mini; openPlayer(titleOf(next), {server: next.server, id: next.id, ...(line >= 0 && item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}, 0, next).catch(playerFail) }
+    const go = () => playThis(next)
     let left = prefs.nextIn ?? 10
-    if (!left) return go()
+    if (!left) return void go()
     const show = () => $("people").replaceChildren(left < 0 ? `Up next: ${titleOf(next)}` : `Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
     stay(); show(); wake()
     upNext = {go, timer: left < 0 ? 0 : setInterval(() => { if (--left) show(); else go() }, 1000)}
   } catch { toast("The next episode couldn't be found") }
 })
+/** The season, to pick another episode without leaving the film. */
+async function episodeMenu() {
+  const now = watching!.item, mine = session
+  try {
+    const e = await episodesOf(now), all = e.own.some(x => keyOf(x) === keyOf(now)) ? e.own : await e.all()
+    if (mine !== session || box.hidden) return
+    const here = all.find(x => keyOf(x) === keyOf(now)), seasons = [...new Set(all.map(x => x.season))]
+    const list = (season: number | null | undefined): void => pop(seasons.length > 1 ? season === 0 ? "Specials" : `Season ${season ?? "?"}` : "Episodes", [
+      ...all.filter(x => x.season === season).map(x => ({title: `${x.episode ?? "?"}. ${x.title}`, sub: x.seen ? "Watched" : "", on: x === here, act: () => { if (x !== here) getItem(x.server, x.id).then(playThis, e => toast(reason(e))) }})),
+      ...(seasons.length > 1 ? [{title: "Other seasons", act: () => pop("Seasons", seasons.map(s => ({title: s === 0 ? "Specials" : `Season ${s ?? "?"}`, on: s === season, act: () => list(s)})))}] : [])])
+    list(here?.season ?? seasons[0])
+  } catch (e) { toast(reason(e)) }
+}
+/** What a lock screen, a headset and the keys of a keyboard show and do. */
+function tellSystem() {
+  const s = navigator.mediaSession, i = box.hidden ? null : watching?.item
+  if (!s) return
+  try {
+    s.metadata = i && !room && typeof MediaMetadata !== "undefined" ? new MediaMetadata({title: i.kind === "episode" ? i.sub || i.title : i.title, artist: i.kind === "episode" ? [i.title, i.code].filter(Boolean).join("  ") : String(i.year || ""), artwork: [{src: new URL(picture(i.server, i.poster), location.href).href}]}) : null
+    s.setActionHandler("nexttrack", i && !room && (queue.length || i.kind === "episode") ? playNext : null)
+  } catch {}
+}
 const playerFail = async (e: unknown) => {
   const mine = session, at = whereNow()
   if (watching && !room && !box.hidden && await nextCopy(watching.item, watching.source, at) || mine !== session) return
@@ -354,7 +407,8 @@ const box = $("player"), seek = $("seek") as HTMLInputElement
 let hiding: number | undefined, dragging = false
 const volume = $("volume") as HTMLInputElement
 const wake = () => {
-  box.classList.remove("quiet"); clearTimeout(hiding)
+  const was = box.classList.contains("quiet")
+  box.classList.remove("quiet"); clearTimeout(hiding); if (was) draw()
   hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
@@ -381,8 +435,8 @@ function dressSkips() {
 }
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 let passed: Item["marks"][number] | undefined
-function draw() {
-  const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
+/** The line with where they are, and the time. */
+function drawLine(at: number, long: number) {
   seek.max = String(long); if (!dragging) seek.value = String(at)
   const share = (t: number) => String(long ? Math.min(1, t / long) : 0)
   let got = 0
@@ -391,10 +445,17 @@ function draw() {
   seek.setAttribute("aria-valuetext", clock(at))
   const ends = new Date(Date.now() + (long - at) / (video.playbackRate || 1) * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
   $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${ends}`)] : []))
+}
+function draw() {
+  const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
+  if (!box.classList.contains("quiet") || mini) drawLine(at, long)   // while nobody sees it, a TV has better things to do
   const mark = watching?.item.marks?.find(m => at >= m.from && at < m.to - 3)   // titles kept from before this existed have none
   $("jump").hidden = !mark || !!room
   box.classList.toggle("offer", !!mark && !room && at - mark.from < 10)   // at first it also shows by itself, without the controls
-  if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : "Skip credits"; $("jump").onclick = () => seekTo(mark.to) }
+  getAhead(at, long)
+  // With nothing behind the credits, the button goes on to the next episode.
+  const last = mark?.kind === "credits" && long - mark.to < 20 ? upcoming()?.known : undefined
+  if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : last ? "Next episode" : "Skip credits"; $("jump").onclick = last ? () => playThis(last) : () => seekTo(mark.to) }
   // Once for each, so going back into one shows it.
   if (mark && mark !== passed && (mark.kind === "intro" ? prefs.skipIntro : prefs.skipCredits) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
 }
@@ -432,6 +493,7 @@ async function change(tracks: Partial<Tracks> = {}) {
   const r = room, was = watching, still = video.paused && video.readyState > 0   // one that is still loading is about to play
   if (r?.is && !r.club) return openPlayer(r.is.title, {room: r.me.room}, roomPlace()).then(follow).catch(playerFail)
   if (!was) return
+  if (!r) rememberTracks(was.item, tracks)
   await openPlayer(titleOf(was.item), {...was.source, ...tracks}, r ? roomPlace() : whereNow(), was.item).catch(playerFail)
   if (still && !r) video.pause()
 }
@@ -525,7 +587,8 @@ setInterval(() => {
 }, 1500)
 video.addEventListener("emptied", () => { visible = 1; seen = []; blind = false })
 const SPEEDS = [.5, .75, 1, 1.25, 1.5, 2]
-const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => void> = {
+const MENUS: Record<"audio" | "subs" | "episodes" | "chapters" | "quality" | "more", () => void> = {
+  episodes: () => void episodeMenu(),
   audio: () => pop("Audio", [...watching!.item.audio.map(t => ({title: t.label, on: t === heardNow(), act: () => t !== heardNow() && change({audio: t.id})})),
     ...(own && OWN?.late ? [{title: "Sound timing", sub: lateSays("audio"), act: () => lateMenu("audio")}] : [])]),
   subs: () => pop("Subtitles", [{title: "Off", on: !readNow(), act: () => readNow() && change({sub: null})}, ...watching!.item.subs.map(t => ({title: t.label, on: t === readNow(), act: () => t !== readNow() && change({sub: t.id})})),
@@ -547,12 +610,13 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
 const QUALITIES: Record<number, string> = {0: "Original file, no conversion", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
 /** Shows what is chosen now, and leaves out what this title doesn't have. */
 function dressBar() {
-  const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
+  const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : []), ...(["audio", "subs", "more"].includes(id) ? [el("em", {}, id === "more" ? "Playback" : about)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
   const i = watching?.item, chapters = chaptersNow()
   tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
   tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length && !finders.has(i.server))
+  tool("episodes", "show", "Episodes", "Episodes", i?.kind !== "episode" || !!room); $("episodes").ariaLabel = $("episodes").title = "Episodes"
   tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
-  tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Converted" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
+  tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Transcode" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
   tool("more", "dots", "More"); drawDevices()
   drawMarks()
 }
@@ -681,7 +745,7 @@ function measure() {
   const now = q?.totalVideoFrames ?? 0
   draw([["Video", [["Resolution", video.videoWidth && `${video.videoWidth} × ${video.videoHeight}`]]],
     ["Performance", [["Render FPS", q && Math.max(0, now - counted)], ["Dropped", q?.droppedVideoFrames]]], ["Buffer", [["Ahead", `${ahead.toFixed(0)} s`]]],
-    ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Converted", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
+    ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Reason", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
   counted = now
 }
 setInterval(measure, 1000)

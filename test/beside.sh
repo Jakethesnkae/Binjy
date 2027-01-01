@@ -16,7 +16,7 @@ services:
   nginx:
     image: nginx:1.30-alpine
     restart: unless-stopped
-    ports: ["80:80", "443:443"]
+    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]   # not every address: GitHub's machines use 443 on one of their own
     volumes: ["./site.conf:/etc/nginx/conf.d/default.conf:ro", "certs:/etc/letsencrypt:ro"]
   certbot:
     build: .

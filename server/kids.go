@@ -112,6 +112,9 @@ func (k *forKids) Items(ctx context.Context, library, kind string, look Look, st
 	return k.fit(ctx, cards), err
 }
 
+// Count gives none: the servers can only count what this child may not see too.
+func (k *forKids) Count(context.Context, string, string, Look) (int, error) { return 0, nil }
+
 func (k *forKids) Search(ctx context.Context, text string) ([]Card, error) {
 	cards, err := k.Adapter.Search(ctx, text)
 	return k.fit(ctx, cards), err

@@ -6,15 +6,18 @@ import (
 	"archive/zip"
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -305,6 +308,8 @@ func TestBrowsing(t *testing.T) {
 	if len(list.Items) != 3 || list.Items[0].Percent != 25 || !list.Items[0].Paused || list.Items[2].User != "ann" {
 		t.Errorf("%+v", list.Items)
 	}
+	sum := sha256.Sum256([]byte("poster"))
+	w.call("member", 304, "/poster?server=J&id=e1", nil, "If-None-Match", `"`+hex.EncodeToString(sum[:])[:17]+`"`) // the browser already has it
 	if string(w.call("member", 200, "/poster?server=J&id=e1", nil)) != "poster" || string(w.call("member", 200, "/poster?server=J&id=e1&size=wide", nil)) != "wide" {
 		t.Error("wrong picture")
 	}
@@ -1010,7 +1015,7 @@ func TestMark(t *testing.T) {
 func TestAbout(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/library") {
-			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Genre":[{"tag":"Drama"}],"Director":[{"tag":"Bo"}],"Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Genre":[{"tag":"Drama"}],"Director":[{"tag":"Cy"}],"Writer":[{"tag":"Di","thumb":"https://pictures/di.jpg"}],"tagline":"Short","Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
 "Media":[{"container":"mkv","videoCodec":"hevc","width":3840,"height":2160,"bitrate":60000,"Part":[{"id":1,"key":"/k","file":"/secret/film.mkv","size":5000,"Stream":[{"streamType":1,"codec":"hevc","colorTrc":"smpte2084","DOVIProfile":8}]}]}]}]}}`)
 			return
 		}
@@ -1019,7 +1024,7 @@ func TestAbout(t *testing.T) {
 	}))
 	defer s.Close()
 	for kind, want := range map[string][]string{
-		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`, `"genres":["Drama"],"by":["Bo"]`,
+		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`, `"genres":["Drama"],"by":["Cy"],"wrote":["Di"],"tagline":"Short"`, `{"name":"Cy","role":"Director"},{"name":"Di","role":"Writer","picture":"https://pictures/di.jpg"},{"name":"Ann"`,
 			`{"name":"Ann","role":"Mia","picture":"https://pictures/ann.jpg"},{"name":"Bo","role":""}`},
 		"jellyfin": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"genres":["Drama"],"by":["Bo"]`,
 			`{"name":"Ann","role":"Mia","id":"p1"},{"name":"Bo","role":"Director"}`}} {
@@ -1121,6 +1126,7 @@ func TestLocal(t *testing.T) {
 	if got := call(l.key, 200, "/api/auth/get-session", nil); !strings.Contains(got, `"local":true`) {
 		t.Error(got)
 	}
+	call(l.key, 200, "/api/prefs", object{"order": slices.Repeat([]string{"a library"}, 5000)}) // more than any other question may hold
 	call(l.key, 200, "/api/prefs", object{"theme": "black"})
 	call(l.key, 400, "/api/people", nil)
 	if err := l.ask("POST", "connections?user=x", "", object{"add": object{"type": "plex", "name": "Den", "url": away, "token": token, "machine": "m1", "ways": []string{home, away}}}, nil); err != nil {
@@ -1475,6 +1481,37 @@ func TestNear(t *testing.T) {
 		t.Errorf("an invited person sees %+v", got.Near)
 	}
 	w.call("", 401, "/api/connect/near", found)
+}
+
+// A server whose router gave it another address is found again without starting Mizly anew, and one that doesn't answer keeps the address it had.
+func TestMoved(t *testing.T) {
+	at, off := "http://192.168.1.20:8096", false
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if off {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(object{"Id": "moving", "LocalAddress": at})
+	}))
+	defer s.Close()
+	c, was := &Connection{Type: "jellyfin", URL: s.URL, Own: true, Trusted: true}, aboutLasts
+	defer func() { aboutLasts = was }()
+	tried := func() []string { return c.near(t.Context())["tried"].([]string) }
+	if got := tried(); !slices.Contains(got, at) {
+		t.Fatal(got)
+	}
+	at = "http://192.168.1.99:8096"
+	if got := tried(); slices.Contains(got, at) {
+		t.Error("it asks every time")
+	}
+	aboutLasts = 0
+	if got := tried(); !slices.Contains(got, at) {
+		t.Error("it still looks at the old address: ", got)
+	}
+	off = true
+	if got := tried(); !slices.Contains(got, at) {
+		t.Error("it forgot the address: ", got)
+	}
 }
 
 // The Windows app's own player gets the untouched file, and hears which tracks inside it to take.
@@ -1947,6 +1984,7 @@ func TestHomepage(t *testing.T) {
 func TestLibraryLooks(t *testing.T) {
 	w := newWorld(t)
 	w.plex["/library/sections/1/genre"] = plexBox("Directory", `{"key":"41","title":"Drama"},{"key":"7","title":"Crime"}`)
+	w.plex["/library/sections/1/firstCharacter"] = plexBox("Directory", `{"key":"%23","title":"#","size":3},{"key":"A","title":"A","size":40},{"key":"D","title":"D","size":9}`)
 	w.plex["/library/sections/1/all"] = plexBox("Metadata", `{"type":"movie","ratingKey":"7","title":"Film","addedAt":1700000000,"originallyAvailableAt":"1999-03-31","audienceRating":8.7}`)
 	last := func() url.Values {
 		w.mu.Lock()
@@ -1961,6 +1999,10 @@ func TestLibraryLooks(t *testing.T) {
 		{"server=P&id=1&kind=movie&sort=made-up", "", "sort=titleSort type=1"},
 		{"server=J&id=lib1&kind=show&sort=added&unseen&genre=Drama", "", "Filters=IsUnplayed Genres=Drama IncludeItemTypes=Series SortBy=DateCreated,SortName SortOrder=Descending"},
 		{"server=E&id=lib1&kind=show", "", "IncludeItemTypes=Series SortBy=SortName SortOrder=Ascending"},
+		{"server=P&id=1&kind=movie&from=d&start=60", "", "X-Plex-Container-Start=103 sort=titleSort type=1"},
+		{"server=P&id=1&kind=movie&from=d&sort=rating", "08.70", "X-Plex-Container-Start=0 sort=audienceRating:desc type=1"},
+		{"server=J&id=lib1&kind=movie&from=d", "", "IncludeItemTypes=Movie NameStartsWithOrGreater=D SortBy=SortName SortOrder=Ascending"},
+		{"server=J&id=lib1&kind=movie&from=../", "", "IncludeItemTypes=Movie SortBy=SortName SortOrder=Ascending"},
 	} {
 		var got struct{ Items []Card }
 		w.json("owner", "/api/library?"+x.ask, nil, &got)
@@ -1968,8 +2010,8 @@ func TestLibraryLooks(t *testing.T) {
 			t.Errorf("%s: %+v", x.ask, got.Items)
 		}
 		sent := []string{}
-		for _, name := range []string{"Filters", "Genres", "IncludeItemTypes", "SortBy", "SortOrder", "genre", "sort", "type", "unwatched", "unwatchedLeaves"} {
-			if q := last(); q.Has(name) {
+		for _, name := range []string{"Filters", "Genres", "IncludeItemTypes", "NameStartsWithOrGreater", "SortBy", "SortOrder", "X-Plex-Container-Start", "genre", "sort", "type", "unwatched", "unwatchedLeaves"} {
+			if q := last(); q.Has(name) && (name != "X-Plex-Container-Start" || strings.Contains(x.ask, "from")) {
 				sent = append(sent, name+"="+q.Get(name))
 			}
 		}
@@ -1984,6 +2026,20 @@ func TestLibraryLooks(t *testing.T) {
 		t.Error(got)
 	}
 	w.call("owner", 400, "/api/genres?server=P&id=../1&kind=movie", nil)
+	genres, letters := 0, 0
+	w.mu.Lock()
+	for _, at := range w.seen {
+		if strings.HasSuffix(at.Path, "/genre") {
+			genres++
+		}
+		if strings.HasSuffix(at.Path, "/firstCharacter") {
+			letters++
+		}
+	}
+	w.mu.Unlock()
+	if genres != 1 || letters != 1 {
+		t.Errorf("Plex was asked %d times for the genres and %d times for the letters", genres, letters)
+	}
 }
 
 func TestServersTurnedOff(t *testing.T) {
@@ -1996,5 +2052,223 @@ func TestServersTurnedOff(t *testing.T) {
 	w.json("owner", "/api/home?off=D,R,S,made-up", nil, &got)
 	if got.Servers != 6 || len(got.Errors) > 0 || slices.ContainsFunc(got.Libraries, func(l Library) bool { return l.Server == "S" }) || !slices.ContainsFunc(got.Libraries, func(l Library) bool { return l.Server == "J" }) {
 		t.Errorf("%+v", got)
+	}
+}
+
+// What a title's page needs is asked for at the same time: each of these only answers once the other question is there too.
+func TestAtOnce(t *testing.T) {
+	both := func(paths ...string) func(path string) {
+		var mu sync.Mutex
+		seen, all := map[string]bool{}, make(chan struct{})
+		return func(path string) {
+			for _, p := range paths {
+				if strings.HasSuffix(path, p) {
+					mu.Lock()
+					if !seen[p] && len(seen) == len(paths)-1 {
+						close(all)
+					}
+					seen[p] = true
+					mu.Unlock()
+					select {
+					case <-all:
+					case <-time.After(time.Second):
+						t.Error(path, " waits for the others")
+					}
+				}
+			}
+		}
+	}
+	meet := both("/LocalTrailers", "/Episodes")
+	jelly := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		meet(r.URL.Path)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/LocalTrailers"):
+			io.WriteString(w, `[{"Id":"t1"}]`)
+		case strings.HasSuffix(r.URL.Path, "/Episodes"):
+			io.WriteString(w, `{"Items":[{"Id":"e1","Name":"One"}]}`)
+		default:
+			io.WriteString(w, `{"Items":[{"Id":"s1","Type":"Series","Name":"Nice","LocalTrailerCount":1}]}`)
+		}
+	}))
+	defer jelly.Close()
+	i, err := adapterFor(Connection{Type: "jellyfin", URL: jelly.URL, Trusted: true}).Item(t.Context(), "s1")
+	if err != nil || len(i.Episodes) != 1 || i.Trailer == nil || i.Trailer.ID != "t1" {
+		t.Errorf("%+v %v", i, err)
+	}
+	meetToo := both("/s1", "/allLeaves")
+	plex := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/library/metadata/m1" {
+			meetToo(r.URL.Path)
+		}
+		if strings.HasSuffix(r.URL.Path, "/allLeaves") {
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"e1","type":"episode","title":"One"}]}}`)
+			return
+		}
+		io.WriteString(w, `{"MediaContainer":{"Metadata":[{"ratingKey":"s1","type":"`+map[bool]string{true: "movie", false: "show"}[strings.HasSuffix(r.URL.Path, "m1")]+`","title":"Nice"}]}}`)
+	}))
+	defer plex.Close()
+	p := adapterFor(Connection{Type: "plex", URL: plex.URL, Trusted: true})
+	if i, err := p.Item(asShow(t.Context()), "s1"); err != nil || len(i.Episodes) != 1 {
+		t.Errorf("%+v %v", i, err)
+	}
+	if i, err := p.Item(asShow(t.Context()), "m1"); err != nil || i.Kind != "movie" || len(i.Episodes) != 0 { // the page was wrong about it
+		t.Errorf("%+v %v", i, err)
+	}
+}
+
+// Only the question for how many there are has the media server count them.
+func TestCounting(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("EnableTotalRecordCount") == "true" {
+			io.WriteString(w, `{"Items":[],"TotalRecordCount":4321}`)
+			return
+		}
+		io.WriteString(w, `{"Items":[{"Id":"m1","Type":"Movie","Name":"Film"}],"TotalRecordCount":0}`)
+	}))
+	defer s.Close()
+	for _, kind := range []string{"jellyfin", "emby"} {
+		on := adapterFor(Connection{Type: kind, URL: s.URL, Trusted: true})
+		if n, err := on.Count(t.Context(), "1", "movie", Look{}); n != 4321 || err != nil {
+			t.Error(kind, n, err)
+		}
+		if items, err := on.Items(t.Context(), "1", "movie", Look{}, 0, 60); len(items) != 1 || err != nil {
+			t.Error(kind, items, err)
+		}
+	}
+}
+
+func TestPacked(t *testing.T) {
+	packs = true
+	defer func() { packs = false }()
+	long := strings.Repeat("a library ", 1000)
+	h := handler(func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if r.URL.Path == "/short" {
+			return object{"a": "b"}, nil
+		}
+		return object{"a": long}, nil
+	})
+	for _, x := range []struct {
+		path, takes string
+		packed      bool
+	}{{"/long", "gzip, br", true}, {"/long", "", false}, {"/short", "gzip", false}} {
+		r, w := httptest.NewRequest("GET", x.path, nil), httptest.NewRecorder()
+		r.Header.Set("Accept-Encoding", x.takes)
+		h.ServeHTTP(w, r)
+		var from io.Reader = w.Body
+		if size := w.Body.Len(); x.packed {
+			if size > 1000 {
+				t.Errorf("still %d bytes", size)
+			}
+			from, _ = gzip.NewReader(w.Body)
+		}
+		var got struct{ A string }
+		if err := json.NewDecoder(from).Decode(&got); err != nil || got.A == "" || (w.Header().Get("Content-Encoding") == "gzip") != x.packed {
+			t.Errorf("%+v: %v %v", x, w.Header(), err)
+		}
+	}
+}
+
+func TestIdle(t *testing.T) {
+	idle, slow := idleMost, readMost
+	idleMost, readMost = 100*time.Millisecond, 200*time.Millisecond
+	defer func() { idleMost, readMost = idle, slow }()
+	s := httptest.NewUnstartedServer(nil)
+	s.Config = newServer(handler(func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var d object
+		if err := read(w, r, &d); err != nil {
+			return nil, err
+		}
+		time.Sleep(3 * readMost) // a slow answer is fine
+		return d, r.Context().Err()
+	}))
+	s.Start()
+	defer s.Close()
+	for _, x := range []struct {
+		body, says string
+		long       int
+	}{{`{"a":1}`, "200", 7}, {`{"a":`, "400", 7}} { // the second never sends the rest
+		c, err := net.Dial("tcp", s.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		c.SetDeadline(time.Now().Add(5 * time.Second))
+		fmt.Fprintf(c, "POST / HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", x.long, x.body)
+		raw, err := io.ReadAll(c) // until the server hangs up
+		if err != nil || !strings.HasPrefix(string(raw), "HTTP/1.1 "+x.says) {
+			t.Errorf("%s: %.60q %v", x.body, raw, err)
+		}
+	}
+}
+
+// The statistics are only written again once there's something new in them.
+func TestWear(t *testing.T) {
+	was := keepEvery
+	keepEvery = 5 * time.Millisecond
+	defer func() { keepEvery = was }()
+	h, file := newHub(), filepath.Join(t.TempDir(), "busy.json")
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { h.remember(ctx, file); close(done) }()
+	exists := func() bool { _, err := os.Stat(file); return err == nil }
+	until := func(want bool) bool {
+		for range 200 {
+			if exists() == want {
+				return true
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return false
+	}
+	if !until(true) {
+		t.Fatal("nothing was written")
+	}
+	os.Remove(file)
+	if time.Sleep(60 * time.Millisecond); exists() {
+		t.Error("it was written again without news")
+	}
+	h.carried.Add(100)
+	if !until(true) {
+		t.Error("news wasn't written")
+	}
+	stop()
+	<-done
+}
+
+// Without a host nobody could go on, so someone who's still here becomes it, and gets the key to choose something.
+func TestNewHost(t *testing.T) {
+	gone, ann, bo := &member{name: "Gone"}, &member{name: "Ann", streams: 1}, &member{name: "Bo", streams: 1}
+	r := &Room{host: "key", members: []*member{gone, ann, bo}}
+	r.inherit()
+	r.inherit()
+	if gone.host || !ann.host || bo.host {
+		t.Error("the one who has been here longest")
+	}
+	if r.view(ann).(object)["key"] != "key" || r.view(bo).(object)["key"] != nil {
+		t.Error("only the new host gets the key")
+	}
+}
+
+// A connection that breaks is a server out of reach, which the player waits for. Nonsense isn't.
+func TestHungUp(t *testing.T) {
+	for how, want := range map[string]string{"at once": "Couldn't reach", "half way": "Couldn't reach", "nonsense": "Unexpected answer", "nothing": "Unexpected answer"} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			switch how {
+			case "at once":
+				c, _, _ := w.(http.Hijacker).Hijack()
+				c.Close()
+			case "half way":
+				w.Header().Set("Content-Length", "100")
+				io.WriteString(w, `{"a":`)
+				panic(http.ErrAbortHandler)
+			case "nonsense":
+				io.WriteString(w, "<html>")
+			}
+		}))
+		var out object
+		if err := fetch(t.Context(), anywhere, "GET", s.URL, nil, nil, &out); err == nil || !strings.HasPrefix(explain(err), want) {
+			t.Errorf("%s: %v: %s", how, err, explain(err))
+		}
+		s.Close()
 	}
 }

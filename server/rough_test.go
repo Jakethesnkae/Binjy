@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -216,6 +217,40 @@ func TestHomeWithSilentServer(t *testing.T) {
 		if rows, problems := home["rows"].([]Row), home["errors"].([]Problem); len(rows) == 0 || rows[0].ServerName != "Fine" || len(problems) != 1 || problems[0].Server != "Silent" {
 			t.Errorf("%s: rows %v, problems %v", kind, rows, problems)
 		}
+	}
+}
+
+// A server that answered before and is slow now doesn't hold up Home: what it had is there, and its new answer comes the next time.
+func TestHomeWithSlowServer(t *testing.T) {
+	var slow atomic.Bool
+	var name atomic.Value
+	name.Store("Old film")
+	den := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if slow.Load() {
+			time.Sleep(homePatience + 500*time.Millisecond)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/UserViews" {
+			fmt.Fprint(w, `{"Items":[{"Name":"Movies","Id":"m","CollectionType":"movies"}]}`)
+			return
+		}
+		fmt.Fprintf(w, `{"Items":[{"Id":"1","Type":"Movie","Name":%q}]}`, name.Load())
+	}))
+	defer den.Close()
+	all := sources{adapterFor(Connection{Type: "jellyfin", URL: den.URL, Token: "slow", Trusted: true, ID: "slow", Name: "Den"})}
+	title := func() string { return all.Home(t.Context())["rows"].([]Row)[0].Items[0].Title }
+	if got := title(); got != "Old film" {
+		t.Fatal(got)
+	}
+	slow.Store(true)
+	name.Store("New film")
+	from := time.Now()
+	if got := title(); got != "Old film" || time.Since(from) > homePatience+400*time.Millisecond {
+		t.Error(got, time.Since(from))
+	}
+	slow.Store(false)
+	if got := title(); got != "New film" {
+		t.Error(got)
 	}
 }
 

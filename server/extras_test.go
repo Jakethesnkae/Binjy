@@ -117,7 +117,7 @@ func TestKids(t *testing.T) {
 	}
 	call(400, "/api/profiles/open", object{"id": parent})
 	call(400, "/api/profiles/remove", object{"id": kid})
-	a.local.wrong = 0
+	a.local.has.Wrong = 0
 	call(200, "/api/profiles/open", object{"id": kid})
 	call(200, "/api/profiles/open", object{"id": parent, "pin": "1234"})
 	if got := call(200, "/api/search?q=t", nil); !strings.Contains(got, "Title r1") {
@@ -235,4 +235,12 @@ func TestCalendar(t *testing.T) {
 	}
 	name = "Prowlarr"
 	call(400, "/api/calendar", object{"address": at, "key": "secret"})
+}
+
+func TestSharp(t *testing.T) {
+	for want, size := range map[string][2]int{"4K": {3840, 1600}, "1080p": {1920, 800}, "720p": {960, 720}, "SD": {640, 480}, "": {0, 0}} {
+		if got := sharp(size[0], size[1]); got != want {
+			t.Errorf("%v is %q, not %q", size, got, want)
+		}
+	}
 }

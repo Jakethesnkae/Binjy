@@ -1,7 +1,7 @@
 // The settings beyond looks and servers: starting page, player controls, logs, backup and updates.
 const SOURCE = "https://github.com/Mizlytv/Mizly"
 const keyName = (k: string) => ({" ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓"} as Record<string, string>)[k] ?? (k.length === 1 ? k.toUpperCase() : k)
-const flip = (name: "arrows" | "stats" | "statsHide" | "skipIntro" | "skipCredits" | "keepSpeed" | "navNames" | "surprise" | "hero" | "pauseText" | "names" | "searchTab" | "debug" | "updates" | "night", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
+const flip = (name: "arrows" | "stats" | "statsHide" | "skipIntro" | "skipCredits" | "keepSpeed" | "navNames" | "surprise" | "hero" | "pauseText" | "names" | "sideways" | "labels" | "searchTab" | "debug" | "updates" | "night", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
 
 const KEYS = !APP && !matchMedia("(pointer:coarse)").matches   // only on a computer: phones and TVs have no keyboard
 const moreSettings = () => [el("h2", {}, KEYS ? "Controls" : "Player"), group(
@@ -23,15 +23,15 @@ const moreSettings = () => [el("h2", {}, KEYS ? "Controls" : "Player"), group(
       file.onchange = async () => { try { usePrefs(checkPrefs(JSON.parse(await file.files![0].text()))); toast("Settings imported"); route() } catch { toast("That isn't a Mizly settings file") } }
       file.click()
     }}))])]
-function usePrefs(next: Prefs) { prefs = next; setPref("theme", next.theme) }
+function usePrefs(next: Prefs) { prefs = next; turned = {...next}; replaces = true; setPref("theme", next.theme) }
 
 /** Takes only settings Mizly knows, of the right kind, from a file that could hold anything. */
 function checkPrefs(from: unknown): Prefs {
-  const yes = (v: unknown) => typeof v === "boolean", list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
+  const yes = (v: unknown) => typeof v === "boolean", large = (v: any) => v >= 90 && v <= 240, letters = (v: any) => v >= 80 && v <= 130, list = (v: unknown) => Array.isArray(v) && v.length < 200 && v.every(x => typeof x === "string" && x.length < 200)
   const kinds: Record<keyof Prefs, (v: any) => boolean> = {
-    theme: v => !!themeOf(v), poster: v => v >= 90 && v <= 240, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
-    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, skipCredits: yes, keepSpeed: yes, night: yes, trailers: yes, saver: yes, lang: v => v in TONGUES, warm: v => WARM_WHEN.some(([w]) => w === v), warmth: v => v in WARMTHS, style: v => Object.hasOwn(STYLES, v), welcomed: yes, nav: v => v === "top", navLook: v => NAV_LOOKS.some(([l]) => l === v), navNames: yes, navOff: list, surprise: yes, rows: v => v === "wide", hero: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list, off: list,
-    back: v => SKIPS.includes(v), ahead: v => SKIPS.includes(v), rewind: v => v >= 0 && v <= 60, again: v => v >= 0 && v <= 60, pauseText: yes, names: yes, searchTab: yes, scene: v => v === "soft" || v === "none", text: v => v >= 80 && v <= 130, wheel: v => v === "volume" || v === "skip", nextIn: v => v >= -1 && v <= 60, sleep: v => v === 0 || SLEEPS.includes(v), speed: v => v >= .25 && v <= 4,
+    theme: v => !!themeOf(v), poster: large, posterTV: large, posterPhone: large, textTV: letters, textPhone: letters, quality: v => QUALITY.some(([q]) => q === v), start: v => STARTS.some(([s]) => s === v),
+    color: yes, featured: yes, arrows: yes, stats: yes, statsHide: yes, skipIntro: yes, skipCredits: yes, keepSpeed: yes, night: yes, trailers: yes, saver: yes, lang: v => v in TONGUES, warm: v => WARM_WHEN.some(([w]) => w === v), warmth: v => v in WARMTHS, style: v => Object.hasOwn(STYLES, v), welcomed: yes, nav: v => v === "side" || v === "top", navLook: v => NAV_LOOKS.some(([l]) => l === v), navNames: yes, navOff: list, surprise: yes, rows: v => v === "wide", hero: yes, debug: yes, updates: yes, audio: v => typeof v === "string" && v.length < 10, subs: v => typeof v === "string" && v.length < 10, order: list, hidden: list, servers: list, off: list,
+    back: v => SKIPS.includes(v), ahead: v => SKIPS.includes(v), rewind: v => v >= 0 && v <= 60, again: v => v >= 0 && v <= 60, pauseText: yes, names: yes, sideways: yes, labels: yes, searchTab: yes, side: v => SIDES.some(([s]) => s === v), navOrder: list, rowOrder: list, rowsOff: list, motion: v => MOTIONS.some(([m]) => m === v), scene: v => v === "soft" || v === "none", text: letters, wheel: v => v === "volume" || v === "skip", nextIn: v => v >= -1 && v <= 60, sleep: v => v === 0 || SLEEPS.includes(v), speed: v => v >= .25 && v <= 4,
     wordSize: v => WORD_SIZES.some(([s]) => s === v), wordColor: v => WORD_COLORS.some(([c]) => c === v),
     groups: v => Array.isArray(v) && v.length < 30 && v.every(g => typeof g?.name === "string" && g.name.length < 50 && list(g.ids)),
     keys: v => typeof v === "object" && Object.entries(v).every(([k, x]) => k in SHORTCUTS && typeof x === "string" && x.length < 20)}
@@ -81,7 +81,7 @@ Object.assign(SETTINGS, {
   },
   async about() {
     const {version} = await api<{version: string}>("/api/version"), owner = isAdmin() && me!.role === "owner", app = navigator.userAgent.match(/Mizly(?:App|Desktop)\/(\S+)/)?.[1]
-    const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run the install line again on your server.` : "You're up to date" }
+    const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run sudo mizly-update on your server.` : "You're up to date" }
     return () => show(bar("About", "#/settings"), group(
         el("div", {}, pic("about"), el("span", {}, el("b", {}, "Mizly"), el("small", {}, [version ? "Version " + version.slice(0, 7) : "Custom build", app && `app ${app}`].filter(Boolean).join(", ")))),
         line({lead: pic("link"), title: "Source code", sub: SOURCE.slice(8), href: SOURCE})),

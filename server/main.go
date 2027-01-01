@@ -2,8 +2,11 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -66,7 +69,8 @@ type App struct {
 	pins       map[string]*plexPin
 	quick      map[string]*quickCode
 	tokens     tokens // of the trackers
-	keys       keys   // for them, on a server of your own
+	telling    telling
+	keys       keys // for them, on a server of your own
 	joins      joins
 	anime      animeList
 	visitors   visitors
@@ -178,6 +182,26 @@ func reply(w http.ResponseWriter, status int, body any) {
 	json.NewEncoder(w).Encode(body)
 }
 
+// packs says whether big answers are made smaller on their way. Inside an app they don't go anywhere.
+var packs bool
+
+// answer is reply for a page, whose browser says whether it can unpack.
+func answer(w http.ResponseWriter, r *http.Request, body any) {
+	raw, err := json.Marshal(body)
+	if err != nil || !packs || len(raw) < 1400 || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") { // less fits in one packet anyway
+		reply(w, 200, body)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Encoding", "gzip")
+	h.Set("Vary", "Accept-Encoding")
+	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z.Write(raw)
+	z.Close()
+}
+
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
 
 // ServeHTTP sends the returned value as JSON, or the error in words. A nil value means the handler already replied.
@@ -187,7 +211,7 @@ func (h handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		if body != nil {
-			reply(w, 200, body)
+			answer(w, r, body)
 		}
 	case errors.Is(err, errSignIn):
 		reply(w, 401, object{"error": "Sign in first"})
@@ -233,7 +257,11 @@ func (a *App) passOn(path string) userHandler {
 	return func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		var body object
 		if r.Method == "POST" {
-			if err := read(w, r, &body); err != nil {
+			most := int64(mostAsked)
+			if path == "prefs" { // with the order of every library, and groups of them
+				most = mostPrefs
+			}
+			if err := readUpTo(w, r, &body, most); err != nil {
 				return nil, err
 			}
 			if address, given := body["address"]; given { // only ever the one they are using right now, so it can't lock anyone out
@@ -266,12 +294,21 @@ func (a *App) passOn(path string) userHandler {
 
 // read decodes a posted body. Requiring JSON means another site can't post here with a plain form.
 func read(w http.ResponseWriter, r *http.Request, into any) error {
+	return readUpTo(w, r, into, mostAsked)
+}
+
+const mostAsked, mostPrefs = 10_000, 300_000 // bytes
+
+func readUpTo(w http.ResponseWriter, r *http.Request, into any, most int64) error {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return userError("Bad request")
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 10000)).Decode(into) != nil {
+	line := http.NewResponseController(w)
+	line.SetReadDeadline(time.Now().Add(readMost)) // somebody who never finishes the question doesn't keep a place
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, most)).Decode(into) != nil {
 		return userError("Bad request")
 	}
+	line.SetReadDeadline(time.Time{}) // what comes back may take as long as it likes
 	return nil
 }
 
@@ -366,12 +403,21 @@ func (a *App) routes() http.Handler {
 		if kids != nil {
 			on = kids.Adapter // so the next page still starts after this one
 		}
-		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), Look{q.Get("sort"), short(q.Get("genre"), 100), q.Has("unseen")}, max(0, start), 60)
+		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), looking(q), max(0, start), 60)
 		read := len(items)
 		if kids != nil {
 			items = kids.fit(r.Context(), items)
 		}
 		return object{"items": tag(on, items), "more": read == 60, "next": max(0, start) + read}, err
+	}))
+	mux.Handle("GET /api/count", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		q := r.URL.Query()
+		on, err := u.all.find(q.Get("server"), q.Get("id"))
+		if err != nil {
+			return nil, err
+		}
+		n, err := on.Count(r.Context(), q.Get("id"), q.Get("kind"), looking(q))
+		return object{"count": n}, err
 	}))
 	mux.Handle("GET /api/more", a.member(a.more))
 	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
@@ -392,7 +438,11 @@ func (a *App) routes() http.Handler {
 			}
 			return nil, err
 		}
-		item, err := on.Item(r.Context(), id)
+		ctx := r.Context()
+		if r.URL.Query().Get("kind") == "show" {
+			ctx = asShow(ctx)
+		}
+		item, err := on.Item(ctx, id)
 		if err != nil {
 			if here := a.shelf.instead(u, on.Conn().ID, id); here != nil { // without internet, or without that server
 				return here, nil
@@ -435,7 +485,7 @@ func (a *App) routes() http.Handler {
 	}))
 
 	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
-		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil, "cast": a.casts != nil}, nil
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil, "cast": a.casts != nil, "sharp": true}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -666,8 +716,19 @@ func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any
 		return nil, errGone
 	}
 	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	io.Copy(w, res.Body)
+	// A browser shows the one it has at once, and after a day only asks whether it's still the same.
+	w.Header().Set("Cache-Control", "private, max-age=86400, stale-while-revalidate=2592000")
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) == 4<<20 { // too big to keep in memory, so it goes on as it comes
+		w.Write(raw)
+		io.Copy(w, res.Body)
+		return nil, nil
+	}
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(raw))[:18]+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(raw))
 	return nil, nil
 }
 
@@ -764,14 +825,16 @@ func main() {
 	if err != nil {
 		log.Fatal("Mizly couldn't start: ", err)
 	}
-	web := &http.Server{Handler: app.routes(), ReadHeaderTimeout: 10 * time.Second}
+	web := newServer(app.routes())
 	go func() {
 		<-ctx.Done()
 		web.Close()
 	}()
 	kept := make(chan struct{})
 	go func() {
-		app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
+		if app.local == nil { // an app has no page that shows it
+			app.hub.remember(ctx, filepath.Join(env("DATA_DIR", "data"), "busy.json"))
+		}
 		close(kept)
 	}()
 	if err := web.Serve(on); !errors.Is(err, http.ErrServerClosed) {
@@ -781,6 +844,13 @@ func main() {
 	<-kept
 	time.Sleep(300 * time.Millisecond) // lets the sign-in service close its database
 }
+
+// newServer lets go of connections that nobody uses any more. Otherwise each would stay open for as long as Mizly runs, until there's no place for new ones.
+func newServer(h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: idleMost}
+}
+
+var idleMost, readMost = 2 * time.Minute, 20 * time.Second
 
 // start gets who people are from the sign-in service, or inside an app from this device, and gives where to listen.
 func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
@@ -794,7 +864,7 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 		}()
 		return listenLocal(a.local.key)
 	}
-	a.key = rand.Text()
+	a.key, packs = rand.Text(), true
 	authPort := env("AUTH_PORT", "3001")
 	a.auth = &url.URL{Scheme: "http", Host: "127.0.0.1:" + authPort}
 	auth := exec.CommandContext(ctx, "node", "--disable-warning=ExperimentalWarning", env("AUTH_SCRIPT", "auth/server.mjs"))
@@ -814,4 +884,13 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 	go a.pages.keepLooking(ctx, 10*time.Minute)
 	log.Print("Mizly on port ", env("PORT", "8000"))
 	return net.Listen("tcp", ":"+env("PORT", "8000"))
+}
+
+// looking reads how somebody wants to see a library.
+func looking(q url.Values) Look {
+	from := strings.ToUpper(q.Get("from"))
+	if len(from) != 1 || from < "A" || from > "Z" {
+		from = ""
+	}
+	return Look{Sort: q.Get("sort"), Genre: short(q.Get("genre"), 100), Unseen: q.Has("unseen"), From: from}
 }

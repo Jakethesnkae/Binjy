@@ -30,9 +30,16 @@ const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
 /** Whether something is only gone for now: the internet, Mizly or the media server. Goes by the words too, because apps get new pages before a new program. */
 const away = (e: unknown) => e instanceof Failure ? e.status! > 501 && /^(Couldn't reach|It took too long|The server answered HTTP 5|Something went wrong)/.test(e.message) : e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
 let helpHome = () => Promise.resolve()   // set by mpv.ts
+const STALE = 6e5, PATIENCE = 75e3
+/** A question without an answer fails at some point, so the page can say so and ask again. What someone asked to be done may take long. */
+function inTime(question: boolean, answer: Promise<Response>) {
+  if (!question) return answer
+  let wait: number | undefined
+  return Promise.race([answer, new Promise<never>((_, no) => { wait = setTimeout(() => no(failure("Mizly takes too long to answer. Try again", 504)), PATIENCE) })]).finally(() => clearTimeout(wait))
+}
 async function api<T = unknown>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   if (!/^\/api\/(auth|prefs|devices)/.test(path)) await helpHome()
-  const asked = performance.now(), r = await fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
+  const asked = performance.now(), r = await inTime(!body, fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})}))   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
@@ -41,7 +48,9 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
 }
 
 // ---------- pieces
-const ICONS = {dice: "M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01", chat: "M6 5h12a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 16h-6l-4.5 3.5V16H6a2.5 2.5 0 0 1-2.5-2.5v-6A2.5 2.5 0 0 1 6 5zM8 9.5h8M8 12.5h5", download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
+const ICONS = {remote: "M9 2.5h6A2.5 2.5 0 0 1 17.5 5v14a2.5 2.5 0 0 1-2.5 2.5H9A2.5 2.5 0 0 1 6.5 19V5A2.5 2.5 0 0 1 9 2.5zM12 9.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2zM10.3 13.5h.01M13.7 13.5h.01M10.3 17h.01M13.7 17h.01",
+  spark: "M10.5 4.5c.7 4.2 2.3 5.8 6.5 6.5-4.2.7-5.8 2.3-6.5 6.5C9.8 13.300 8.200 11.700 4 11c4.200-.7 5.800-2.300 6.500-6.500zM18 3.500c.3 1.700.9 2.300 2.600 2.600-1.700.3-2.300.9-2.600 2.600-.3-1.700-.9-2.300-2.600-2.600 1.700-.3 2.300-.9 2.600-2.600zM17.500 16c.3 1.500.8 2 2.300 2.300-1.500.3-2 .8-2.300 2.300-.3-1.500-.8-2-2.300-2.300 1.500-.3 2-.8 2.300-2.300z",
+  dice: "M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01", chat: "M6 5h12a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 16h-6l-4.5 3.5V16H6a2.5 2.5 0 0 1-2.5-2.5v-6A2.5 2.5 0 0 1 6 5zM8 9.5h8M8 12.5h5", download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
   show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
@@ -91,30 +100,36 @@ let picturesOf = "", finding: Promise<void> | null = null
 /** Once per person, and again after their servers changed. */
 const knowPictures = () => { if (me && picturesOf !== me.id) { picturesOf = me.id; finding = findPictures() } return finding }
 function showPicture(img: HTMLImageElement, server: string, id: string, size = "") {
-  const at = pictures[server]?.[size]
+  const at = pictures[server]?.[sharper(size)] ?? pictures[server]?.[size]
   if (!at) { img.src = picture(server, id, size); return img }
   img.addEventListener("load", () => fine.add(server), {once: true})
   img.addEventListener("error", e => { if (fine.has(server)) return; e.stopImmediatePropagation(); if (!size && (misses[server] = (misses[server] ?? 0) + 1) > 2) delete pictures[server]; img.src = picture(server, id, size) }, {once: true})
   img.src = at.replace("PICTURE", encodeURIComponent(id))
   return img
 }
-const picture = (server: string, id: string, size = "") => `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}`
+const picture = (server: string, id: string, size = "") => { size = sharper(size); return `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}` }
+/** The same size with more in it, where the screen can show that: most phones, and large screens. An older app has only the usual ones. */
+function sharper(size: string) {
+  const dots = devicePixelRatio || 1, tall = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots > 1500 : size === "card" || size === "still" ? dots >= 1.5 : !size && posterSize() * dots > 340
+  return tall && store.get("sharp") && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData ? size + "2" : size
+}
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
   const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
-  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
+  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, el("i", {}, i.sharp), ...(i.sound ? [el("i", {}, i.sound)] : []))] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
 const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName)), i, i => art(i))
 const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
 const grid = (items: Card[], server?: boolean) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
 function shelf(r: Shelf, many: boolean) {
+  const from = !TV && home?.libraries.find(l => r.title === "Recently Added in " + l.title && (!r.serverName || l.serverName === r.serverName)), name = el("h2", {}, r.title)
   const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" || prefs.rows === "wide" ? wideCard(i) : card(i)))
   const [back, next] = ([["back", "Scroll back", -1], ["next", "Scroll forward", 1]] as const).map(([name, label, way]) =>
     round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
-  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), el("h2", {}, r.title), ...(many && r.serverName ? [el("small", {}, r.serverName)] : []), back, next), row)
+  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), from ? el("a", {className: "to-all", href: libraryLink(from)}, name, icon("next")) : name, ...(many && r.serverName ? [el("small", {}, r.serverName)] : []), ...(from ? [el("a", {className: "explore", href: libraryLink(from)}, "Explore all")] : []), back, next), row)
 }
 function avatar(name: string) {
   const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7)
@@ -154,10 +169,11 @@ const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Mat
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
 function tint(img?: HTMLImageElement) {
   const root = document.documentElement.style
-  if (!img || prefs.color === false) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
+  if (!img || prefs.color === false) { for (const name of ["--glow", "--tint", "--art"]) root.removeProperty(name); return }
   try {
     const c = el("canvas", {width: 24, height: 24}).getContext("2d", {willReadFrequently: true})!
     c.drawImage(img, 0, 0, 24, 24)
+    root.setProperty("--art", `url(${c.canvas.toDataURL()})`)   // so small that stretching it is most of the blur
     const px = c.getImageData(0, 0, 24, 24).data, bins = Array.from({length: 18}, () => [0, 0, 0])
     for (let n = 0; n < px.length; n += 4) {
       const [r, g, b] = [px[n] / 255, px[n + 1] / 255, px[n + 2] / 255], top = Math.max(r, g, b), d = top - Math.min(r, g, b)
@@ -166,7 +182,7 @@ function tint(img?: HTMLImageElement) {
       bin[0] += d; bin[1] += d * hue; bin[2] += d * d / top
     }
     const best = bins.reduce((a, b) => b[0] > a[0] ? b : a)
-    if (best[0] < 6) return tint()
+    if (best[0] < 6) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
     const hue = Math.round(best[1] / best[0]), vivid = Math.round(Math.min(.85, .35 + best[2] / best[0]) * 100)
     root.setProperty("--glow", `hsl(${hue} ${vivid}% 32%)`); root.setProperty("--tint", `hsl(${hue} ${vivid}% 78%)`)
   } catch { tint() }
@@ -178,9 +194,13 @@ async function scene(i: Card) {
     try { await img.decode(); return img } catch {}
   }
 }
+// The last picture and title that were shown, for when the same page is drawn again with everything on it.
+let sceneOf: {at: string, img: HTMLImageElement} | null = null, logoOf: {at: string, img: HTMLImageElement} | null = null
 function titled(i: Card) {
-  const h = el("h1", {}, i.title), logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
-  logo.onload = () => h.replaceChildren(logo)
+  const h = el("h1", {}, i.title), at = i.server + "/" + i.poster
+  if (logoOf?.at === at) { const again = logoOf.img.cloneNode() as HTMLImageElement; again.classList.add("still"); h.replaceChildren(again); return h }
+  const logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
+  logo.onload = () => { h.replaceChildren(logo); logoOf = {at, img: logo} }
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
@@ -188,15 +208,20 @@ const SHORT: Record<string, string> = {"Rotten Tomatoes": "RT", "RT audience": "
 /** Year, length, what it's about and who may see it. */
 function about(i: Item) {
   const min = Math.round(i.length / 60), several = new Set(home?.libraries.map(l => l.server)).size > 1
-  const p = facts(i.kind === "episode" ? KIND.episode : i.sub, i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
+  const seasons = new Set(i.episodes.map(e => e.season).filter(Boolean)).size
+  const p = facts(i.kind === "episode" ? KIND.episode : i.sub, !!seasons && plural(seasons, "season", "seasons"), i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
   if (i.rated) p.append(el("span", {className: "rated"}, i.rated))
+  for (const t of [i.file && sharpness(i.file.width, i.file.height), i.file?.range]) if (t) p.append(el("span", {className: "spec", translate: false}, t))
   return p
 }
-const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", i.by.slice(0, 3).join(", "))] : []), ...kids)
+const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
+const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), ...(i.tagline ? [el("p", {className: "tagline"}, i.tagline)] : []), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by who"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
-  const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), words(i, ...kids))
-  scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
+  const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
+  const at = i.server + "/" + i.poster
+  if (sceneOf?.at === at) { sceneOf.img.classList.add("still"); box.prepend(sceneOf.img); tint(sceneOf.img) }
+  else scene(i).then(img => { if (img) sceneOf = {at, img}; if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
   return box
 }
 // The top of the home page: the first few titles, one at a time.
@@ -244,22 +269,34 @@ function featured(items: Card[], first?: Item) {
 const LANGUAGES: Record<string, string> = {eng: "English", jpn: "Japanese", spa: "Spanish", fre: "French", ger: "German", ita: "Italian", por: "Portuguese", kor: "Korean", chi: "Chinese"}
 const speaks = (track: Track, want: string) => (({fra: "fre", deu: "ger", zho: "chi"} as Record<string, string>)[track.lang] ?? track.lang) === want
 const preferred = (tracks: Track[], want?: string) => want === "off" ? null : tracks.find(t => want && speaks(t, want)) ?? tracks.find(t => t.default)
-const usualTracks = (i: Item): Tracks => ({audio: (i.audio.length > 1 && preferred(i.audio, prefs.audio)?.id) || null, sub: preferred(i.subs, prefs.subs)?.id ?? null})
+/** What somebody chose by hand for a show, on this device. Its other episodes have that too, also next week. */
+type Chosen = {audio?: Pick<Track, "lang" | "label">, sub?: Pick<Track, "lang" | "label"> | null}
+const chosen = (): Record<string, Chosen> => { try { return JSON.parse(store.get("chosen")!) ?? {} } catch { return {} } }
+function rememberTracks(i: Item, now: Partial<Tracks>) {
+  if (i.kind !== "episode") return
+  const key = i.title.toLowerCase(), {[key]: was, ...rest} = chosen(), words = (all: Track[], id?: string | null) => { const t = all.find(t => t.id === id); return t && {lang: t.lang, label: t.label} }
+  const next: Chosen = {...was, ...(now.audio && {audio: words(i.audio, now.audio)}), ...(now.sub !== undefined && {sub: words(i.subs, now.sub) ?? null})}
+  store.set("chosen", JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-200), [key, next]])))
+}
+function usualTracks(i: Item): Tracks {
+  const mine = i.kind === "episode" ? chosen()[i.title.toLowerCase()] : undefined, again = (all: Track[], t?: Chosen["sub"]) => t && (all.find(x => x.label === t.label) ?? all.find(x => x.lang === t.lang))
+  return {audio: (i.audio.length > 1 && (again(i.audio, mine?.audio) ?? preferred(i.audio, prefs.audio))?.id) || null, sub: mine?.sub === null ? null : (again(i.subs, mine?.sub) ?? preferred(i.subs, prefs.subs))?.id ?? null}
+}
 const titleOf = (i: Item) => [i.title, i.code, i.sub].filter(Boolean).join("  ")
 function controls(i: Item, chooseTracks?: boolean) {
   if (i.kind === "show") return [el("div", {className: "acts"}, el("a", {className: "main", href: itemLink(i)}, "See episodes"))]
-  const pick = (label: string, tracks: Track[], want?: string, none?: boolean) => {
-    const chosen = preferred(tracks, want)
+  const usually = usualTracks(i), pick = (label: string, tracks: Track[], want: string | null, none?: boolean) => {
+    const chosen = tracks.find(t => t.id === want) ?? (none ? undefined : tracks.find(t => t.default))
     return el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
   }
-  const audio = pick("Audio", i.audio, prefs.audio), sub = pick("Subtitles", i.subs, prefs.subs, true)
+  const audio = pick("Audio", i.audio, usually.audio), sub = pick("Subtitles", i.subs, usually.sub, true)
   const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
   const title = titleOf(i)
   if (chooseTracks) {
     const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice(), early(at)) }, 250)
     // Not for a different soundtrack: some servers would remember that choice before anyone pressed Play.
     const usual = () => !audio.value || audio.value === (i.audio.find(t => t.default) ?? i.audio[0])?.id
-    audio.onchange = sub.onchange = () => usual() ? soon() : unprepare()
+    audio.onchange = sub.onchange = e => { rememberTracks(i, e.target === audio ? {audio: audio.value} : {sub: sub.value || null}); usual() ? soon() : unprepare() }
     if (usual()) soon()
   }
   const play = el("button", {className: "main"}), again = round("again", "Restart")
@@ -343,18 +380,31 @@ const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
+/** A size someone chose, for this kind of screen: large posters on the TV say nothing about their phone. What they chose before there was a difference counts for all. */
+const sized = <K extends "poster" | "text">(name: K) => (TV ? name + "TV" : innerWidth < 700 ? name + "Phone" : name) as K
+const size_ = (name: "poster" | "text") => prefs[sized(name)] ?? prefs[name]
+const posterSize = () => size_("poster") || (TV ? Math.round(innerWidth * .112) : innerWidth < 700 ? 148 : 168)
 function applyPrefs() {
-  wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout()
+  wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout(); wearMotion()
   dispatchEvent(new Event("liked"))   // for the small Home that shows choices at once
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
 }
-let saving = 0
+let saving: number | undefined
+let turned: Partial<Prefs> = {}, replaces = false   // what was changed here and isn't saved yet, and whether that replaces everything
+/** Saves only that, so a device that was open all day doesn't take back what was chosen on another one. */
+async function savePrefs() {
+  const mine = turned, now = {...turned}, theirs = replaces ? {} : await api<Prefs | null>("/api/prefs")
+  if (mine !== turned) return   // somebody else uses this device by now
+  await api("/api/prefs", {...theirs, ...now}); replaces = false
+  for (const k of Object.keys(now) as (keyof Prefs)[]) if (mine[k] === now[k]) delete mine[k]
+}
+const dropPrefs = () => { clearTimeout(saving); turned = {}; replaces = false; prefs = {} }
 function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
-  prefs = {...prefs, [name]: value}; applyPrefs()
+  prefs = {...prefs, [name]: value}; applyPrefs(); for (const t of trail) delete t.left
+  turned[name] = value
   clearTimeout(saving)
-  saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("Couldn't save: " + reason(e))) }, 400)
+  saving = setTimeout(() => savePrefs().catch(e => toast("Couldn't save: " + reason(e))), 400)
 }
 function toast(text: string) {
   note("shown", text)
@@ -376,12 +426,16 @@ async function loadMe() {
   me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
   if (!me) throw failure("Sign in first", 401)
   const mine = await api<Prefs | null>("/api/prefs")
-  if (!saving) prefs = mine ?? {}   // unless a change is still on its way
+  prefs = {...!replaces && mine, ...turned}   // a change may still be on its way
   applyPrefs()
   const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
-    : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
-  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
-  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+    : [["", "Home", "home"], ["lib", "Libraries", "library"], ["foryou", "For You", "spark"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
+  const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
+    const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
+    $("side").replaceChildren(...list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
+    : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
+    : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean}>("/api/version").then(has => { store.set("sharp", has.sharp ? "1" : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -397,11 +451,13 @@ async function askHome() {
   home = {...page, libraries: page.libraries.filter(isOn), rows: page.rows.map(r => ({...r, items: r.items.filter(isOn)}))}   // an older app gives those of every server
   const hidden = prefs.hidden ?? []
   home.rows = oneRowEach(home.rows.map(r => r.title === "Continue Watching" ? r : {...r, items: r.items.filter(i => !hidden.includes(i.server + "/" + i.library))}).filter(r => r.items.length))
+  drawSide()   // the menu can hold the libraries themselves
 }
 /** Whether this is on a server that they didn't turn off. */
 const isOn = ({server}: {server: string}) => !prefs.off?.includes(server)
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
-const getItem = (server: string, id: string) => api<Item>("/api/item?" + new URLSearchParams({server, id}))
+/** The kind, where it's known, lets a show's episodes come sooner. */
+const getItem = (server: string, id: string, kind?: string) => api<Item>("/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}))
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
@@ -411,11 +467,12 @@ async function freshHome(): Promise<Kept> {
   if (page.rows.length || !page.errors.length) store.set("home", JSON.stringify(now))   // while no server answers, the last good one stays
   return now
 }
-async function homePage({page, top}: Kept) {
-  const hero = prefs.hero !== false && page.rows.length && await featured(page.rows[0].items.slice(0, 6), top)   // the page still works without it
+async function homePage({page: all, top}: Kept) {
+  const page = {...all, rows: ownRows(all.rows)}
+  const hero = prefs.hero !== false && page.rows.length && (TV ? front : await featured(page.rows[0].items.slice(0, 6), top))   // the page still works without it
   const many = new Set(page.rows.map(r => r.serverName)).size > 1, here = await keptShelf(), first = page.rows[0]?.title === "Continue Watching" ? 1 : 0
   return () => {
-    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(all.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
     if (!page.servers && alone()) {
       frame(false)
       const others = [el("div", {className: "others"})]
@@ -423,7 +480,7 @@ async function homePage({page, top}: Kept) {
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
       return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), nearby(), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
-    if (!page.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "A server is turned off. Turn it on to see its titles."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
+    if (!all.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "A server is turned off. Turn it on to see its titles."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
 }
@@ -484,6 +541,49 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
   addEventListener("keydown", e => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches("input, select, textarea") && ($("player").hidden || mini) && !document.querySelector("dialog[open]") && field.checkVisibility()) { e.preventDefault(); field.focus(); field.select() } })
 }
 type Page = (() => void) | void
+let clicked: Card | null = null   // the poster that leads to the page that is opening
+async function titlePage(server: string, id: string, season?: string, kind?: string): Promise<() => void> {
+  const i = await bestCopy(server, id, kind), here = () => { if (i.server !== server || i.id !== id) rename(itemLink(i)) }
+  if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
+  let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
+  const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
+  const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
+  // The one after the last they saw, or that one itself if they stopped in it.
+  const play = el("button", {type: "button", className: "main"}), dressPlay = () => {
+    const all = [...seasons].filter(([n]) => n !== 0).flatMap(([, e]) => e), last = all.findLastIndex(e => e.seen || e.percent), e = (all[last]?.seen ? all[last + 1] : all[last]) ?? all[0]
+    play.hidden = !e; if (!e) return
+    play.replaceChildren(icon("play"), `${e.percent && !e.seen ? "Resume" : "Play"} S${e.season ?? "?"}, E${e.episode ?? "?"}`)
+    play.onclick = () => getItem(e.server, e.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+  }
+  const open = (n: number | null) => {
+    on = n
+    for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
+    list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
+      const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
+      return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
+    }))
+    dressSeason()
+  }
+  // A season is watched on every server that has it.
+  const dressSeason = () => {
+    dressPlay()
+    const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
+    whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
+    whole.onclick = async () => {
+      whole.disabled = true
+      if (await marked({...i, ...parts[0], also: parts.slice(1)}, seen ? "unwatched" : "watched")) { for (const e of all) { e.seen = !seen; e.percent = 0 }; if (on === n) open(n) }
+      whole.disabled = false
+    }
+  }
+  onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
+  const fill = (episodes: ReturnType<typeof allEpisodes>) => {
+    seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
+    tabs.replaceChildren(...[...seasons.keys()].map(n => { const b = el("button", {onclick: () => open(n)}, name(n)); b.dataset.n = String(n); return b }))
+  }
+  fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
+  copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
+  return () => { here(); show(hero(i, el("div", {className: "acts"}, play), row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
+}
 const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async ""() {
     me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
@@ -491,7 +591,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     try { old = JSON.parse(store.get("home")!) } catch {}
     if (me) await Promise.race([knowPictures(), new Promise(ok => setTimeout(ok, 400))])
     if (!me || !old || old.user !== me.id || !old.page.rows.length) return homePage(await freshHome())
-    home ??= old.page
+    home ??= old.page; drawSide()
     const mine = visit, was = JSON.stringify(old)
     // The new page takes over only while nobody has started using this one. Otherwise it waits for the next visit.
     let used = false
@@ -524,19 +624,28 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const ahead = new IntersectionObserver(([e]) => { if (e.isIntersecting && !more.disabled && !more.hidden) load().then(() => { ahead.unobserve(more); if (more.isConnected) ahead.observe(more) }, () => {}) }, {rootMargin: "1500px"})
     ahead.observe(more)
     const [genres] = await Promise.all([genresOf(mine), load()])
-    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail) }
+    // The letters down the side start the list again from there. An older app knows neither those nor how many titles there are.
+    const count = el("span", {className: "many"}), letters = el("nav", {className: "letters", ariaLabel: "Letters", hidden: true}, ..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => el("button", {type: "button", onclick: () => { look.from = l === "#" ? "" : l; again(); scrollTo(0, 0) }}, l)))
+    const tally = async () => {
+      const all = await Promise.all(mine.map(l => api<{count: number}>("/api/count?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind, ...(look.genre && {genre: look.genre}), ...(look.unseen && {unseen: ""})})).then(d => d.count, () => 0)))
+      count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean)
+      for (const b of letters.children) b.toggleAttribute("aria-current", b.textContent === (look.from || "#"))
+    }
+    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail); void tally() }
+    void tally()
     const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
     const tools = genres ? [el("div", {className: "look"}, picker("Sort by", look.sort, [["", "Title (A–Z)"], ["added", "Recently added"], ["released", "Newest first"], ["rating", "Highest rated"]], v => { look.sort = v as Look["sort"] }),
       ...(genres.length ? [picker("Genre", look.genre, [["", "All genres"], ...genres.map((g): [string, string] => [g, g])], v => { look.genre = v })] : []),
-      el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Unwatched only"))] : []
+      el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Unwatched only"),
+      el("button", {type: "button", onclick: () => lucky(mine).then(one => { one ? location.hash = itemLink(one) : toast("You've watched everything in your libraries.") }).catch(fail)}, icon("dice"), "Shuffle"), count)] : []
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
-      const a = el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)
+      const a = el("a", {href: libraryLink(g[0]), className: groups.length < 4 ? "not-top" : ""}, icon(g[0].kind), g[0].title)
       if (g === mine) a.setAttribute("aria-current", "page")
       return a
     }))
     setTabs(tabs)
-    const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head"}, el("h1", {}, mine[0].title), size), tabs, ...tools, all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref(sized("poster"), +size.value)})
+    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
@@ -544,7 +653,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const look = async () => {
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
-      history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
+      rename("#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
       if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
       try {
         let have: Card[] = []
@@ -565,41 +674,32 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => show(bar("Playing on your servers", "#/admin"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
+  // What the poster already told shows at once, and the rest comes when the server has answered.
   async item(server, id, season) {
-    const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
-    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
-    let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
-    const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
-    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
-    const open = (n: number | null) => {
-      on = n
-      for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
-      list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
-        const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
-        return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
-      }))
-      dressSeason()
+    const c = clicked, real = titlePage(server, id, season, c?.id === id ? c.kind : undefined)
+    clicked = null; real.catch(() => {})
+    const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 80, null))]) : await real
+    if (soon || !c) return soon ?? undefined
+    const mine = visit, i = {...c, overview: "", resume: 0, length: 0, rated: "", episodes: [], audio: [], subs: [], year: 0, chapters: [], marks: []} as Item
+    return () => {
+      show(hero(i, el("div", {className: "acts"}, el("button", {type: "button", className: "main", disabled: true}, icon("play"), "Loading"))))
+      real.then(draw => { if (mine === visit) draw() }, e => { if (mine === visit) fail(e) })
     }
-    // A season is watched on every server that has it.
-    const dressSeason = () => {
-      const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
-      whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
-      whole.onclick = async () => {
-        whole.disabled = true
-        if (await marked({...i, ...parts[0], also: parts.slice(1)}, seen ? "unwatched" : "watched")) { for (const e of all) { e.seen = !seen; e.percent = 0 }; if (on === n) open(n) }
-        whole.disabled = false
-      }
-    }
-    onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
-    const fill = (episodes: ReturnType<typeof allEpisodes>) => {
-      seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
-      tabs.replaceChildren(...[...seasons.keys()].map(n => { const b = el("button", {onclick: () => open(n)}, name(n)); b.dataset.n = String(n); return b }))
-    }
-    fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
-    copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
   },
-  settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
+  // Where there's place, the sections stay at the side and the chosen one opens next to them.
+  async settings(name) {
+    if (me?.kids) return kidsPage()
+    if (!sides.matches) return (SETTINGS[name] ?? SETTINGS.menu)()
+    const [draw, lines] = await Promise.all([(name === "account" && alone() ? SETTINGS.general : SETTINGS[name] ?? SETTINGS.general)(), sections()])
+    return draw && (() => {
+      const old = main.querySelector(".sections"), from = old?.scrollTop ?? 0, held = old?.contains(document.activeElement)
+      draw()
+      const up = main.querySelector<HTMLAnchorElement>(".titlebar a")?.hash, here = [location.hash, up, "#/settings/general"]
+      const side = el("nav", {className: "sections", ariaLabel: "Settings"}, el("h1", {}, "Settings"), ...lines), all = [...side.querySelectorAll("a")], now = here.map(h => all.find(a => a.hash === h)).find(a => a)
+      main.replaceChildren(side, el("div", {className: "section"}, ...main.childNodes))
+      now?.setAttribute("aria-current", "page"); side.scrollTop = from; if (held) now?.focus({preventScroll: true})
+    })
+  },
   connect(kind, key) {
     if (kind === "plex") return key ? pickPlex(key) : startPlex()
     if (kind in KINDS) return () => connectForm(kind as ServerType, key)
@@ -932,32 +1032,36 @@ function backFromPlex(page: string) {
   sessionStorage.removeItem("plex-for")
   return left
 }
+const sides = matchMedia("(min-width:900px)")
+sides.addEventListener("change", () => { if (document.body.dataset.page === "settings" && !document.querySelector("dialog[open]")) void route() })   // a window that got narrower or wider
+/** Everything there is to set, as a list of what it opens. */
+async function sections(): Promise<Kid[]> {
+  const {name, email} = me!
+  const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
+  const hidden = home ? home.libraries.length - myLibraries().length : 0
+  return [...expired(home?.errors ?? []),
+    group(line({lead: pic("settings"), title: "General", sub: "Start page", href: "#/settings/general"}),
+      line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
+      line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
+      line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
+      ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Movies and episodes saved on this device", href: "#/settings/downloads"})] : [])),
+    el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
+      ...(me!.kids ? [] : [line({lead: pic("link"), title: "Services", sub: [...servers.connections.flatMap(c => TRACKERS[c.type]?.name ?? []), ...(seerr?.id ? ["Seerr"] : [])].join(", ") || "Trackers, requests, a calendar and more", href: "#/settings/services"})])),
+    el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "Enter a friend's room code", href: "#/party"})),
+    ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add a profile for each person", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
+      ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
+    ...moreSettings(), ...appLine(), aboutLine()]
+}
 const SETTINGS: Record<string, () => Page | Promise<Page>> = {
-  async menu() {
-    const {name, email} = me!
-    const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
-    const hidden = home ? home.libraries.length - myLibraries().length : 0
-    return () => show(el("h1", {}, "Settings"),
-      ...expired(home?.errors ?? []),
-      group(line({lead: pic("settings"), title: "General", sub: "Start page", href: "#/settings/general"}),
-        line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
-        line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
-        line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
-        ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Movies and episodes saved on this device", href: "#/settings/downloads"})] : [])),
-      el("h2", {}, "Connections"), group(line({lead: pic("server"), title: "Media servers", sub: servers.connections.filter(watchable).map(c => c.name).join(", ") || "Plex, Jellyfin, Emby or Silo", href: "#/settings/servers"}),
-        ...(me!.kids ? [] : [line({lead: pic("link"), title: "Services", sub: [...servers.connections.flatMap(c => TRACKERS[c.type]?.name ?? []), ...(seerr?.id ? ["Seerr"] : [])].join(", ") || "Trackers, requests, a calendar and more", href: "#/settings/services"})])),
-      el("h2", {}, "Watch together"), group(line({lead: pic("people"), title: "Join with a code", sub: "Enter a friend's room code", href: "#/party"})),
-      ...(alone() ? here ? [el("h2", {}, "Profile"), group(line({lead: avatar(name), title: name, sub: here.profiles.length > 1 ? "Switch, rename or add a PIN" : "Add a profile for each person", href: "#/settings/profiles"}))] : [] : [el("h2", {}, "Account"), group(line({lead: avatar(name), title: name, sub: email, href: "#/settings/account"}),
-        ...(APP || DESKTOP ? [line({lead: pic("home"), title: "Change Mizly", sub: location.host, href: "mizly:servers"})] : []))]),
-      ...moreSettings(), ...appLine(), aboutLine())
-  },
+  async menu() { const lines = await sections(); return () => show(el("h1", {}, "Settings"), ...lines) },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     line({title: "Theme and style", sub: [(themeOf(prefs.theme) ?? THEMES.charcoal).name, STYLES[prefs.style ?? "soft"]].filter(Boolean).join(", "), href: "#/settings/themes"}),
     line({title: "Menu", sub: "Position, style and buttons", href: "#/settings/buttons"}), line({title: "Home page", sub: "Banner, rows and posters", href: "#/settings/home"}), line({title: "Titles and text", sub: "Text size and title pages", href: "#/settings/titles"}),
     line({title: "Customize Mizly", sub: "Colors, style, Home and playback, step by step", href: "#/welcome"}),
     ...warmOptions(),
     option("Language", "For menus and buttons", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
-    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
+    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref(sized("poster"), +e.target.value)})),
+    option("Animations", "Less only fades. Automatic does what your device is set to", el("select", {className: "set", onchange: e => setPref("motion", e.target.value || undefined)}, ...MOTIONS.map(([value, text]) => el("option", {value, selected: (prefs.motion ?? "") === value}, text)))),
     option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")),
     option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Shows artwork and a clock after three minutes", onOff("saver"))] : []))),
   async playback() {
@@ -966,7 +1070,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when available", choose("subs", [["", "Server default"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
+    ...(APP && OWN && !TV ? [option("Turn sideways when playing", "", flip("sideways", true))] : []), shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
       el("h2", {}, "Skipping"), group(
         option("Back", "For the button, the arrow key and double tap", number("back", 10, SKIPS.map(n => [n, `${n} seconds`]))),
         option("Forward", "For the button and the arrow key. Double tap skips 10 seconds unless you change this", number("ahead", 30, SKIPS.map(n => [n, `${n} seconds`]))),
@@ -1002,7 +1106,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     const [links, can] = await Promise.all([api<{providerId: string}[]>("/api/auth/list-accounts"), api<SignIns>("/api/auth/options")]), {name, email} = me!
     const google = links.some(a => a.providerId === "google") ? [line({lead: pic("key"), title: "Google", sub: "Connected"})]
       : can.google && !APP && !DESKTOP ? [line({lead: pic("key"), title: "Connect Google", sub: "Sign in with one tap next time", onclick: () => toGoogle("/api/auth/link-social", "/#/settings/account").catch(fail)})] : []
-    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); prefs = {}; applyPrefs(); location.hash = "#/"; route() }
+    const out = async () => { await api("/api/auth/sign-out", {}).catch(() => {}); forgetHome(); dropPrefs(); applyPrefs(); location.hash = "#/"; route() }
     return () => show(bar("Account", "#/settings"), el("div", {className: "me"}, avatar(name), el("div", {}, el("h2", {}, name), el("p", {}, email))), ...(google.length ? [group(...google)] : []), el("button", {onclick: out}, "Sign out"))
   },
 }
@@ -1044,11 +1148,16 @@ function fail(e: unknown) {
   if (away(e)) setTimeout(() => { if (mine === visit) void route() }, 1e4)   // it opens by itself once it can
 }
 const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: roomLink(hosting)}, icon("people"), "Back to your room")) }
-const calm = matchMedia("(prefers-reduced-motion: reduce)")
+const still_ = matchMedia("(prefers-reduced-motion: reduce)"), MOTIONS: [string, string][] = [["", "Automatic"], ["full", "Full"], ["less", "Less"], ["none", "None"]]
+/** Whether nothing should move: what they chose here, or else what they told their device. */
+const calm = {get matches() { return prefs.motion ? prefs.motion === "none" : still_.matches }}
+function wearMotion() { const d = document.documentElement.dataset, to = calm.matches ? "none" : prefs.motion === "less" ? "less" : ""; if (to) d.motion = to; else delete d.motion }
+still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  const all = [...$("side").querySelectorAll("a")], top = all.filter(a => /on-top|in-wide/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && prefs.nav === "side" && prefs.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
@@ -1060,10 +1169,13 @@ async function lookForNewer() {
   document.body.append(bar)
 }
 history.scrollRestoration = "manual"   // or the old page jumps before the new one is there
-const trail: {hash: string, y: number}[] = []   // the pages they came through, and how far down they were
+const trail: {hash: string, y: number, left?: {page: Node[], at: number, on?: HTMLElement, top: number}}[] = []   // the pages they came through, and how far down they were. A long list stays as it was while they look at a title
+let drawnFor: typeof trail[number] | undefined   // the one on the screen, which the next may still be loading for
+/** Gives the page they are on another address. */
+const rename = (hash: string) => { history.replaceState(null, "", hash); const here = trail.at(-1); if (here) here.hash = location.hash }
 async function route() {
   const back = trail.at(-2)?.hash === location.hash, here = trail.at(-1)
-  if (here && here.hash !== location.hash) here.y = scrollY
+  if (here && here.hash !== location.hash) { here.y = scrollY; if (here === drawnFor && ["lib", "search", "set"].includes(document.body.dataset.page!)) { const on = [...main.querySelectorAll<HTMLAnchorElement>(".card")].find(a => a.hash === location.hash); here.left = {page: [...main.childNodes], at: Date.now(), on, top: on?.getBoundingClientRect().top ?? 0} } }
   if (back) trail.pop(); else if (here?.hash !== location.hash) { trail.push({hash: location.hash, y: 0}); if (trail.length > 50) trail.shift() }
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) sessionStorage.removeItem("plex-went")
@@ -1085,21 +1197,40 @@ async function route() {
       if (to) { await loadMe(); sessionStorage.removeItem("invited"); if (mine === visit) location.replace(to); return }
     } catch (e) { if (e instanceof Failure) throw e }
     if (me?.kids && !["", "lib", "search", "item", "person", "settings"].includes(name)) return location.replace("#/")
-    const render = await (pages[name] ?? pages[""])(...args)
+    // Back to a list: it is where they left it. Not after a while, or once they changed a setting, because then it may look different.
+    if (!["item", "person"].includes(name) && !back) for (const t of trail) delete t.left
+    const left = back ? trail.at(-1)!.left : undefined
+    if (name && !pages[name]) return location.replace("#/")   // an old link, or a typing mistake
+    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll(".card")) a.dispatchEvent(new Event("news")) } : await pages[name](...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex
     const paint = () => {
       frame(true); render()
       if (!main.querySelector(".hero")) tint()
-      document.body.dataset.page = name
+      document.body.dataset.page = name; drawnFor = trail.at(-1)
       mark()
       scrollTo(0, back ? trail.at(-1)!.y : 0); main.scrollTo(0, 0)
+      if (left?.on?.isConnected) { left.on.focus({preventScroll: true}); scrollBy(0, left.on.getBoundingClientRect().top - left.top) }   // the remote is where it was too
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
+    document.documentElement.dataset.way = prefs.motion === "less" ? "" : name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
     "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
 let drawn = 0   // pages so far. The first one has nothing to fade from and would only show later, and a very long one takes too long to copy
 addEventListener("hashchange", route)
+// Home is never from hours ago: back after a while, it looks again, and someone who scrolled stays where they are.
+let leftAt = 0
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { leftAt = Date.now(); return }
+  if (!leftAt || Date.now() - leftAt < STALE || document.body.dataset.page !== "" || !document.body.classList.contains("in") || !$("player").hidden || document.querySelector("dialog[open]")) return
+  const mine = visit, was = store.get("home")
+  try {
+    const now = await freshHome(), paint = store.get("home") !== was && await homePage(now)
+    if (!paint || mine !== visit || !$("player").hidden) return
+    const y = scrollY, on = (document.activeElement as HTMLAnchorElement).hash
+    paint(); mark(); scrollTo(0, y); if (on) [...main.querySelectorAll("a")].find(a => a.hash === on)?.focus({preventScroll: true})
+  } catch {}   // it stays as it was, and the next visit says what's wrong
+})
 addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); void Promise.race([speak().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]).then(() => route()) })

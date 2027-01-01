@@ -33,7 +33,7 @@ let sets: Partial<Record<SetKind, Promise<OneSet[]>>> = {}
 const setsOf = (kind: SetKind) => sets[kind] ??= lead(kind + "s").then(({items}) => {
   const by = new Map<string, OneSet>()
   for (const i of items.filter(isOn)) { const had = by.get(i.title.toLowerCase()); if (had) { had.of.push(i); had.sub = "" } else by.set(i.title.toLowerCase(), {title: i.title, sub: i.sub, of: [i]}) }
-  return [...by.values()].sort((a, b) => a.title.localeCompare(b.title))
+  return [...by.values()].sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}))
 }).catch(() => { delete sets[kind]; return [] })
 const setLink = (kind: SetKind, s: OneSet) => "#/set/" + [kind, s.title, ...s.of.flatMap(i => [i.server, i.id])].map(encodeURIComponent).join("/")
 function setCard(kind: SetKind, s: OneSet) {
@@ -55,7 +55,7 @@ pages.sets = async which => {
   sets = {}
   const all = await setsOf(kind), tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...sameName(myLibraries()).map(g => el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)))
   setTabs(tabs, kind)
-  return () => show(el("h1", {}, SETS[kind]), tabs, all.length ? el("div", {className: "grid"}, ...all.map(s => setCard(kind, s))) : el("p", {className: "lead"}, `Your servers have no ${kind}s.`))
+  return () => { show(el("h1", {}, SETS[kind]), el("div", {className: "strips"}, tabs), all.length ? el("div", {className: "grid"}, ...all.map(s => setCard(kind, s))) : el("p", {className: "lead"}, `Your servers have no ${kind}s.`)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
 }
 pages.set = async (kind, title, ...of) => {
   const refs = of.flatMap((server, n) => n % 2 ? [] : [{server, id: of[n + 1] ?? ""}])

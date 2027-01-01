@@ -104,7 +104,11 @@ func TestProfiles(t *testing.T) {
 	if got := call(400, "/api/profiles/open", object{"id": first, "pin": "1234"}); !strings.Contains(got, "Too many") {
 		t.Error(got)
 	}
-	a.local.wrongAt = time.Now().Add(-time.Minute)
+	a, call, seen = openProfiles(t, folder) // starting again gives no new tries
+	if got := call(400, "/api/profiles/open", object{"id": first, "pin": "1234"}); !strings.Contains(got, "Too many") {
+		t.Error(got)
+	}
+	a.local.has.WrongAt = time.Now().Add(-time.Minute)
 	call(200, "/api/profiles/open", object{"id": first, "pin": "1234"})
 	call(200, "/api/home", nil)
 

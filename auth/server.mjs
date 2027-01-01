@@ -271,9 +271,10 @@ const internal = {
 
 // ---------- listening
 const send = (res, status, body, headers = {}) => { res.writeHead(status, {"Content-Type": "application/json", ...headers}); res.end(JSON.stringify(body)) }
-async function read(req) {
+async function read(req, most = 20000) {
+  req.setEncoding("utf8")   // or a letter on the edge of two pieces breaks
   let text = ""
-  for await (const piece of req) if ((text += piece).length > 20000) throw new Refused("Too long")
+  for await (const piece of req) if ((text += piece).length > most) throw new Refused("Too long")
   try { return JSON.parse(text) ?? {} } catch { throw new Refused("Bad request") }
 }
 const same = (a, b) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest())
@@ -285,7 +286,7 @@ export const server = createServer(async (req, res) => {
       if (!env.INTERNAL_KEY || !same(req.headers["x-internal-key"] ?? "", env.INTERNAL_KEY)) return send(res, 404, {})
       const name = path.slice(10), answer = internal[`${req.method} ${name}`]
       if (!answer) return send(res, 404, {})
-      const out = await answer(req, url.searchParams.get("user"), req.method === "POST" ? await read(req) : null)
+      const out = await answer(req, url.searchParams.get("user"), req.method === "POST" ? await read(req, name === "prefs" ? 300000 : undefined) : null)
       return send(res, 200, name === "session" ? out : {data: out})
     }
     if (path === "/api/auth/options") return send(res, 200, {google: !!setting("google"), open: open(), setup: isNew() && (Date.now() < setupEnds ? "open" : "closed")})

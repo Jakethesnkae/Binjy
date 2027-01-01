@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -180,4 +181,71 @@ func TestTrackers(t *testing.T) {
 
 	call(200, "/api/profiles/kids", object{"age": 10, "pin": "1234"})
 	call(400, "/api/trackers", nil) // not for a child
+}
+
+// What happened while a service was away gets there later, in the order that it happened, and nobody else waits for it.
+func TestTrackerAway(t *testing.T) {
+	var mu sync.Mutex
+	var heard []string
+	var line telling
+	back, other := make(chan struct{}), make(chan struct{})
+	for n := range 3 {
+		line.add("jay trakt", func() {
+			<-back
+			mu.Lock()
+			defer mu.Unlock()
+			heard = append(heard, fmt.Sprint(n))
+		})
+	}
+	line.add("ann trakt", func() { close(other) })
+	select {
+	case <-other:
+	case <-time.After(3 * time.Second):
+		t.Fatal("one person waits for another")
+	}
+	close(back)
+	done := make(chan struct{})
+	line.add("jay trakt", func() { close(done) })
+	<-done
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(heard, []string{"0", "1", "2"}) {
+		t.Error(heard)
+	}
+}
+
+// Renewing one person's sign-in holds up nobody else's.
+func TestTrackerTurns(t *testing.T) {
+	started, slow := make(chan struct{}), make(chan struct{})
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		<-slow
+		w.WriteHeader(500)
+	}))
+	defer s.Close()
+	was := simklAPI
+	simklAPI = s.URL
+	defer func() { simklAPI = was }()
+	a, _, _ := inApp(t)
+	key := func(until time.Duration) string {
+		return (&trackerKey{Access: "a", Again: "r", Until: time.Now().Add(until)}).seal()
+	}
+	over := make(chan struct{})
+	go func() {
+		a.keyOf(t.Context(), &Connection{Type: "simkl", user: "jay", Token: key(0)}, false)
+		close(over)
+	}()
+	<-started
+	quick := make(chan struct{})
+	go func() {
+		a.keyOf(t.Context(), &Connection{Type: "simkl", user: "ann", Token: key(1000 * time.Hour)}, false)
+		close(quick)
+	}()
+	select {
+	case <-quick:
+	case <-time.After(3 * time.Second):
+		t.Error("she waits for his")
+	}
+	close(slow)
+	<-over
 }

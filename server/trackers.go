@@ -23,7 +23,7 @@ import (
 
 const countsFrom = .9 // how much of a title someone has to see, as with Plex and Jellyfin
 
-var trackerWaits = []time.Duration{0, 5 * time.Second, 30 * time.Second} // before each try
+var trackerWaits = []time.Duration{0, 5 * time.Second, 30 * time.Second, 5 * time.Minute, 30 * time.Minute, 2 * time.Hour, 6 * time.Hour, 12 * time.Hour} // before each try
 
 // Variables only so that tests can stand in for them.
 var traktDoor, traktAPI, simklAPI, mdbAPI = "https://auth.trakt.tv", "https://api.trakt.tv", "https://api.simkl.com", "https://api.mdblist.com"
@@ -163,9 +163,9 @@ func (t *trackers) tell(what string, stars float64, all ...watchedOn) {
 		if len(titles) == 0 {
 			return
 		}
-		var wait sync.WaitGroup
 		for _, c := range t.all {
-			wait.Go(func() {
+			t.app.telling.add(c.user+" "+c.Type, func() {
+				ctx := context.Background() // it ends when the tries do
 				if c.Type == "metadb" {
 					err := c.tellMetaDB(ctx, what, stars, titles)
 					if err != nil {
@@ -180,7 +180,43 @@ func (t *trackers) tell(what string, stars float64, all ...watchedOn) {
 				}
 			})
 		}
-		wait.Wait()
+	}()
+}
+
+// telling has one line for each person's tracker, so what happened first also gets there first, also when it took a day.
+type telling struct {
+	mu    sync.Mutex
+	lines map[string][]func()
+}
+
+const mostTelling = 500 // in one line. More than anyone watches in the day that a service can be away
+
+func (t *telling) add(line string, do func()) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.lines == nil {
+		t.lines = map[string][]func(){}
+	}
+	busy := len(t.lines[line]) > 0
+	if len(t.lines[line]) >= mostTelling {
+		return
+	}
+	if t.lines[line] = append(t.lines[line], do); busy {
+		return
+	}
+	go func() {
+		for {
+			do()
+			t.mu.Lock()
+			rest := t.lines[line][1:]
+			if t.lines[line] = rest; len(rest) == 0 {
+				delete(t.lines, line)
+				t.mu.Unlock()
+				return
+			}
+			do = rest[0]
+			t.mu.Unlock()
+		}
 	}()
 }
 
@@ -192,7 +228,7 @@ func (p *Play) track(at Place) {
 	p.counting.Do(func() { p.trackers.tell("watched", 0, watchedOn{p.on, p.item}) })
 }
 
-// again tries once more when a service is out of reach or busy. shortcut: after that it's lost, unless it was a download; keep a list if people miss it.
+// again goes on trying for a day when a service is out of reach or busy. shortcut: that ends when Mizly restarts, except for a download; keep the lines in a file if people miss it.
 func again(ctx context.Context, do func() error) (err error) {
 	for _, wait := range trackerWaits {
 		select {
@@ -294,19 +330,24 @@ func (k *trackerKey) seal() string {
 
 // tokens has the newest ones, because someone who is signed in is remembered with the ones from before.
 type tokens struct {
-	mu  sync.Mutex
-	now map[string]trackerKey // by person and kind
+	mu    sync.Mutex
+	now   map[string]trackerKey // by person and kind
+	turns sync.Map              // of those, so only who asks for the same one waits while it's renewed
 }
 
 func (a *App) keyOf(ctx context.Context, c *Connection, renew bool) (trackerKey, error) {
 	t, at := &a.tokens, c.user+" "+c.Type
-	t.mu.Lock() // one at a time: some of them take a refresh token only once
-	defer t.mu.Unlock()
+	turn, _ := t.turns.LoadOrStore(at, &sync.Mutex{})
+	turn.(*sync.Mutex).Lock() // one at a time: some of them take a refresh token only once
+	defer turn.(*sync.Mutex).Unlock()
 	var k trackerKey
 	if json.Unmarshal([]byte(c.Token), &k) != nil {
 		return k, statusError(401)
 	}
-	if newer, ok := t.now[at]; ok && newer.Until.After(k.Until) {
+	t.mu.Lock()
+	newer, ok := t.now[at]
+	t.mu.Unlock()
+	if ok && newer.Until.After(k.Until) {
 		k, renew = newer, renew && time.Until(newer.Until) < time.Hour // someone else has just renewed it
 	}
 	if k.Key != "" || k.Again == "" || !renew && (k.Until.IsZero() || time.Until(k.Until) > time.Hour) {
@@ -319,10 +360,12 @@ func (a *App) keyOf(ctx context.Context, c *Connection, renew bool) (trackerKey,
 	fresh.Again = cmp.Or(fresh.Again, k.Again)
 	one := *c
 	one.Token = fresh.seal()
+	t.mu.Lock()
 	if t.now == nil {
 		t.now = map[string]trackerKey{}
 	}
 	t.now[at] = fresh
+	t.mu.Unlock()
 	return fresh, a.ask(ctx, "POST", "connections?user="+url.QueryEscape(c.user), "", object{"add": object{"type": c.Type, "name": c.Name, "url": c.URL, "token": one.Token, "userId": c.UserID, "account": c.UserID}}, nil)
 }
 

@@ -224,9 +224,10 @@ func (a *App) tellPlaces(ctx context.Context) {
 	s.mu.Lock()
 	due := slices.DeleteFunc(slices.Clone(s.all), func(d *download) bool { return !d.Unsent || d.At == nil })
 	s.mu.Unlock()
+	silent := map[string]bool{}
 	for _, d := range due {
 		on := a.serverOf(d)
-		if on == nil {
+		if on == nil || silent[d.Server] {
 			continue
 		}
 		s.mu.Lock()
@@ -235,7 +236,8 @@ func (a *App) tellPlaces(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		err := on.Remember(ctx, &Play{on: on, item: d.Item.ID, Device: "mizly"}, at, "stop")
 		cancel()
-		if err == nil && at.At >= at.Length*countsFrom { // seen without internet
+		silent[d.Server] = err != nil && !errors.As(err, new(statusError)) // the next one would only wait as long
+		if err == nil && at.At >= at.Length*countsFrom {                   // seen without internet
 			a.trackersOf(d.User).tell("watched", 0, watchedOn{on, d.Item.ID})
 		}
 		s.mu.Lock()
@@ -335,30 +337,43 @@ func (a *App) keptBy(user string, is func(*kept) bool) *Connection {
 
 // keepLoading gets one after the other, for as long as the app runs.
 func (a *App) keepLoading(ctx context.Context) {
-	s, wait := a.shelf, time.Second
+	type pause struct {
+		long  time.Duration
+		until time.Time
+	}
+	s, away := a.shelf, map[string]pause{} // servers that didn't answer, which the others don't wait for
 	for {
 		a.sweep()
 		a.tellPlaces(ctx)
 		s.mu.Lock()
-		at := slices.IndexFunc(s.all, func(d *download) bool { return d.State == "waiting" })
+		at, left, soon := -1, 0, time.Now().Add(5*time.Minute)
+		for n, d := range s.all {
+			if d.State != "waiting" {
+				continue
+			}
+			left++
+			if until := away[d.Server].until; until.After(time.Now()) {
+				if until.Before(soon) {
+					soon = until
+				}
+			} else if at < 0 {
+				at = n
+			}
+		}
 		if at < 0 {
 			s.now = ""
 			s.mu.Unlock()
-			working(0)
+			working(left)
 			select {
 			case <-ctx.Done():
 				return
 			case <-s.wake:
-			case <-time.After(5 * time.Minute):
+				clear(away)
+			case <-time.After(time.Until(soon)):
 			}
 			continue
 		}
-		d, left := s.all[at], 0
-		for _, o := range s.all {
-			if o.State == "waiting" {
-				left++
-			}
-		}
+		d := s.all[at]
 		one, stop := context.WithCancel(ctx)
 		s.now, s.stop = d.Key, stop
 		d.State = "loading"
@@ -384,18 +399,15 @@ func (a *App) keepLoading(ctx context.Context) {
 			s.keep(d)
 		}
 		if d.Have > had || d.State != "waiting" {
-			wait = time.Second
+			delete(away, d.Server)
 		}
-		again := err != nil && !gone && d.State == "waiting"
+		if err != nil && !gone && d.State == "waiting" {
+			long := min(max(away[d.Server].long*2, time.Second), time.Minute)
+			away[d.Server] = pause{long, time.Now().Add(long)}
+		}
 		s.mu.Unlock()
-		if again {
-			select {
-			case <-ctx.Done():
-				return
-			case <-s.wake:
-			case <-time.After(wait):
-			}
-			wait = min(wait*2, time.Minute)
+		if ctx.Err() != nil {
+			return
 		}
 	}
 }
@@ -912,7 +924,7 @@ func (a *App) downloadPicture(w http.ResponseWriter, r *http.Request, u *User) (
 
 func (s *shelf) picture(w http.ResponseWriter, d *download, size string) error {
 	name := "poster"
-	if size != "" {
+	if strings.TrimSuffix(size, "2") != "" {
 		name = "wide"
 	}
 	raw, err := os.ReadFile(s.path(d, name))

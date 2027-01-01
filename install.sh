@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Starts or updates Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
+# Starts Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
 #   curl -fsSL https://raw.githubusercontent.com/Mizlytv/Mizly/main/install.sh | sudo bash
+# This only starts deploy/mizly-update, which checks who signed the newest version and then runs this file from it. After the first time: sudo mizly-update
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
@@ -26,7 +27,7 @@ start_mizly() { # with extra options for docker run
 run_mizly() { # an image, and options. Waits until it answers
   local image=$1; shift
   docker rm -f mizly >/dev/null 2>&1 || true
-  docker run -d --name mizly --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" "$image" >/dev/null || return 1
+  docker run -d --name mizly --restart unless-stopped --log-driver local --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" "$image" >/dev/null || return 1
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
   return 1
 }
@@ -142,16 +143,51 @@ alone() {
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
   [ "${MIZLY_CERT:-1}" != 0 ] || return 0
   for site in $SITES $HOMEPAGE; do certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$site"; done
+  # Certbot doesn't turn on HTTP/2, with which a browser asks for everything at once. This way of writing it works in every nginx.
+  for site in $SITES $HOMEPAGE; do
+    local file=/etc/nginx/conf.d/$site.conf
+    grep -qE 'listen .*443 ssl( |;)' "$file" 2>/dev/null && ! grep -q http2 "$file" || continue
+    cp "$file" /tmp/mizly.before && sed -i -E 's/(listen [^;#]*443 ssl)/\1 http2/' "$file"
+    nginx -t 2>/dev/null || { cp /tmp/mizly.before "$file"; say "$site stays on HTTP/1.1, because this nginx doesn't take HTTP/2"; }
+  done
+  nginx -t && systemctl reload nginx
+}
+
+# ---------- going back to a copy
+restore() { # a day like 2027-01-31, or nothing for the newest
+  local copies=$FOLDER/backup day=${1:-} copy
+  [ -z "$day" ] || [[ $day =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "write the day like 2027-01-31"
+  copy=$(ls $copies/mizly-${day:-*}.db 2>/dev/null | sort | tail -1 || true)
+  [ -n "$copy" ] && [ -s $copies/secret ] || die "there is no copy${day:+ of $day} in $copies. There are: $(ls $copies 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | tr '\n' ' ' || true)"
+  say "Going back to $(basename "$copy" .db | cut -c7-)"
+  docker stop mizly >/dev/null 2>&1 || true
+  local kept=$FOLDER/before-restore # what's there now, in case the copy was the wrong one
+  rm -rf $kept && install -d -m 700 -o 1000 -g 1000 $kept
+  for file in mizly.db mizly.db-wal mizly.db-shm secret; do [ ! -e $FOLDER/$file ] || mv $FOLDER/$file $kept/; done
+  install -o 1000 -g 1000 -m 600 "$copy" $FOLDER/mizly.db
+  install -o 1000 -g 1000 -m 600 $copies/secret $FOLDER/secret
+  docker start mizly >/dev/null 2>&1 || die "the copy is back, but Mizly isn't installed here. Run this again without restore"
+  say "Done. What was there before is in $kept"
 }
 
 main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
+  if [ "${1:-}" = restore ]; then restore "${2:-}"; return; fi
+  # Only for tests and copies of the project: MIZLY_REPO or MIZLY_REF take a version as it is, without a signature
+  if [ -z "${MIZLY_SOURCE:-}${MIZLY_REPO:-}${MIZLY_REF:-}" ]; then
+    local tool=/usr/local/sbin/mizly-update
+    [ -x $tool ] || { curl -fsSL -o $tool.new https://raw.githubusercontent.com/Mizlytv/Mizly/main/deploy/mizly-update && chmod 755 $tool.new && mv $tool.new $tool; }
+    exec $tool
+  fi
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
-  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
+  commit=${MIZLY_COMMIT:-} # from mizly-update, which also has the source
+  [ -n "${MIZLY_SOURCE:-}" ] || commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
   ! docker image inspect mizly >/dev/null 2>&1 || docker tag mizly mizly:before # in case the new one doesn't start
-  docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
+  docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "${MIZLY_SOURCE:-$REPO.git#${commit:-$REF}}"
+  # mizly-release is only for the owner's server, where it was put by hand the first time
+  [ -z "${MIZLY_SOURCE:-}" ] || { install -m 755 "$MIZLY_SOURCE/deploy/mizly-update" /usr/local/sbin/; [ ! -e /usr/local/sbin/mizly-release ] || install -m 755 "$MIZLY_SOURCE/deploy/mizly-release" /usr/local/sbin/; }
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi
   docker image prune -f >/dev/null

@@ -11,7 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     strategy: {fail-fast: false, matrix: {where: [alone, beside]}}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - run: sudo bash -e test/restore.sh
+      - run: |
+          sudo apt-get install -qy apksigner >/dev/null
+          bash test/release.sh
       - run: |
           exec > >(tee -a /tmp/said) 2>&1; set -x
           sudo ss -ltnp "( sport = :80 or sport = :443 )"
@@ -37,8 +41,17 @@ jobs:
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
             other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
             curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/x | tr -d '\r' | grep -x "location: https://app.mizly.org/x"   # the address from before only sends people on
+            # A trial of another version at that address, and everything back to how it was
+            head() { curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/api/auth/options | sed -n 1p; }
+            sudo cp /opt/metadb/deploy/mizly.conf /tmp/conf; sudo --preserve-env=MIZLY_REPO bash deploy/mizly-try "$GITHUB_SHA"; sleep 2; head | grep 200; other
+            curl -fsk --resolve app.mizly.org:443:127.0.0.1 https://app.mizly.org/api/auth/options; sudo bash deploy/mizly-try stop; sleep 2; head | grep 302; sudo cmp /tmp/conf /opt/metadb/deploy/mizly.conf; sudo test ! -e /home/Mizly-try
             sudo docker rm -f mizly; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
+          # The way a real server updates: only to what is signed, here with a made-up key
+          openssl genpkey -algorithm ed25519 -out /tmp/k; printf 'commit %s\nat 1\n' "$GITHUB_SHA" > /tmp/t; openssl pkeyutl -sign -rawin -inkey /tmp/k -in /tmp/t -out /tmp/s; { cat /tmp/t; echo "signature $(base64 -w0 /tmp/s)"; } > /tmp/signed.txt
+          sed -e "s#^KEY=[^ ]*#KEY=$(openssl pkey -in /tmp/k -pubout -outform DER | base64 -w0)#" -e "s#FROM=.*#FROM=file:///tmp/signed.txt#" deploy/mizly-update > /tmp/update
+          sudo --preserve-env=MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE bash /tmp/update; cmp deploy/mizly-update /usr/local/sbin/mizly-update; [ ! -e /usr/local/sbin/mizly-release ]
+          api sign-in/email -c /tmp/me -d '{"email":"sam@example.com","password":"a long password"}' | grep sam@example.com
           # A new version that doesn't start: the one from before has to come back
           mkdir /tmp/fake; printf '#!/bin/sh\n[ "$1" = build ] || exec /usr/bin/docker "$@"\nprintf "FROM mizly\\nENTRYPOINT [\\"false\\"]" | /usr/bin/docker build -q -t mizly -\n' > /tmp/fake/docker; chmod +x /tmp/fake/docker; cat /tmp/fake/docker
           if sudo --preserve-env=MIZLY_REPO,MIZLY_REF,MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE env PATH="/tmp/fake:$PATH" bash < install.sh > /tmp/broken 2>&1; then cat /tmp/broken; exit 1; fi

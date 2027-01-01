@@ -395,7 +395,9 @@ func (s *seerr) asked(_ http.ResponseWriter, r *http.Request) (any, error) {
 			Media  struct{ TmdbID, Status int }
 		}
 	}
-	if err := s.call(r.Context(), "GET", fmt.Sprintf("request?take=20&skip=0&sort=added&requestedBy=%s", url.QueryEscape(s.c.UserID)), nil, &got); err != nil {
+	const many = 20
+	start, _ := strconv.Atoi(r.URL.Query().Get("start"))
+	if err := s.call(r.Context(), "GET", fmt.Sprintf("request?take=%d&skip=%d&sort=added&requestedBy=%s", many, max(0, start), url.QueryEscape(s.c.UserID)), nil, &got); err != nil {
 		return nil, seerrProblem(err)
 	}
 	all := make([]*Wish, len(got.Results))
@@ -415,7 +417,7 @@ func (s *seerr) asked(_ http.ResponseWriter, r *http.Request) (any, error) {
 		})
 	}
 	wait.Wait()
-	return object{"items": slices.DeleteFunc(all, func(w *Wish) bool { return w == nil })}, nil
+	return object{"items": slices.DeleteFunc(all, func(w *Wish) bool { return w == nil }), "more": len(got.Results) == many}, nil
 }
 
 func (a *App) seerrRoutes(mux *http.ServeMux) {
