@@ -1,0 +1,84 @@
+# Signs with made-up keys on a made-up GitHub, and updates a made-up server from that. Nobody has to be root: id is a stand-in.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/.." && pwd) D=$(mktemp -d) H=http://127.0.0.1:8977 A=; mkdir -p "$D"/{bin,keys,known,hub/Mizly/{next,apps},hub/Mizly-desktop/v9.8.7,hub/Mizly-android/v1.2.3}
+ok() { echo "ok  $*"; }; bad() { echo "BAD $*"; cat "$D/said" 2>/dev/null; exit 1; }
+printf '#!/bin/sh\necho 0\n' >"$D/bin/id"; chmod +x "$D/bin/id"; export PATH=$D/bin:$PATH
+# The stand-in for GitHub's proof: it knows what was built from which commit
+cat >"$D/keys/gh-2.89.0" <<'S'
+#!/bin/bash
+[ "$1 $2" = "attestation verify" ] && [[ " $* " == *" --source-ref refs/heads/main "* ]] || exit 1
+while [ $# -gt 0 ]; do [ "$1" != --source-digest ] || c=$2; [ ! -f "$1" ] || f=$1; shift; done
+grep -qx "$(sha256sum "$f" | cut -d' ' -f1) $c" BUILT
+S
+sed -i "s#BUILT#$D/built#" "$D/keys/gh-2.89.0"; chmod +x "$D/keys/gh-2.89.0"
+openssl genpkey -algorithm ed25519 -out "$D/keys/update.key" 2>/dev/null; openssl genrsa -out "$D/keys/windows.key" 2048 2>/dev/null; echo token >"$D/keys/github-token"
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=t -days 9 -keyout "$D/a" -out "$D/b" 2>/dev/null; cat "$D/a" "$D/b" >"$D/keys/android.key"
+pub() { openssl pkey -in "$D/keys/$1.key" -pubout "${@:2}"; }; sum() { sha256sum | cut -d' ' -f1; }
+pub update >"$D/pub"; pub windows >"$D/wpub"
+sed -e "s#^KEYS=[^ ]* API=[^ ]*#KEYS=$D/keys API=$H#" -e "s#\[update\]=.*#[update]=$(pub update -outform DER | sum)#" -e "s#\[windows\]=.*#[windows]=$(pub windows -outform DER | sum)#" -e "s#\[android\]=.*#[android]=$(openssl x509 -in "$D/b" -outform DER | sum)#" "$ROOT/deploy/mizly-release" >"$D/release"
+sed -e "s#^KEY=[^ ]* KNOWN=.*#KEY=$(pub update -outform DER | base64 -w0) KNOWN=$D/known#" -e "s#^REPO=.*#REPO=$D/src FROM=file://$D/hub/Mizly/apps/signed.txt#" "$ROOT/deploy/mizly-update" >"$D/update"
+grep -v '^-----' "$D/keys/update.key" >"$D/k"; mv "$D/k" "$D/keys/update.key" # the way it was pasted into GitHub: without its first and last line
+git init -q -b main "$D/src"; git -C "$D/src" config uploadpack.allowAnySHA1InWant true; mkdir "$D/src/deploy"
+printf '[ "$PWD" = "$MIZLY_SOURCE" ]; echo "$MIZLY_COMMIT $(cat what)" >>%s/installed\n' "$D" >"$D/src/install.sh"
+change() { echo "$1" >"$D/src/what"; git -C "$D/src" add -A; git -C "$D/src" -c user.name=t -c user.email=t@example.com commit -qm "$1"; git -C "$D/src" rev-parse HEAD; }
+built() { local f c; c=$(cat "$1.commit"); for f in "$1"/*; do echo "$(sum <"$f") $c" >>"$D/built"; done; }
+build() { local n=$D/hub/Mizly/next; change "$1" >"$n.commit"; echo "pages $1" >"$n/pages.zip"; echo "program $1" >"$n/mizly-linux-x64"; (cd "$n" && sha256sum mizly-* >sums.txt); built "$n"; }
+python3 - "$D" <<'P' &
+import http.server,json,os,sys,urllib.parse
+D=sys.argv[1]+'/hub';S='http://127.0.0.1:8977'
+def release(r,t):
+    f=f'{D}/{r}/{t}';c=open(f+'.commit').read().strip() if os.path.exists(f+'.commit') else 'main'
+    return {'url':f'{S}/release/{r}/{t}','tag_name':t,'created_at':t,'draft':t!='apps' and not os.path.exists(f+'.out'),'target_commitish':c,'upload_url':f'{S}/up/{r}/{t}{{?name,label}}','assets':[{'name':n,'url':f'{S}/asset/{r}/{t}/{n}'} for n in sorted(os.listdir(f))]}
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(s,*a):pass
+    def say(s,c,b):
+        b=b if isinstance(b,bytes) else json.dumps(b).encode();s.send_response(c);s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
+    def body(s):return s.rfile.read(int(s.headers['Content-Length']))
+    def do_GET(s):
+        if s.headers.get('Authorization')!='Bearer token':return s.say(401,{})
+        u=urllib.parse.urlparse(s.path);p=u.path.split('/')
+        if p[1]=='asset':return s.say(200,open(D+'/'+'/'.join(p[2:]),'rb').read())
+        if 'compare' in p:return s.say(200,{'status':open(D+'/status').read().strip(),'total_commits':1,'commits':[{'commit':{'message':'A change\x1b[2J\nmore','author':{'name':'Sam'},'committer':{'date':'2027-01-01T00:00:00Z'}}}]})
+        r=p[3]
+        s.say(200,release(r,p[-1]) if p[-2]=='tags' else [release(r,t) for t in os.listdir(f'{D}/{r}') if os.path.isdir(f'{D}/{r}/{t}')])
+    def do_DELETE(s):os.remove(D+s.path.replace('/asset',''));s.say(200,{})
+    def do_POST(s):
+        u=urllib.parse.urlparse(s.path);b=s.body();n=D+u.path.replace('/up','')+'/'+urllib.parse.parse_qs(u.query)['name'][0]
+        if os.path.exists(n):return s.say(422,{})
+        open(n,'wb').write(b);s.say(201,{})
+    def do_PATCH(s):
+        assert json.loads(s.body())['draft'] is False;open(D+s.path.replace('/release','')+'.out','w').close();s.say(200,{})
+http.server.ThreadingHTTPServer(('127.0.0.1',8977),H).serve_forever()
+P
+trap 'kill %1; rm -rf "${D:?}"' EXIT; sleep 1
+release() { printf "%s\n" "$1" "$1" "$1" | setsid -w bash "$D/release" >"$D/said" 2>&1; }
+update() { bash "$D/update" >"$D/said" 2>&1; }
+
+echo ahead >"$D/hub/status"; build one
+W=$D/hub/Mizly-desktop/v9.8.7; printf 'a%.0s' {1..40} >"$W.commit"; echo app >"$W/Mizly-win-x64.exe"; sha=$(openssl dgst -sha512 -binary "$W/Mizly-win-x64.exe" | base64 -w0)
+printf 'version: 9.8.7\nfiles:\n  - url: Mizly-win-x64.exe\n    sha512: %s\n    size: 4\npath: Mizly-win-x64.exe\nsha512: %s\n' "$sha" "$sha" >"$W/latest.yml"; built "$W"
+P=$D/hub/Mizly-android/v1.2.3; printf 'b%.0s' {1..40} >"$P.commit"; python3 - "$P" <<'P'
+import sys,zipfile
+for n in ('Mizly-android.apk','Mizly-google-play.aab'):
+    z=zipfile.ZipFile(f'{sys.argv[1]}/{n}','w');z.writestr('classes.dex',b'x'*99);z.writestr('AndroidManifest.xml',b'x');z.close()
+P
+# apksigner reads the lowest Android from the real manifest, and this one isn't real
+printf '#!/bin/bash\nexec /usr/bin/apksigner "$1" --min-sdk-version 26 "${@:2}"\n' >"$D/bin/apksigner"; chmod +x "$D/bin/apksigner"; built "$P"
+A=$D/hub/Mizly/apps
+release no; [ -z "$(ls "$A")" ] && [ ! -e "$W.out" ] && [ ! -e "$P.out" ] && ok "without a yes nothing goes out" || bad no
+release yes || bad "signing stopped"
+head -c 64 "$A/pages.bin" >"$D/sig"; tail -c +65 "$A/pages.bin" >"$D/zip"; openssl pkeyutl -verify -rawin -pubin -inkey "$D/pub" -in "$D/zip" -sigfile "$D/sig" >/dev/null && cmp -s "$D/zip" "$A/pages.zip" && ok "the pages are signed the way apps want it" || bad pages
+printf '9.8.7\nMizly-win-x64.exe %s' "$sha" >"$D/w"; sed -n 's/^signature: //p' "$W/latest.yml" | base64 -d >"$D/sig"; openssl dgst -sha256 -verify "$D/wpub" -signature "$D/sig" "$D/w" >/dev/null && [ -e "$W.out" ] && ok "so is the Windows app" || bad windows
+apksigner verify --print-certs "$P/Mizly-android.apk" 2>/dev/null | grep -q "$(openssl x509 -in "$D/b" -outform DER | sum)" && jarsigner -verify "$P/Mizly-google-play.aab" 2>/dev/null | grep -q 'jar verified' && [ -e "$P.out" ] && ok "and the Android ones" || bad android
+update && grep -q ' one$' "$D/installed" && ok "a server takes it" || bad update
+release yes; grep -q "Nothing new is waiting" "$D/said" && ok "nothing is signed twice" || bad twice
+build two; update; ! grep -q two "$D/installed" && ok "what isn't signed yet isn't taken" || bad early
+cp "$A/signed.txt" "$D/one"; sleep 1; release yes; grep -q "Sam  A change" "$D/said" && ! grep -q $'\x1b\[2J' "$D/said" && ok "the changes are shown" || bad changes
+update && tail -1 "$D/installed" | grep -q ' two$' && ok "the next one too" || bad next
+cp "$A/signed.txt" "$D/two"; sed -i "s/^commit .*/commit $(change evil)/" "$A/signed.txt"; ! update && grep -q "isn't signed" "$D/said" && ! grep -q evil "$D/installed" && ok "a commit that somebody put in later is refused" || bad evil
+openssl genpkey -algorithm ed25519 -out "$D/other" 2>/dev/null; sed '$d' "$D/two" >"$D/t"; openssl pkeyutl -sign -rawin -inkey "$D/other" -in "$D/t" -out "$D/sig"; { cat "$D/t"; echo "signature $(base64 -w0 "$D/sig")"; } >"$A/signed.txt"; ! update && grep -q "isn't signed" "$D/said" && ok "another key is refused" || bad other
+cp "$D/one" "$A/signed.txt"; ! update && grep -q older "$D/said" && ok "an older version is refused" || bad older
+build three; echo changed >"$D/hub/Mizly/next/mizly-linux-x64"; ! release yes && grep -q "isn't what GitHub built" "$D/said" && ! grep -q three "$A/pages.zip" && ok "a file that somebody swapped isn't signed" || bad swapped
+build four; echo behind >"$D/hub/status"; release yes; grep -q "older than what is out" "$D/said" && ! grep -q four "$A/pages.zip" && ok "an older one that waits isn't signed" || bad behind
+echo ahead >"$D/hub/status"; cp "$D/other" "$D/keys/update.key"; release yes; grep -q "isn't the key" "$D/said" && ! grep -q four "$A/pages.zip" && ok "a key that no app knows isn't used" || bad key
+echo "all good"

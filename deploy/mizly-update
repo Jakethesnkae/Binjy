@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Updates Mizly on this server: sudo mizly-update
+# It only takes a version that Mizly's owner signed on a machine of their own (deploy/mizly-release), so whoever gets into GitHub can't get in here.
+set -euo pipefail
+KEY=MCowBQYDK2VwAyEAH0kIr0Vj0Rg55QYJT5t1QnBRbZEIWWdmb9KQlCdRowE= KNOWN=/var/lib/mizly
+REPO=https://github.com/Mizlytv/Mizly FROM=https://github.com/Mizlytv/Mizly/releases/download/apps/signed.txt
+die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run it with sudo"
+command -v git >/dev/null || { apt-get update -q && apt-get install -y -q git; } >/dev/null
+WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
+curl -fsSL --retry 3 --max-filesize 100000 -o "$WORK/signed.txt" "$FROM" || die "GitHub didn't answer. Try again in a few minutes"
+sed '$d' "$WORK/signed.txt" >"$WORK/said"; sed -n '$s/^signature //p' "$WORK/signed.txt" | base64 -d >"$WORK/signature" 2>/dev/null || true
+printf -- '-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----\n' "$KEY" >"$WORK/key"
+openssl pkeyutl -verify -rawin -pubin -inkey "$WORK/key" -in "$WORK/said" -sigfile "$WORK/signature" >/dev/null 2>&1 || die "this version isn't signed by Mizly's owner, so nothing was changed"
+commit=$(sed -n '1s/^commit \([0-9a-f]\{40\}\)$/\1/p' "$WORK/said") at=$(sed -n '2s/^at \([0-9]\{1,\}\)$/\1/p' "$WORK/said")
+[ -n "$commit" ] && [ -n "$at" ] || die "this version doesn't say what it is"
+# Somebody could put an old version back that has a known hole.
+[ "$at" -ge "$(cat $KNOWN/at 2>/dev/null || echo 0)" ] || die "this is older than the version here, so nothing was changed"
+# Git makes sure that what it gets is exactly this commit.
+git init -q "$WORK/src"; git -C "$WORK/src" -c transfer.fsckObjects=true fetch -q --depth 1 "$REPO" "$commit"; git -C "$WORK/src" checkout -q "$commit"
+cd "$WORK/src"; MIZLY_SOURCE=$WORK/src MIZLY_COMMIT=$commit bash "$WORK/src/install.sh" "$@"
+install -d $KNOWN; echo "$at" >$KNOWN/at

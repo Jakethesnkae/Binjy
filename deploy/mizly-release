@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Signs what GitHub built and puts it out. Only on the owner's server, because the keys are nowhere else:
+#   sudo mizly-release setup   once: makes the folder for the keys, and says what belongs in it
+#   sudo mizly-release         shows what's waiting, asks, signs it and publishes it
+# Whoever gets into the GitHub account can change code there, but no app and no server takes it without these keys. So read what this shows before saying yes.
+set -euo pipefail
+KEYS=/root/mizly-keys API=https://api.github.com OWNER=Mizlytv
+# What installed apps already trust: the sha256 of each public half. Anything signed with another key would leave them without updates.
+declare -A KNOWN=(
+  [update]=f3049c636e22922498c9b1d305cfc8aaf97c393f369afb59072e771778ed3305
+  [windows]=597ced779f9114525625042ac75184b0c0dd04832c2b31d39c80531ef0e3d0e0
+  [android]=57f283ee0604ae2db4ee478facbdf12c858692a554b82d0af0666d9d31cc18c7
+)
+GH=$KEYS/gh-2.89.0
+WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+sum() { sha256sum | cut -d' ' -f1; }
+
+hub() { curl -fsSL --retry 3 --retry-all-errors -H @"$WORK/who" "$@"; } # the token is in a file, so the list of running programs doesn't show it
+put() { # release.json file: replaces the one that's there
+  local name old up; name=$(basename "$2") old=$(jq -r --arg n "$(basename "$2")" '.assets[] | select(.name == $n) | .url' "$1") up=$(jq -r .upload_url "$1")
+  [ -z "$old" ] || hub -X DELETE "$old" >/dev/null
+  hub -H "Content-Type: application/octet-stream" --data-binary @"$2" "${up%%\{*}?name=$name" >/dev/null; echo "  $name"
+}
+yes_() { local a=""; { read -r -p "$1 Type yes: " a </dev/tty; } 2>/dev/null || read -r a || true; [ "$a" = yes ]; }
+
+# Gets the version of a project that waits as a draft, and makes sure that it is what it says: every file has GitHub's proof that it was built from
+# exactly that commit on main. So files that somebody put there by hand don't get a signature, and everything in them is in the list of changes.
+waiting() { # project workflow tag. Called in a condition, where bash doesn't stop at mistakes by itself
+  R=$WORK/$1.json D=$WORK/$1 COMMIT="" TAG="" LAST=""; mkdir "$D"
+  hub "$API/repos/$OWNER/$1/releases?per_page=100" | jq --arg t "$3" '[.[] | select(.draft and (.tag_name | test($t)))] | sort_by(.created_at) | last // empty' >"$R" || die "GitHub didn't answer. Is github-token still good?"
+  [ -s "$R" ] || { echo "  Nothing is waiting"; return 1; }
+  COMMIT=$(jq -r .target_commitish "$R") TAG=$(jq -r .tag_name "$R")
+  [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || die "what's waiting doesn't say what it was built from"
+  LAST=$(cat "$KEYS/$1.last" 2>/dev/null || true)
+  [ "$LAST" != "$COMMIT" ] || { echo "  Nothing new is waiting"; return 1; }
+  echo "  $TAG, built from $COMMIT"
+  if [ -z "$LAST" ]; then echo "  Nothing was signed from here before. Look at https://github.com/$OWNER/$1/commits/$COMMIT"
+  else # a title can't play tricks with the screen
+    hub "$API/repos/$OWNER/$1/compare/$LAST...$COMMIT" >"$WORK/changes" || die "GitHub didn't say what changed"
+    [ "$(jq -r .status "$WORK/changes")" = ahead ] || { echo "  It's older than what is out, so it stays where it is"; return 1; }
+    <"$WORK/changes" jq -r '"  \(.total_commits) changes since the last time:", (.commits[-40:][] | "  \(.commit.committer.date[:10])  \(.commit.author.name)  \(.commit.message | split("\n")[0])")' | tr -d '\000-\010\013-\037\177'
+    echo "  All of it: https://github.com/$OWNER/$1/compare/$LAST...$COMMIT"
+  fi
+  yes_ "Sign and publish this?" || { echo "  Left as it was"; return 1; }
+  local name url
+  while IFS=$'\t' read -r name url; do
+    [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "a file has a strange name"
+    hub -H "Accept: application/octet-stream" -o "$D/$name" "$url" </dev/null || die "GitHub didn't give $name"
+    GH_TOKEN=$(cat "$KEYS/github-token") "$GH" attestation verify "$D/$name" --repo "$OWNER/$1" --signer-workflow "$OWNER/$1/.github/workflows/$2" --source-digest "$COMMIT" --source-ref refs/heads/main --deny-self-hosted-runners >"$WORK/gh" 2>&1 </dev/null \
+      || { cat "$WORK/gh" >&2; die "$name isn't what GitHub built from that commit, so nothing was signed"; }
+  done < <(jq -r '.assets[] | [.name, .url] | @tsv' "$R")
+}
+publish() { # project: what was a draft is the newest version now
+  hub -X PATCH -d '{"draft": false, "make_latest": "true"}' "$(jq -r .url "$R")" >/dev/null; echo "$COMMIT" >"$KEYS/$1.last"; echo "  $TAG is out"
+}
+
+pages() { # Mizly's programs and pages, which every app takes by itself, and the version for servers
+  waiting Mizly apps.yml '^next$' || return 0
+  ed() { openssl pkeyutl -sign -rawin -inkey "$WORK/update.key" -in "$1" -out "$WORK/s"; }
+  ed "$D/pages.zip"; cat "$WORK/s" "$D/pages.zip" >"$D/pages.bin"
+  (cd "$D" && echo "commit $COMMIT" && echo "at $(date +%s)" && sha256sum mizly-* pages.bin) >"$WORK/signed"
+  ed "$WORK/signed"; { cat "$WORK/signed"; echo "signature $(base64 -w0 "$WORK/s")"; } >"$D/signed.txt"
+  hub "$API/repos/$OWNER/Mizly/releases/tags/apps" >"$R"
+  local f; for f in "$D"/mizly-* "$D"/{sums.txt,pages.zip,pages.bin,signed.txt}; do put "$R" "$f"; done # signed.txt last, because it names the others
+  echo "$COMMIT" >"$KEYS/Mizly.last"
+}
+windows() { # installed Windows apps only take a version whose latest.yml is signed
+  waiting Mizly-desktop build.yml '^v[0-9.]+$' || return 0
+  local y=$D/latest.yml; [ "v$(sed -n 's/^version: //p' "$y")" = "$TAG" ] || die "latest.yml is for another version"
+  # The same words that src/signed.ts puts together: the version, and what each file must be.
+  { sed -n 's/^version: //p' "$y" | tr -d '\n'; awk '/^ +- url: /{u=$3} /^ +sha512: /&&u{printf "\n%s %s",u,$2;u=""}' "$y"; } >"$WORK/said"
+  printf 'signature: %s\n' "$(openssl dgst -sha256 -sign "$WORK/windows.key" "$WORK/said" | base64 -w0)" >>"$y"
+  put "$R" "$y"; publish Mizly-desktop
+}
+android() { # a phone or TV only installs an update that has the same signature as the app on it
+  command -v apksigner >/dev/null && command -v jarsigner >/dev/null || apt-get install -y -q apksigner default-jdk-headless >/dev/null
+  waiting Mizly-android build.yml '^v[0-9.]+$' || return 0
+  openssl pkcs8 -topk8 -nocrypt -in "$WORK/android.key" -outform DER -out "$WORK/key.der"; openssl x509 -in "$WORK/android.key" -out "$WORK/cert.pem"
+  openssl rand -hex 16 >"$WORK/pass"; openssl pkcs12 -export -in "$WORK/android.key" -name mizly -passout file:"$WORK/pass" -out "$WORK/key.p12" # jarsigner only takes this kind
+  local f
+  for f in "$D"/*.apk; do apksigner sign --v4-signing-enabled false --key "$WORK/key.der" --cert "$WORK/cert.pem" "$f"; apksigner verify "$f"; done
+  for f in "$D"/*.aab; do jarsigner -keystore "$WORK/key.p12" -storetype PKCS12 -storepass:file "$WORK/pass" -digestalg SHA-256 -sigalg SHA256withRSA "$f" mizly >/dev/null; jarsigner -verify "$f" | grep -q 'jar verified' || die "$(basename "$f") didn't take the signature"; done
+  for f in "$D"/*.apk "$D"/*.aab; do put "$R" "$f"; done
+  publish Mizly-android
+}
+
+key() { # update, windows or android: takes the key with or without its first and last line, and checks that it's the one apps know
+  [ -s "$KEYS/$1.key" ] || { echo "  $KEYS/$1.key is missing. See: sudo mizly-release setup"; return 1; }
+  tr -d '\r' <"$KEYS/$1.key" >"$WORK/$1.key"
+  grep -q '^-----BEGIN' "$WORK/$1.key" || { { echo "-----BEGIN PRIVATE KEY-----"; tr -d '[:space:]' <"$KEYS/$1.key" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } >"$WORK/$1.key"; }
+  local is; if [ "$1" = android ]; then is=$(openssl x509 -in "$WORK/$1.key" -outform DER 2>/dev/null | sum); else is=$(openssl pkey -in "$WORK/$1.key" -pubout -outform DER 2>/dev/null | sum); fi
+  [ "$is" = "${KNOWN[$1]}" ] || { echo "  $KEYS/$1.key isn't the key that the apps know"; return 1; }
+}
+tools() {
+  command -v jq >/dev/null || apt-get install -y -q jq >/dev/null
+  [ -x "$GH" ] && return
+  local kind=amd64 is=d0422caade520530e76c1c558da47daebaa8e1203d6b7ff10ad7d6faba3490d8
+  [ "$(uname -m)" = x86_64 ] || { kind=arm64 is=9e64a623dfc242990aa5d9b3f507111149c4282f66b68eaad1dc79eeb13b9ce5; }
+  curl -fsSL -o "$WORK/gh.tgz" "https://github.com/cli/cli/releases/download/v2.89.0/gh_2.89.0_linux_$kind.tar.gz"
+  echo "$is  $WORK/gh.tgz" | sha256sum -c --quiet || die "GitHub's own program isn't what it should be"
+  tar xzf "$WORK/gh.tgz" -C "$WORK"; install -m 700 "$WORK/gh_2.89.0_linux_$kind/bin/gh" "$GH"
+}
+
+[ "$(id -u)" = 0 ] || die "run it with sudo"
+umask 077; install -d -m 700 "$KEYS"
+if [ "${1:-}" = setup ]; then cat <<EOF
+Put these in $KEYS, each with: sudo nano $KEYS/<name>
+Nobody else may see them, and they never go into a chat or onto GitHub.
+  update.key     the same that the secret UPDATE_KEY on GitHub has
+  windows.key    the same that the secret WINDOWS_KEY on GitHub has
+  android.key    the same that the secret ANDROID_KEY on GitHub has, with the certificate
+  github-token   from https://github.com/settings/personal-access-tokens/new: for $OWNER, only the projects
+                 Mizly, Mizly-desktop and Mizly-android, with "Contents: Read and write" and "Attestations: Read-only"
+What is there now:
+EOF
+  chmod 600 "$KEYS"/*.key "$KEYS/github-token" 2>/dev/null || true; tools
+  all=yes; for n in update windows android; do if key $n; then echo "  $n.key is right"; else all=no; fi; done
+  if [ -s "$KEYS/github-token" ]; then echo "  github-token is there"; else echo "  $KEYS/github-token is missing"; all=no; fi
+  [ $all = no ] || printf '\nEverything is here. Keep a copy of the keys somewhere that is not online. Then delete UPDATE_KEY, WINDOWS_KEY and ANDROID_KEY on GitHub.\n'
+  exit 0
+fi
+[ -s "$KEYS/github-token" ] || die "$KEYS/github-token is missing. See: sudo mizly-release setup"
+tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-token")" >"$WORK/who"
+say "Mizly and its pages"; ! key update || pages
+say "Mizly for Windows, Linux and Mac"; ! key windows || windows
+say "Mizly for Android"; ! key android || android
