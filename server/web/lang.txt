@@ -622,3 +622,9 @@ Animations|Animaciones|Animations|Animationen|Animações
 Less only fades. Automatic does what your device is set to|Menos solo funde. Automático hace lo que diga tu dispositivo|Réduites : seulement des fondus. Automatique suit le réglage de votre appareil|Weniger blendet nur über. Automatisch folgt deinem Gerät|Menos só esmaece. Automático segue o seu aparelho
 Full|Completas|Complètes|Voll|Completas
 Less|Menos|Réduites|Weniger|Menos
+Side menu|Menú lateral|Menu latéral|Seitenmenü|Menu lateral
+When the menu is at the side|Cuando el menú está al lado|Quand le menu est sur le côté|Wenn das Menü an der Seite ist|Quando o menu está ao lado
+Narrow|Estrecho|Étroit|Schmal|Estreito
+Wide|Ancho|Large|Breit|Largo
+Opens when you point at it|Se abre al señalarlo|S'ouvre quand vous le pointez|Öffnet sich, wenn du darauf zeigst|Abre quando você aponta
+Buttons|Botones|Boutons|Schaltflächen|Botões

@@ -7,11 +7,12 @@ function arrive() {
   location.hash === to ? void route() : location.hash = to
 }
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
+const SIDES: [string, string][] = [["", "Narrow"], ["wide", "Wide"], ["open", "Opens when you point at it"]]
 const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["foryou", "For You"], ["watchlist", "Watchlist"], ["calendar", "Calendar"], ["settings/downloads", "Downloads"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
-  set("nav", prefs.nav !== "side" && "top"); set("navLook", prefs.navLook); set("navNames", prefs.navNames === false && "off")
+  set("nav", prefs.nav !== "side" && "top"); set("navLook", prefs.navLook); set("side", prefs.nav === "side" && prefs.side); set("navNames", prefs.navNames === false && "off")
   set("names", prefs.names === false && "off"); set("scene", prefs.scene)
   document.documentElement.style.fontSize = prefs.text ? usualText * prefs.text / 100 + "px" : ""
   drawSide()
@@ -48,11 +49,15 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
 const ownTitles = async () => { await wantHome().catch(() => {}); return oneEach(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode") ?? []) }
 const menuChoices = () => group(
   option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "Top"], ["side", "Side"]].map(([value, text]) => el("option", {value, selected: (prefs.nav === "side" ? "side" : "") === value}, text)))),
+  option("Side menu", "When the menu is at the side", el("select", {className: "set", onchange: e => setPref("side", e.target.value || undefined)}, ...SIDES.map(([value, text]) => el("option", {value, selected: (prefs.side ?? "") === value}, text)))),
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
   option("Show labels", "Turn off to show only icons", flip("navNames", true)),
-  ...NAV_MAY_GO.map(([name, text]) => option(text, "Show in the menu", el("input", {type: "checkbox", role: "switch", checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])}))),
   ...(TV ? [] : [option("Search", "Show in the menu. Search is always at the top too", flip("searchTab"))]),
   option("Surprise me", "Picks something you haven't watched", flip("surprise")))
+/** What's in the menu, in their own order. Home stays first and Settings last. */
+const menuButtons = () => ordered(() => inTurn(NAV_MAY_GO, ([name]) => name).map(([name, text]) => ({key: name, title: text, trail:
+  el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${text}`, checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])})})), keys => setPref("navOrder", keys))
+const inTurn = <T>(all: T[], name: (of: T) => string) => { const order = prefs.navOrder ?? [], place = (i: T) => { const n = order.indexOf(name(i)); return n < 0 ? order.length : n }; return [...all].sort((a, b) => place(a) - place(b)) }
 const homeChoices = () => group(
   option("Featured banner", "Large featured titles at the top of Home", flip("hero", true)),
   option("Rows", "Continue Watching always uses wide images", el("select", {className: "set", onchange: e => setPref("rows", e.target.value || undefined)}, ...[["", "Posters"], ["wide", "Wide images"]].map(([value, text]) => el("option", {value, selected: (prefs.rows ?? "") === value}, text)))),
@@ -64,7 +69,7 @@ const namesChoice = () => option("Titles under posters", "", flip("names", true)
 const titleChoices = () => group(textChoice(), namesChoice(),
   option("Title page background", "", el("select", {className: "set", onchange: e => setPref("scene", e.target.value || undefined)}, ...[["", "Large"], ["soft", "Soft"], ["none", "None"]].map(([value, text]) => el("option", {value, selected: (prefs.scene ?? "") === value}, text)))))
 SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title"); return () => show(bar("Titles and text", "#/settings/appearance"), el("div", {className: "yours"}, look, titleChoices())) }
-SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, menuChoices())) }
+SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, el("div", {}, menuChoices(), el("h2", {}, "Buttons"), menuButtons()))) }
 SETTINGS.home = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Home page", "#/settings/appearance"), el("div", {className: "yours"}, look, homeChoices())) }
 /** Something they haven't seen, from a library, genre and order that luck picks. */
 async function lucky(libraries: Library[]) {
@@ -87,7 +92,7 @@ pages.welcome = async () => {
   const steps: [string, string, () => Kid[]][] = [
     ["Pick your colors", "Changes apply right away.", () => { const {list, draw} = themeList(); draw(); return [list] }],
     ["Pick a style", "The shape of buttons, cards and menus.", () => [styleList(), group(textChoice(), option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")))]],
-    ["Your menu", "Choose its position and buttons.", () => [menuChoices()]],
+    ["Your menu", "Choose its position and buttons.", () => [menuChoices(), menuButtons()]],
     ["Your Home page", "What you see first.", () => [homeChoices()]],
     ["Playback", "Your languages, and what to skip.", () => [group(
       option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
