@@ -149,7 +149,7 @@ In cinemas|En cines|Au cinéma|Im Kino|Nos cinemas
 Digital release|Estreno digital|Sortie numérique|Digital erhältlich|Lançamento digital
 On disc|En disco|En disque|Auf Disc|Em disco
 Original|Original|Original|Original|Original
-Converted|Convertido|Converti|Umgewandelt|Convertido
+Transcode|Transcodificado|Transcodé|Transkodiert|Transcodificado
 High|Alta|Haute|Hoch|Alta
 Medium|Media|Moyenne|Mittel|Média
 Low|Baja|Basse|Niedrig|Baixa

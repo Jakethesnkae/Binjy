@@ -14,7 +14,7 @@ const CAN = (() => {
 })()
 // iPhones show only the bare video in full screen, so subtitles have to be part of the picture there. Not in the app, which has its own full screen.
 const DRAWS = (APP || !!document.fullscreenEnabled) && !!window.OffscreenCanvas && !!window.WebAssembly && "requestVideoFrameCallback" in video
-const HOW: Record<string, string> = {original: "Original", copy: "Copied", convert: "Converted"}
+const HOW: Record<string, string> = {original: "Direct Play", copy: "Direct Stream", convert: "Transcode"}
 
 let spare = ""   // what Android's own player couldn't show, so the page does
 const ask = async (source: Source, plain?: boolean) => api<Play>(source.room ? "/api/room/play" : "/api/play", {...source, device: thisDevice.id, name: calledName(), quality: source.small ? 4000 : prefs.quality || 0, ...(plain ? {} : {can: !OWN ? [...CAN, ...(await mayLook() ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : [])] : EXO && spare === JSON.stringify(source) ? CAN : [...CAN, "everything", ...(OWN.home ? ["home"] : []), ...(await atHomeWith(source.server) ? ["near"] : []), ...(EXO ? ["simple subtitles"] : [])], draw: DRAWS})})
@@ -552,7 +552,7 @@ function dressBar() {
   tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
   tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length && !finders.has(i.server))
   tool("chapters", "chapters", "Chapters", "Chapters", !chapters.length); $("chapters").ariaLabel = $("chapters").title = "Chapters"
-  tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Converted" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
+  tool("quality", "settings", "Quality", play?.how === "convert" && !prefs.quality ? "Transcode" : QUALITY.find(([v]) => v === (prefs.quality || 0))![1])   // what it is, not only what was asked for
   tool("more", "dots", "More"); drawDevices()
   drawMarks()
 }
@@ -681,7 +681,7 @@ function measure() {
   const now = q?.totalVideoFrames ?? 0
   draw([["Video", [["Resolution", video.videoWidth && `${video.videoWidth} × ${video.videoHeight}`]]],
     ["Performance", [["Render FPS", q && Math.max(0, now - counted)], ["Dropped", q?.droppedVideoFrames]]], ["Buffer", [["Ahead", `${ahead.toFixed(0)} s`]]],
-    ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Converted", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
+    ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Reason", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
   counted = now
 }
 setInterval(measure, 1000)
