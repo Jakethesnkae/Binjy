@@ -601,7 +601,7 @@ video.addEventListener("pointerup", e => {
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth
   tapped = now
   if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -10 : 10); return wake() }
-  if (hidden) wake(); else if (!video.paused) box.classList.add("quiet")
+  if (hidden) wake(); else box.classList.add("quiet")
 })
 video.addEventListener("dblclick", () => { if (!mini && performance.now() - skipped > 500) screen_() })
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
