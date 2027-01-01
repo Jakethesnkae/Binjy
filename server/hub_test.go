@@ -2248,3 +2248,27 @@ func TestNewHost(t *testing.T) {
 		t.Error("only the new host gets the key")
 	}
 }
+
+// A connection that breaks is a server out of reach, which the player waits for. Nonsense isn't.
+func TestHungUp(t *testing.T) {
+	for how, want := range map[string]string{"at once": "Couldn't reach", "half way": "Couldn't reach", "nonsense": "Unexpected answer", "nothing": "Unexpected answer"} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			switch how {
+			case "at once":
+				c, _, _ := w.(http.Hijacker).Hijack()
+				c.Close()
+			case "half way":
+				w.Header().Set("Content-Length", "100")
+				io.WriteString(w, `{"a":`)
+				panic(http.ErrAbortHandler)
+			case "nonsense":
+				io.WriteString(w, "<html>")
+			}
+		}))
+		var out object
+		if err := fetch(t.Context(), anywhere, "GET", s.URL, nil, nil, &out); err == nil || !strings.HasPrefix(explain(err), want) {
+			t.Errorf("%s: %v: %s", how, err, explain(err))
+		}
+		s.Close()
+	}
+}

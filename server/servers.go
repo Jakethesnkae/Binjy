@@ -598,6 +598,7 @@ func explain(err error) string {
 	var user userError
 	var syntax *json.SyntaxError
 	var kind *json.UnmarshalTypeError
+	var gone *url.Error // it hung up before it said anything, which also ends as EOF
 	switch {
 	case errors.As(err, &user):
 		return string(user)
@@ -611,7 +612,7 @@ func explain(err error) string {
 			return "Not found on the server"
 		}
 		return fmt.Sprintf("The server answered HTTP %d", int(status))
-	case errors.As(err, &syntax), errors.As(err, &kind), errors.Is(err, io.EOF):
+	case errors.As(err, &syntax), errors.As(err, &kind), errors.Is(err, io.EOF) && !errors.As(err, &gone):
 		return "Unexpected answer from the server"
 	case errors.Is(err, syscall.ENOSPC):
 		return "The storage is full, so this couldn't be saved"
