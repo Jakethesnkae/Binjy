@@ -25,7 +25,7 @@ function grow() {
   mini = false; box.classList.remove("tucked"); root.classList.remove("tucked"); if (!box.hidden) document.body.classList.add("watching")
   hole(); fit(); scrollTo(0, y); wake(); drawDevices()
 }
-const small = {grow: round("full", "Back to the film", () => grow()), toggle: round("pause", "Pause", () => toggle()), close: round("close", "Stop the film", () => closePlayer())}
+const small = {grow: round("full", "Back to player", () => grow()), toggle: round("pause", "Pause", () => toggle()), close: round("close", "Stop playback", () => closePlayer())}
 const smallState = () => { small.toggle.replaceChildren(icon(video.paused ? "play" : "pause")); small.toggle.ariaLabel = small.toggle.title = video.paused ? "Play" : "Pause" }
 box.append(el("div", {className: "small"}, small.grow, small.toggle, small.close))
 for (const e of ["play", "pause"]) video.addEventListener(e, smallState)
@@ -49,7 +49,7 @@ let timed: string | undefined   // which title the subtitles were moved for
 /** In seconds, above 0 for later. How late the sound is comes from the TV or the headphones, so this device remembers it. */
 const late = {sub: 0, audio: Number(store.get("soundLate")) || 0}
 const LATE = {sub: {title: "Subtitle timing", most: 60, steps: [-1, -.1, .1, 1]}, audio: {title: "Sound timing", most: 5, steps: [-.25, -.05, .05, .25]}}
-const lateSays = (what: "sub" | "audio") => { const n = late[what]; return n ? `${Math.abs(n)} s ${n > 0 ? "later" : "earlier"}` : "As in the file" }
+const lateSays = (what: "sub" | "audio") => { const n = late[what]; return n ? `${Math.abs(n)} s ${n > 0 ? "later" : "earlier"}` : "Default" }
 const tellLate = () => { if (OWN?.late) { OWN.set("sub-delay", late.sub); OWN.set("audio-delay", late.audio) } }
 function setLate(what: "sub" | "audio", to: number) {
   late[what] = Math.max(-LATE[what].most, Math.min(LATE[what].most, Math.round(to * 100) / 100))
@@ -60,7 +60,7 @@ function setLate(what: "sub" | "audio", to: number) {
 /** Stays open, because nobody gets it right with one press. */
 function lateMenu(what: "sub" | "audio", at = 1) {
   const {title, steps} = LATE[what], go = (n: number, to: number) => () => { setLate(what, to); lateMenu(what, n) }
-  pop(`${title}: ${lateSays(what)}`, [...steps.map((s, n) => ({title: `${Math.abs(s)} s ${s > 0 ? "later" : "earlier"}`, act: go(n, late[what] + s)})), {title: "As in the file", on: !late[what], act: go(steps.length, 0)}])
+  pop(`${title}: ${lateSays(what)}`, [...steps.map((s, n) => ({title: `${Math.abs(s)} s ${s > 0 ? "later" : "earlier"}`, act: go(n, late[what] + s)})), {title: "Default", on: !late[what], act: go(steps.length, 0)}])
   box.lastElementChild!.querySelectorAll<HTMLElement>("button:not([aria-label])")[at]?.focus()
 }
 
@@ -82,7 +82,7 @@ video.addEventListener("play", () => { void sound?.ctx.resume() })
 /** A page only gets to work on sound that comes from Mizly's own address. */
 const throughHere = () => !own && (!!prefs.night || !!sound) && mayNight()
 async function setNight(on: boolean) {
-  setPref("night", on); toast(on ? "Loud scenes are quieter now" : "Night mode is off")
+  setPref("night", on); toast(on ? "Night mode is on" : "Night mode is off")
   if (own || sound || !play) return nightSound()
   await change()
 }

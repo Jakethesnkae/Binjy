@@ -153,7 +153,7 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   p.way = how === "direct" ? how : how ? "home" : ""
   play = p; useOwn(byApp(p))
   if (p.why) toast(`Your media server didn't allow the original (${p.why}), so it is converting it.`)
-  if (p.cant && !toldCant) { toldCant = true; toast(`This browser can't show this film's ${FORMATS[p.cant] ?? p.cant} picture, so your media server converts it.`) }
+  if (p.cant && !toldCant) { toldCant = true; toast(`This browser can't show this video's ${FORMATS[p.cant] ?? p.cant} format, so your media server converts it.`) }
   let retries = 3
   // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
   const broken = (text: string, why: {route?: boolean} = {}) => {
@@ -278,13 +278,13 @@ const WORD_COLORS: [string, string][] = [["#ffffff", "White"], ["#ffe566", "Yell
 const ownWords = () => ownList.some(s => s.name === "size")   // the computer apps have their own settings for this
 function setWords(what: "wordSize" | "wordColor", to: number | string) { setPref(what, to); drawing?.again?.(); above?.again?.(); if (own && OWN) dressWords() }
 const wordOptions = () => ownWords() ? [] : ([["wordSize", "Subtitle size", WORD_SIZES, 100], ["wordColor", "Subtitle color", WORD_COLORS, "#ffffff"]] as const).map(([what, title, all, usual]) =>
-  option(title, what === "wordSize" ? "Styled subtitles, as in anime, keep their own look" : "", el("select", {className: "set", onchange: e => setWords(what, what === "wordSize" ? +e.target.value : e.target.value)}, ...all.map(([value, text]) => el("option", {value, selected: (prefs[what] ?? usual) === value}, text)))))
+  option(title, what === "wordSize" ? "Styled subtitles, like in anime, keep their own style" : "", el("select", {className: "set", onchange: e => setWords(what, what === "wordSize" ? +e.target.value : e.target.value)}, ...all.map(([value, text]) => el("option", {value, selected: (prefs[what] ?? usual) === value}, text)))))
 
 // ---------- the sleep timer
 let sleepAt: number | "end" | null = null
 const SLEEPS = [15, 30, 45, 60, 90, 120]
-const sleepSays = () => sleepAt === null ? "Off" : sleepAt === "end" ? "After this one" : `In ${plural(Math.max(1, Math.round((sleepAt - Date.now()) / 6e4)), "minute", "minutes")}`
-const sleepMenu = () => pop("Sleep timer", [{title: "Off", on: sleepAt === null, act: () => { sleepAt = null }}, {title: watching?.item.kind === "episode" ? "After this episode" : "After this one", on: sleepAt === "end", act: () => { sleepAt = "end"; toast("Stops after this one") }},
+const sleepSays = () => sleepAt === null ? "Off" : sleepAt === "end" ? "After this title" : `In ${plural(Math.max(1, Math.round((sleepAt - Date.now()) / 6e4)), "minute", "minutes")}`
+const sleepMenu = () => pop("Sleep timer", [{title: "Off", on: sleepAt === null, act: () => { sleepAt = null }}, {title: watching?.item.kind === "episode" ? "After this episode" : "After this title", on: sleepAt === "end", act: () => { sleepAt = "end"; toast("Stopping after this title") }},
   ...SLEEPS.map(m => ({title: `In ${m} minutes`, act: () => { sleepAt = Date.now() + m * 6e4; toast(`Pauses in ${m} minutes`) }}))])
 setInterval(() => {
   if (typeof sleepAt !== "number" || Date.now() < sleepAt) return
@@ -342,7 +342,7 @@ function comeBack(source: Source, at: number, tries = 0) {
   const timer = over ? undefined : setTimeout(go, Math.min(30, 2 ** (tries + 1)) * 1000)
   if (!over) addEventListener("online", go)
   box.classList.toggle("busy", !over)
-  $("people").replaceChildren(over ? "Couldn't reach the server" : "Connection lost. It goes on by itself once it's back", el("button", {onclick: go}, "Try now")); wake()
+  $("people").replaceChildren(over ? "Couldn't reach the server" : "Connection lost. Reconnecting automatically", el("button", {onclick: go}, "Try now")); wake()
 }
 $("close").onclick = () => room ? backToLobby() : closePlayer()
 addEventListener("pagehide", () => { leaveRoom(); closePlayer() })
@@ -404,7 +404,7 @@ function state() {
   const text = prefs.pauseText && still && !room && video.readyState && !trailer && watching?.item.overview || ""
   $("story").hidden = !text; $("story").textContent = text
   const silent = video.muted || !video.volume
-  label("mute", silent ? "muted" : "sound", silent ? "Turn sound on" : "Turn sound off")
+  label("mute", silent ? "muted" : "sound", silent ? "Unmute" : "Mute")
   volume.value = String(silent ? 0 : video.volume); volume.style.setProperty("--at", volume.value)
   wake()
 }
@@ -479,7 +479,7 @@ function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth
   return (less / more < 2 / 3 ? less : more) / Math.min(across, H / h)
 }
 function fit() {
-  const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Show the whole picture" : "Fill the screen"); b.ariaPressed = String(borderless)
+  const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Fit to screen" : "Fill screen"); b.ariaPressed = String(borderless)
   if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) }
   else if (store.get("borderless") === "stretch") { video.style.objectFit = "fill"; video.style.transform = "" }
   else if (TV) video.style.objectFit = closer() > 1.001 ? "cover" : ""   // LG's screen saver comes on over a film that a page made bigger another way
@@ -487,8 +487,8 @@ function fit() {
 }
 for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
 new ResizeObserver(fit).observe(box)
-const shapeTo = (to: string) => { store.set("borderless", to); borderless = to === "on"; fit() }
-$("size").onclick = () => { shapeTo(borderless ? "off" : "on"); toast(borderless ? "Fills the screen" : "Whole picture") }
+const shapeTo = (to: string) => { store.set("borderless", to); borderless = to === "on"; fit(); dispatchEvent(new Event("liked")) }
+$("size").onclick = () => { shapeTo(borderless ? "off" : "on"); toast(borderless ? "Fill" : "Fit") }
 
 const ACROSS = 40, DOWN = 180
 /** How much of the height is picture in a small gray copy of what's playing, or null if it doesn't show: a dark scene, or a logo on black. Bars end in a straight line, so there a whole row lights up at once. */
@@ -532,7 +532,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     ...(seconds().length ? [{title: "Second language", sub: watching!.item.subs.find(t => t.id === watching!.source.second)?.label ?? "Off", act: secondMenu}] : []),
     ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
     ...(drawing || above || own && OWN?.late && readNow() ? [{title: "Subtitle timing", sub: lateSays("sub"), act: () => lateMenu("sub")}] : []),
-    ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} looks for them and adds the one you choose`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
+    ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} searches online and adds the one you pick`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
@@ -541,10 +541,10 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
     ...(room ? [] : [{title: "Sleep timer", sub: sleepSays(), act: sleepMenu}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
     ...(document.pictureInPictureEnabled && !APP && !OWN ? [{title: "Picture in picture", sub: "A small window on top of everything", act: () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => toast("That doesn't work with this video"))}] : []),
-    ...(watching && !room && !me?.kids ? [{title: "Watch together", sub: "Opens a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
+    ...(watching && !room && !me?.kids ? [{title: "Watch together", sub: "Start a room for this title", act: () => { const {item, source} = watching!; closePlayer(); together(item, {audio: source.audio ?? null, sub: source.sub ?? null}).catch(e => toast(reason(e))) }}] : []),
     ...(watching?.item.kind === "episode" ? [{title: "Go to show", act: () => { const {item} = watching!; location.hash = itemLink({server: item.server, id: item.poster}) }}] : []),
   ])}
-const QUALITIES: Record<number, string> = {0: "The file as it is", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
+const QUALITIES: Record<number, string> = {0: "Original file, no conversion", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
 /** Shows what is chosen now, and leaves out what this title doesn't have. */
 function dressBar() {
   const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
@@ -623,7 +623,7 @@ function aimed(by: number) {
   dragging = true; seek.value = String(at); draw(); peekAt(at); wake()
   return true
 }
-document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.querySelector<HTMLDialogElement>("#player > dialog.pop")?.close(); label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Leave full screen" : "Full screen") })
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) document.querySelector<HTMLDialogElement>("#player > dialog.pop")?.close(); label("full", document.fullscreenElement ? "small" : "full", document.fullscreenElement ? "Exit full screen" : "Full screen") })
 
 // Whatever a browser forgets to say: a video that moves on isn't waiting.
 let moved = 0
@@ -661,7 +661,7 @@ video.addEventListener("dblclick", () => { if (!mini && performance.now() - skip
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
 const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknown}> = {
   play: {title: "Play or pause", key: " ", act: toggle}, back: {get title() { return `Back ${skipsBack()} seconds` }, key: "ArrowLeft", act: goBack}, ahead: {get title() { return `Forward ${skipsAhead()} seconds` }, key: "ArrowRight", act: goAhead},
-  full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: quietly}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
+  full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Mute", key: "m", act: quietly}, stats: {title: "Playback stats", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
 const shortcut = (k: Shortcut) => prefs.keys?.[k] ?? SHORTCUTS[k].key
 const presses = (k: Shortcut, key: string) => shortcut(k).toLowerCase() === key.toLowerCase()   // also with Caps Lock on
 
@@ -681,7 +681,7 @@ function measure() {
   const now = q?.totalVideoFrames ?? 0
   draw([["Video", [["Resolution", video.videoWidth && `${video.videoWidth} × ${video.videoHeight}`]]],
     ["Performance", [["Render FPS", q && Math.max(0, now - counted)], ["Dropped", q?.droppedVideoFrames]]], ["Buffer", [["Ahead", `${ahead.toFixed(0)} s`]]],
-    ["App", [["Player", "Browser"], ["Delivery", hls ? "In pieces from the server" : "The file itself"], ["Converted", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
+    ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Converted", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
   counted = now
 }
 setInterval(measure, 1000)
@@ -692,7 +692,7 @@ addEventListener("keydown", e => {
   if (mini && !/^Media/.test(e.key)) return
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
   const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: goBack, MediaFastForward: goAhead, Escape: () => { if (!document.fullscreenElement) $("close").click() }}
-  if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
+  if (KEYS && prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
   if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)
   if (act) { e.preventDefault(); act(); wake() }

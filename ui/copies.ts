@@ -138,7 +138,7 @@ function readLibraries(libraries: Library[], {sort, genre, unseen}: Look) {
         try {
           const d = await api<{items: Card[], more: boolean, next?: number}>(`/api/library?${new URLSearchParams({server: f.lib.server, id: f.lib.id, kind: f.lib.kind, start: String(f.start), ...(sort && {sort}), ...(genre && {genre}), ...(unseen && {unseen: ""})})}`)
           f.next = d.items; f.more = d.more && (d.next ?? f.start + d.items.length) > f.start; f.start = d.next ?? f.start + d.items.length
-        } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`${f.lib.serverName} isn't answering, so its titles are missing here`) }
+        } catch (e) { f.more = false; errors.push(e); if (libraries.length > 1) toast(`Can't reach ${f.lib.serverName}. Its titles aren't shown`) }
       }))
       const ready = from.filter(f => f.next.length)
       if (!ready.length) { if (from.some(f => f.more)) continue; break }   // in kids mode a whole page can be left out

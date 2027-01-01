@@ -1,7 +1,7 @@
 // Asking for movies and shows that aren't on any of someone's servers, through their own Seerr.
 type Season = {number: number, episodes: number, state: string}
 type Wish = {id: number, kind: "movie" | "show", title: string, year: string, poster: string, wide?: string, overview?: string, state: string, seasons?: Season[]}
-const STATES: Record<string, string> = {waiting: "Waiting for approval", coming: "On its way", partly: "Partly there", here: "Ready to watch", declined: "Declined", failed: "Went wrong on Seerr"}
+const STATES: Record<string, string> = {waiting: "Waiting for approval", coming: "Processing", partly: "Partially available", here: "Ready to watch", declined: "Declined", failed: "Failed on Seerr"}
 
 /** Their Seerr, {} when they have none, or undefined when this Mizly is too old for it. */
 let seerr: {id?: string, name?: string} | undefined
@@ -62,20 +62,20 @@ SETTINGS.requests = async () => {
   if (seerr?.id) {
     const {id, name} = seerr, asked = await api<{items: Wish[]}>("/api/seerr/asked").catch(e => reason(e))
     const mine = typeof asked === "string" ? [el("p", {className: "bad"}, asked)] : asked.items.length
-      ? [group(...asked.items.map(w => line({lead: el("div", {className: "tiny"}, wishPicture(w)), title: w.title, sub: [w.year, STATES[w.state]].filter(Boolean).join(", "), href: wishLink(w)})))] : [el("p", {className: "lead"}, "Nothing yet. Search for a title, and what your servers don't have shows up under the results.")]
+      ? [group(...asked.items.map(w => line({lead: el("div", {className: "tiny"}, wishPicture(w)), title: w.title, sub: [w.year, STATES[w.state]].filter(Boolean).join(", "), href: wishLink(w)})))] : [el("p", {className: "lead"}, "No requests yet. Search for a title to request what your servers don't have.")]
     return () => show(top, group(line({lead: pic("link"), title: name!, sub: "Connected", onclick: () => {
-      const box = sheet(name!, el("p", {}, "What you asked for stays on Seerr."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: id}).then(() => refresh(box))))
-    }})), el("h2", {}, "What you asked for"), ...mine)
+      const box = sheet(name!, el("p", {}, "Your requests stay on Seerr."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: id}).then(() => refresh(box))))
+    }})), el("h2", {}, "Your requests"), ...mine)
   }
   const back = backFromPlex("settings/requests")
   const connect = async (body: object) => { await api("/api/seerr", body); toast("Connected"); route() }
   const lead = el("p", {className: "lead"}, "Connect Seerr, Overseerr or Jellyseerr to ask for movies and shows that aren't on your servers yet."), rest = el("div")
-  const address = field("Seerr address", {value: back?.address ?? "", placeholder: "192.168.1.20:5055", autocapitalize: "none", inputMode: "url"}, "The address you open it at in a browser")
+  const address = field("Seerr address", {value: back?.address ?? "", placeholder: "192.168.1.20:5055", autocapitalize: "none", inputMode: "url"}, "The address you use in a browser")
   const find = form([address], "Next", async () => {
     const found = await api<{address: string, name: string, ways: string[]}>("/api/seerr", {address: address.input.value})
     const typed = found.ways.filter(w => w !== "plex"), names: Record<string, string> = {local: "Seerr account", jellyfin: "Jellyfin", emby: "Emby"}
     const way = el("select", {className: "set", ariaLabel: "Sign in with"}, ...typed.map(w => el("option", {value: w}, names[w])))
-    const who = field(typed[0] === "local" ? "Email" : "Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Used once to sign in. Mizly doesn't keep it.")
+    const who = field(typed[0] === "local" ? "Email" : "Username", {autocapitalize: "none", autocomplete: "off"}), password = field("Password", {type: "password", autocomplete: "off", required: false}, "Only used to sign in. Mizly doesn't store it.")
     way.onchange = () => { who.firstChild!.textContent = way.value === "local" ? "Email" : "Username" }
     if (!found.ways.length) throw Error("This Seerr has every way to sign in turned off")
     find.hidden = lead.hidden = true

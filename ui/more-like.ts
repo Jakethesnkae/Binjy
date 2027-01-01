@@ -22,7 +22,7 @@ function extrasRow(i: Item) {
 }
 pages.person = async name => {
   const {items, errors} = await lead("person", {name}), all = oneEach(items.filter(isOn))
-  return () => show(el("h1", {}, name), ...problems(errors), all.length ? grid(all) : el("p", {className: "lead"}, "Nothing else with them on your servers."))
+  return () => show(el("h1", {}, name), ...problems(errors), all.length ? grid(all) : el("p", {className: "lead"}, "Nothing else with this person on your servers."))
 }
 
 // ---------- collections and playlists
@@ -65,15 +65,15 @@ pages.set = async (kind, title, ...of) => {
   const mixed = () => { const o = films.map(i => ({...i, seen: false})); for (let n = o.length - 1; n > 0; n--) { const k = Math.floor(Math.random() * (n + 1)); [o[n], o[k]] = [o[k], o[n]] } return o }
   return () => show(bar(title, "#/sets/" + kind), ...problems(got.flatMap(g => g.errors)),
     ...(films.length > 1 ? [el("div", {className: "acts"}, el("button", {type: "button", className: "main", onclick: () => go(films)}, icon("play"), "Play all"), el("button", {type: "button", onclick: () => go(mixed())}, "Shuffle"))] : []),
-    all.length ? grid(all) : el("p", {className: "lead"}, "Nothing in here that Mizly can play."))
+    all.length ? grid(all) : el("p", {className: "lead"}, "There's nothing here that Mizly can play."))
 }
 
 // ---------- signing in to Jellyfin with a short code
 async function quickConnect(address: string) {
   const there = await HOME?.who(address).catch(() => null)
   const {key, code, name} = await api<{key: string, code: string, name: string}>("/api/connect/quick", {address, home: there?.id})
-  const says = el("p", {role: "status"}, "Waiting for you to approve it there…")
-  show(bar(`Connect to ${name}`, "#/connect/jellyfin"), el("div", {className: "lobby typed"}, el("p", {}, "Open Jellyfin where you're signed in already, tap your picture, then Quick Connect, and enter"), el("p", {className: "code"}, code.replace(/^(...)(...)$/, "$1 $2")), says))
+  const says = el("p", {role: "status"}, "Waiting for approval…")
+  show(bar(`Connect to ${name}`, "#/connect/jellyfin"), el("div", {className: "lobby typed"}, el("p", {}, "In Jellyfin on a device where you're signed in, tap your profile picture, then Quick Connect, and enter"), el("p", {className: "code"}, code.replace(/^(...)(...)$/, "$1 $2")), says))
   const look = async () => {
     if (!says.isConnected) return
     try { if ((await api<{approved?: boolean}>("/api/connect/quick/" + key)).approved !== false) { forgetHome(); if (says.isConnected) arrive(); return } }

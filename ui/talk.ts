@@ -5,7 +5,7 @@ const FACES = ["😂", "😮", "❤️", "👏", "😱", "😢"]
 let heardUpTo = -1, unread = 0, chatting = false
 const mayTalk = () => !!room && !room.club && !!room.is?.talk
 
-const talkLines = el("ol", {className: "lines", ariaLive: "polite", translate: false}), talkWords = el("input", {maxLength: 300, placeholder: "Say something", ariaLabel: "Say something", autocomplete: "off", enterKeyHint: "send"})
+const talkLines = el("ol", {className: "lines", ariaLive: "polite", translate: false}), talkWords = el("input", {maxLength: 300, placeholder: "Message", ariaLabel: "Message", autocomplete: "off", enterKeyHint: "send"})
 const faceRow = () => el("div", {className: "moods"}, ...FACES.map(f => el("button", {type: "button", ariaLabel: `React with ${f}`, onclick: e => { act("react", {text: f}); if (e.detail) (e.currentTarget as HTMLElement).blur() }}, f)))
 const talkForm = el("form", {className: "say", onsubmit: e => { e.preventDefault(); const text = talkWords.value.trim(); if (!text) return; talkWords.value = ""; act("say", {text}) }}, talkWords, el("button", {className: "main", ariaLabel: "Send"}, icon("next")))
 const talkBox = el("section", {className: "talk", ariaLabel: "Chat"}, talkLines, faceRow(), talkForm)
@@ -31,7 +31,7 @@ function heardTalk() {
   if (fresh.length) heardUpTo = fresh.at(-1)!.n
   if (fresh.some(s => !s.react) || !talkLines.children.length && words.length || first) {
     const down = talkLines.scrollHeight - talkLines.scrollTop - talkLines.clientHeight < 60
-    talkLines.replaceChildren(...(words.length ? words.map(s => el("li", {className: s.mine ? "mine" : ""}, ...(s.mine ? [] : [el("b", {}, s.who)]), el("span", {}, s.text))) : [el("li", {className: "none"}, "Nobody has said anything yet")]))
+    talkLines.replaceChildren(...(words.length ? words.map(s => el("li", {className: s.mine ? "mine" : ""}, ...(s.mine ? [] : [el("b", {}, s.who)]), el("span", {}, s.text))) : [el("li", {className: "none"}, "No messages yet")]))
     if (down || fresh.some(s => s.mine)) talkLines.scrollTop = 1e6
   }
   if (!first) for (const s of fresh) {
@@ -57,7 +57,7 @@ function drawWishes() {
   if (key === drawnWishes && wishBox.children.length) return
   drawnWishes = key
   const most = Math.max(...is.wishes.map(w => w.votes)), focus = (document.activeElement as HTMLElement | null)?.dataset.wish
-  wishBox.replaceChildren(el("h2", {}, "What shall we watch?"), ...(is.wishes.length ? [group(...[...is.wishes].sort((a, b) => b.votes - a.votes).map(w => {
+  wishBox.replaceChildren(el("h2", {}, "What should we watch?"), ...(is.wishes.length ? [group(...[...is.wishes].sort((a, b) => b.votes - a.votes).map(w => {
     const vote = el("button", {type: "button", className: w.mine ? "main" : "", ariaPressed: String(w.mine), onclick: () => act("vote", {n: w.n, on: !w.mine})}, icon("up"), String(w.votes)); vote.dataset.wish = String(w.n); vote.ariaLabel = `Vote for ${w.title}, ${plural(w.votes, "vote", "votes")}`
     return el("div", {className: w.votes === most && most > 1 ? "most" : ""}, el("span", {}, el("b", {}, w.title), el("small", {}, [w.sub, `from ${w.who}`].filter(Boolean).join(", "))), vote,
       ...(is.host ? [el("button", {type: "button", onclick: () => pickWish(w)}, "Pick")] : []), ...(is.host || w.own ? [round("close", `Take ${w.title} off the list`, () => act("unwish", {n: w.n}))] : []))

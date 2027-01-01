@@ -1,8 +1,8 @@
 // Trackers keep what someone has watched. Mizly tells them when a title ends, and passes on stars and the watchlist.
 type Tracker = {type: string, code: boolean, id?: string, account?: string}
 const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: string} | undefined> = {
-  metadb: {name: "MetaDB", sub: "Movies, shows and anime", key: "Sign in on MetaDB, then make one under Settings, Imports and apps", keys: "https://metadb.net"},
-  trakt: {name: "Trakt", sub: "Movies and shows. A free account can only have one app"},
+  metadb: {name: "MetaDB", sub: "Movies, shows and anime", key: "Create one on MetaDB under Settings, Imports and apps", keys: "https://metadb.net"},
+  trakt: {name: "Trakt", sub: "Movies and shows. Free accounts can connect one app"},
   simkl: {name: "Simkl", sub: "Movies, shows and anime"},
   mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
   anilist: {name: "AniList", sub: "Anime"},
@@ -12,16 +12,16 @@ SETTINGS.services = async () => {
     if (!(e instanceof Failure) || e.status !== 404) throw e   // an older app only knows the first
     return [{type: "metadb", code: true, ...await api<{id?: string, name?: string}>("/api/metadb").then(m => ({id: m.id, account: m.name}))}]
   }), knowDiscord(), knowSeerr()]), arrs = mayCalendar ? (await api<{from: {name: string}[]}>("/api/calendar").catch(() => ({from: []}))).from : []
-  return () => show(bar("Services", "#/settings"), el("h2", {}, "Trackers"), el("p", {className: "lead"}, "Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them."),
+  return () => show(bar("Services", "#/settings"), el("h2", {}, "Trackers"), el("p", {className: "lead"}, "Titles are marked as watched once you've seen most of them. Your ratings and watchlist are sent too. Mizly never reads anything from these services."),
     group(...all.map(t => { const about = TRACKERS[t.type]!; return line({lead: pic(t.id ? "check" : "link"), title: about.name, sub: t.id ? t.account || "Connected" : about.sub, trail: t.id ? el("small", {}, "Connected") : undefined, onclick: () => t.id ? leaveTracker(t) : joinTracker(t).catch(fail)}) })),
     ...(all.some(t => t.type === "trakt") ? [el("p", {className: "lead", translate: false}, "Mizly uses Trakt but is not endorsed or certified by Trakt.")] : []),   // Trakt asks for these words
     ...(seerr || mayCalendar ? [el("h2", {}, "Requests and calendar"), group(
-      ...(seerr ? [line({lead: pic(seerr.id ? "check" : "plus"), title: "Seerr", sub: seerr.name ?? "Ask for titles you don't have", href: "#/settings/requests"})] : []),
-      ...(mayCalendar ? [line({lead: pic(arrs.length ? "check" : "calendar"), title: "Sonarr and Radarr", sub: arrs.map(f => f.name).join(", ") || "What comes out next, in the calendar", href: "#/settings/calendar"})] : []))] : []),
-    ...(discord ? [el("h2", {}, "On this computer"), group(option("Discord", "Shows your friends there which title you're watching", el("input", {type: "checkbox", role: "switch", checked: store.get("discord") === "on", onchange: e => { store.set("discord", e.target.checked ? "on" : ""); tellDiscord() }})))] : []))
+      ...(seerr ? [line({lead: pic(seerr.id ? "check" : "plus"), title: "Seerr", sub: seerr.name ?? "Request titles you don't have", href: "#/settings/requests"})] : []),
+      ...(mayCalendar ? [line({lead: pic(arrs.length ? "check" : "calendar"), title: "Sonarr and Radarr", sub: arrs.map(f => f.name).join(", ") || "Upcoming releases in the calendar", href: "#/settings/calendar"})] : []))] : []),
+    ...(discord ? [el("h2", {}, "On this computer"), group(option("Discord", "Shows your friends what you're watching", el("input", {type: "checkbox", role: "switch", checked: store.get("discord") === "on", onchange: e => { store.set("discord", e.target.checked ? "on" : ""); tellDiscord() }})))] : []))
 }
 function leaveTracker(t: Tracker) {
-  const box = sheet(TRACKERS[t.type]!.name, el("p", {}, "What's there already stays there."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: t.id}).then(() => { box.close(); route() })))
+  const box = sheet(TRACKERS[t.type]!.name, el("p", {}, "Your history there is kept."), sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: t.id}).then(() => { box.close(); route() })))
 }
 async function joinTracker(t: Tracker) {
   const {name, key, keys} = TRACKERS[t.type]!, at = t.type === "metadb" ? "/api/metadb" : "/api/trackers", done = () => { toast(name + " is connected"); location.hash === "#/settings/services" ? route() : location.hash = "#/settings/services" }
@@ -35,8 +35,8 @@ async function joinTracker(t: Tracker) {
   try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
   // Trakt and Simkl fill in a code that's in the address. For the others the button copies it.
   const link = got.link && got.link !== got.url ? got.link : ["trakt", "simkl"].includes(t.type) ? `${got.url}/${got.code}` : got.url
-  const copy = () => { if (link === got.url) navigator.clipboard?.writeText(got.code).then(() => toast("The code is copied. Paste it there"), () => {}) }
-  const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once you've allowed it there")
+  const copy = () => { if (link === got.url) navigator.clipboard?.writeText(got.code).then(() => toast("Code copied. Paste it there"), () => {}) }
+  const says = el("p", {role: "status", className: "waits"}, "Mizly continues automatically once you approve")
   show(top, el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
     el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [Object.assign(opensAt(link, `Open ${name}`), {onclick: copy})]), says)),
     ...(key ? [el("details", {className: "other"}, el("summary", {}, "Use a key instead"), ...withKey())] : []))

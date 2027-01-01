@@ -20,9 +20,9 @@ pages.calendar = async () => {
 }
 SETTINGS.calendar = async () => {
   const {from} = await api<Calendar>("/api/calendar")
-  const address = field("Address", {placeholder: "192.168.1.20:8989", autocapitalize: "none", inputMode: "url"}, "Of Sonarr or Radarr, as you open it in a browser. Mizly finds out which one it is.")
+  const address = field("Address", {placeholder: "192.168.1.20:8989", autocapitalize: "none", inputMode: "url"}, "The address you use for Sonarr or Radarr in a browser.")
   const key = field("API key", {type: "password", autocomplete: "off"}, "In Sonarr or Radarr under Settings, General")
-  return () => show(bar("Calendar", "#/settings/services"), el("p", {className: "lead"}, "Shows which episodes and movies come out next. Mizly only reads the calendar, and changes nothing there."),
+  return () => show(bar("Calendar", "#/settings/services"), el("p", {className: "lead"}, "Shows upcoming episodes and movies. Mizly only reads the calendar."),
     ...(from.length ? [group(...from.map(f => line({lead: pic("calendar"), title: f.name, sub: "Connected", onclick: () => { const box = sheet(f.name, sureButton("Disconnect", "Tap again to disconnect", () => api("/api/connections", {remove: f.id}).then(() => refresh(box)))) }}))), el("h2", {}, "Add another")] : []),
     form([address, key], "Connect", async () => { const {name} = await api<{name: string}>("/api/calendar", {address: address.input.value, key: key.input.value}); toast(name + " is connected"); await loadMe(); route() }))
 }

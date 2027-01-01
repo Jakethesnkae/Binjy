@@ -51,7 +51,7 @@ async function kidsPage() {
   const off: Profile = {...mine, id: "", parent: true, name: "Turn off kids mode"}
   return () => show(el("h1", {}, "Profiles"), group(
     ...(all.profiles.length > 1 ? [line({lead: pic("people"), title: "Switch profile", sub: all.profiles.filter(p => !p.now).map(nameOf).join(", "), onclick: () => chooseProfile(true)})] : []),
-    line({lead: pic("lock"), title: "Turn off kids mode", sub: "Takes the parent's PIN", onclick: () => askPIN(off, pin => api("/api/profiles/kids", {age: 0, pin}).then(goOn), () => { frame(true); route() })})))
+    line({lead: pic("lock"), title: "Turn off kids mode", sub: "Requires the parent's PIN", onclick: () => askPIN(off, pin => api("/api/profiles/kids", {age: 0, pin}).then(goOn), () => { frame(true); route() })})))
 }
 const pinField = (hint: string) => field("PIN", {type: "password", inputMode: "numeric", maxLength: 4, pattern: "\\d{4}", autocomplete: "off", required: false}, hint)
 SETTINGS.profiles = async () => {

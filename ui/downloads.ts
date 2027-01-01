@@ -16,7 +16,7 @@ async function chooseDownload(items: Item[], title: string, done: () => unknown)
   const {free} = await allKept(), says = el("p", {role: "status"})
   const start = async (kbps: number) => {
     says.className = ""; says.textContent = "Adding…"
-    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast("Downloading. You find it under Settings, Downloads"); done() }
+    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast("Downloading. Find it under Settings, Downloads"); done() }
     catch (e) { says.className = "bad"; says.textContent = reason(e); done() }
   }
   const smaller = ([[8000, "1080p"], [4000, "720p"], [1500, "480p"]] as const).filter(([kbps]) => !plex && items.some(i => (i.file?.kbps ?? 0) > kbps * 1.2))
@@ -29,7 +29,7 @@ async function chooseDownload(items: Item[], title: string, done: () => unknown)
 function keptMenu(d: Kept_, done: () => unknown, whole?: boolean) {
   const act = (path: string) => () => api("/api/downloads/" + path, {key: d.key}).then(() => { box.close(); done() }, e => toast(reason(e)))
   const box: HTMLDialogElement = sheet(d.item.title, facts(d.item.code, d.item.sub, howFar(d)), group(
-    ...(d.state === "done" && whole ? [line({lead: pic("play"), title: d.item.percent ? "Resume" : "Play", onclick: () => { box.close(); getItem(d.item.server, d.item.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, early(i.resume), i)).catch(playerFail) }}), line({lead: pic("about"), title: "Open its page", href: itemLink(d.item)})] : []),
+    ...(d.state === "done" && whole ? [line({lead: pic("play"), title: d.item.percent ? "Resume" : "Play", onclick: () => { box.close(); getItem(d.item.server, d.item.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, early(i.resume), i)).catch(playerFail) }}), line({lead: pic("about"), title: "View details", href: itemLink(d.item)})] : []),
     ...(d.state === "failed" ? [line({lead: pic("again"), title: "Try again", onclick: act("retry")})] : [])),
     sureButton(d.state === "done" ? "Remove from this device" : "Cancel", d.state === "done" ? "Tap again to remove it" : "Tap again to cancel", act("drop")))
 }
@@ -40,7 +40,7 @@ function keepTool(i: Item) {
   const b: HTMLButtonElement = labelled("download", "Download", () => now ? keptMenu(now, look) : chooseDownload([i], i.title, look).catch(e => toast(reason(e))))
   const look = async () => {
     now = (await allKept()).items.find(d => d.item.server === i.server && d.item.id === i.id)
-    relabel(b, now?.state === "done", !now ? "Download" : now.state === "done" ? "Downloaded" : now.state === "failed" ? "Didn't work" : now.state === "loading" ? share_(now) + "%" : "Waiting")
+    relabel(b, now?.state === "done", !now ? "Download" : now.state === "done" ? "Downloaded" : now.state === "failed" ? "Failed" : now.state === "loading" ? share_(now) + "%" : "Waiting")
     if (now && now.state !== "done" && now.state !== "failed") setTimeout(() => { if (b.isConnected) look() }, 1500)
   }
   look()
@@ -54,7 +54,7 @@ function keepSeason(title: string, episodes: () => {server: string, id: string}[
     try {
       const have = new Set((await allKept()).items.map(d => keyOf(d.item))), all: Item[] = []
       for (const e of episodes()) if (!have.has(keyOf(e))) all.push(await getItem(e.server, e.id))
-      all.length ? await chooseDownload(all, plural(all.length, "episode", "episodes") + " of " + title, () => {}) : toast("These are all here already")
+      all.length ? await chooseDownload(all, plural(all.length, "episode", "episodes") + " of " + title, () => {}) : toast("These are already downloaded")
     } catch (e) { toast(reason(e)) }
     b.disabled = false
   }}, icon("download"), "Download season")
@@ -64,15 +64,15 @@ function keepSeason(title: string, episodes: () => {server: string, id: string}[
 function followTool(i: Item) {
   if (!mayKeep || TV || me?.kids) return []
   let on = false
-  const b: HTMLButtonElement = labelled("load", "Get new ones", async () => {
+  const b: HTMLButtonElement = labelled("load", "Auto-download", async () => {
     if (on) return void await set({on: false})
     const {connections} = await api<{connections: Server[]}>("/api/connections"), plex = connections.find(c => c.id === i.server)?.type === "plex"
     const go = (kbps: number) => { box.close(); void set({on: true, kbps}) }
-    const box: HTMLDialogElement = sheet("New episodes", el("p", {}, `When a new episode of ${i.title} comes out, Mizly downloads it to this device while it's open, and removes it a day after you've watched it. Not over mobile data, where Mizly can tell.`),
+    const box: HTMLDialogElement = sheet("New episodes", el("p", {}, `New episodes of ${i.title} download to this device while Mizly is open, and are removed a day after you watch them. Mobile data isn't used when Mizly can detect it.`),
       group(line({title: "In original quality", onclick: () => go(0)}), ...(plex ? [] : [line({title: "In 1080p", onclick: () => go(8000)}), line({title: "In 720p", onclick: () => go(4000)})])))
   })
-  const set = async (what: {on: boolean, kbps?: number}) => { try { await api("/api/downloads/follow", {server: i.server, id: i.id, ...what}); on = what.on; dress(); toast(on ? "New episodes come by themselves" : "New episodes don't come by themselves any more") } catch (e) { toast(reason(e)) } }
-  const dress = () => relabel(b, on, on ? "Getting new ones" : "Get new ones")
+  const set = async (what: {on: boolean, kbps?: number}) => { try { await api("/api/downloads/follow", {server: i.server, id: i.id, ...what}); on = what.on; dress(); toast(on ? "New episodes download automatically" : "Auto-download is off") } catch (e) { toast(reason(e)) } }
+  const dress = () => relabel(b, on, on ? "Auto-downloading" : "Auto-download")
   void allKept().then(d => { on = !!d.follows?.some(f => f.server === i.server && f.id === i.id); dress() })
   return [b]
 }
@@ -89,13 +89,13 @@ SETTINGS.downloads = async () => {
   const draw = async () => {
     const d = await allKept(), used = d.items.reduce((n, i) => n + i.have, 0)
     if (page !== visit) return
-    free.textContent = d.items.length ? `${gigabytes(used)} used${d.free === undefined ? "" : `, ${gigabytes(d.free)} free`}.` : "Nothing yet. Open a title and press Download to keep it for when you have no internet."
+    free.textContent = d.items.length ? `${gigabytes(used)} used${d.free === undefined ? "" : `, ${gigabytes(d.free)} free`}.` : "No downloads yet. Open a title and press Download to watch it offline."
     const at = (document.activeElement as HTMLElement | null)?.dataset.key
     list.replaceChildren(...(d.items.length ? [group(...d.items.map(k => { const row = line({lead: keptPicture(k), title: [k.item.title, k.item.code].filter(Boolean).join("  "), sub: howFar(k), onclick: () => keptMenu(k, draw, true)}); row.dataset.key = k.key; return row }))] : []))
     if (at) list.querySelector<HTMLElement>(`[data-key="${at}"]`)?.focus()
     clearTimeout(timer); timer = setTimeout(draw, d.items.some(k => k.state === "loading" || k.state === "waiting") ? 1500 : 5000)
   }
   await draw()
-  const {follows = []} = await allKept(), by = el("div", {}, el("h2", {}, "New episodes come by themselves"), group(...follows.map(f => line({lead: pic("load"), title: f.title, href: itemLink(f)}))))
+  const {follows = []} = await allKept(), by = el("div", {}, el("h2", {}, "New episodes download automatically"), group(...follows.map(f => line({lead: pic("load"), title: f.title, href: itemLink(f)}))))
   return () => show(bar("Downloads", "#/settings"), free, list, ...(follows.length ? [by] : []))
 }
