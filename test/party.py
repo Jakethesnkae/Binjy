@@ -102,7 +102,7 @@ def run(steps,ben):
             U=m.stdout.readline().split()[1];c=b.new_context(viewport=vp);c.set_default_timeout(10000);p=c.new_page();p.on('pageerror',lambda e:errs.append(str(e)[:300]))
             p.route_web_socket(re.compile(r'openwatch\.party'),bridge);p.route('https://openwatch.party/**',lambda r:r.abort())
             p.goto(U);p.click('text=Jellyfin');p.wait_for_selector('main form')
-            [p.fill(f'main form input >> nth={n}',v) for n,v in enumerate([f'127.0.0.1:{port}','x','pw'])];p.click('main form button.main');p.wait_for_selector('section .row .card');return p,U.split('/open')[0]
+            [p.fill(f'main form input >> nth={n}',v) for n,v in enumerate([f'127.0.0.1:{port}','x','pw'])];p.click('main form button.main');p.click('text=Use the default settings');p.wait_for_selector('section .row .card');return p,U.split('/open')[0]
         def turn(ms=100):
             for ws,q in list(bridges):
                 while q:

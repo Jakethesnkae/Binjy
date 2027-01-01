@@ -853,6 +853,7 @@ async function pickPlex(key: string) {
     all.checked = n > 0 && n === open().length; all.indeterminate = n > 0 && !all.checked
     add.disabled = !n; add.textContent = n ? `Add ${plural(n, "server", "servers")}` : "Choose a server"
   }
+  const on = el("button", {type: "button", onclick: arrive}, "Next")
   all.onchange = () => { for (const r of open()) r.tick.checked = all.checked; count() }
   for (const r of rows) r.tick.onchange = count
   add.onclick = async () => {
@@ -865,6 +866,7 @@ async function pickPlex(key: string) {
       for (const r of picked) { const why = failed[r.tick.value]; r.row.querySelector("small")!.textContent = why ?? "Added"; r.tick.disabled = !why }
       note.className = "bad"; note.textContent = "Some servers couldn't be added. The others are ready to watch."
       if (Object.keys(failed).length === picked.length) note.textContent = "That didn't work. Check the servers and try again."
+      else if (!on.isConnected) note.after(on)
     } catch (e) { note.className = "bad"; note.textContent = reason(e) }
     count()
   }
