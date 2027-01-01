@@ -209,12 +209,6 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 /* Themes */
 .themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;margin:1.2rem 0}.themes button{display:block;padding:0 0 .8rem;border-radius:18px;overflow:hidden;background:var(--s1);text-align:center;font-weight:500}.themes button[aria-pressed=true]{box-shadow:0 0 0 3px var(--main)}
 .wear{display:grid;width:100%;margin-bottom:.6rem;grid-template-columns:22% 1fr;height:96px}.wear i:first-child{background:var(--r)}.wear i:last-child{display:flex;align-items:end;gap:6px;padding:12px;background:var(--k),var(--g)}.wear u{height:18px;border-radius:18px;flex:1;background:rgb(255 255 255/.14)}.wear u:first-child{background:var(--m)}
-/* signing in to a server that was found at home */
-.meet{display:grid;justify-items:center;gap:1.4rem;max-width:34rem;margin:clamp(1rem,7vh,4rem) auto 0;text-align:center}.meet>*{margin:0}.meet .avatar{width:84px;height:84px;font-size:2.1rem}.meet h2{font-size:1.7rem}.meet>p{color:#cfcfcf}.meet .form{width:min(22rem,100%);text-align:start}.meet .faces .badge{display:grid;place-items:center;width:84px;height:84px;border-radius:50%}
-
-/* ---- trackers */
-svg.qr{display:block;width:min(15rem,60vw);height:auto;aspect-ratio:1;stroke:none;border-radius:16px;background:#fff;fill:#000}.lobby.typed.scan{grid-template-columns:auto 1fr;max-width:46rem;align-items:center;gap:2.4rem;text-align:start;justify-items:start}.lobby.typed.scan>div{display:grid;gap:1.1rem;justify-items:start}.lobby.typed.scan>div>*{margin:0}.scan .code{white-space:nowrap}@media(max-width:46rem){.lobby.typed.scan{grid-template-columns:1fr;justify-items:center;text-align:center}.lobby.typed.scan>div{justify-items:center}}
-details.other{max-width:30rem;margin:2.4rem auto 0}details.other summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--dim)}
 /* Themes with lights behind the page. They stay where they are while it scrolls, and are off while a film shows, which may be behind the page. */
 [data-sky] body{background:none}[data-sky] body::before{content:"";position:fixed;z-index:-1;inset:0;background:var(--sky);pointer-events:none}[data-sky] body.watching::before,[data-sky].tucked body::before{display:none}
 [data-sky] .hero::after{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:linear-gradient(transparent 22%,color-mix(in srgb,var(--ground) 50%,transparent) 60%,transparent 96%)}
@@ -223,3 +217,9 @@ details.other{max-width:30rem;margin:2.4rem auto 0}details.other summary{cursor:
 /* Less blue light: a warm sheet over everything. Dialogs lie above every sheet, so they get a filter. In apps whose own player is behind the page a sheet would only make films pale. */
 [data-warm]::after,[data-warm] #player:fullscreen::after{content:"";position:fixed;z-index:99;inset:0;background:var(--warm);mix-blend-mode:multiply;pointer-events:none}[data-warm] dialog{filter:sepia(.3) saturate(1.15) hue-rotate(-8deg)}
 [data-warm][data-own]:has(body.watching)::after,[data-warm][data-own].tucked::after,[data-warm][data-own] #player::after{display:none}
+/* signing in to a server that was found at home */
+.meet{display:grid;justify-items:center;gap:1.4rem;max-width:34rem;margin:clamp(1rem,7vh,4rem) auto 0;text-align:center}.meet>*{margin:0}.meet .avatar{width:84px;height:84px;font-size:2.1rem}.meet h2{font-size:1.7rem}.meet>p{color:#cfcfcf}.meet .form{width:min(22rem,100%);text-align:start}.meet .faces .badge{display:grid;place-items:center;width:84px;height:84px;border-radius:50%}
+
+/* ---- trackers */
+svg.qr{display:block;width:min(15rem,60vw);height:auto;aspect-ratio:1;stroke:none;border-radius:16px;background:#fff;fill:#000}.lobby.typed.scan{grid-template-columns:auto 1fr;max-width:46rem;align-items:center;gap:2.4rem;text-align:start;justify-items:start}.lobby.typed.scan>div{display:grid;gap:1.1rem;justify-items:start}.lobby.typed.scan>div>*{margin:0}.scan .code{white-space:nowrap}@media(max-width:46rem){.lobby.typed.scan{grid-template-columns:1fr;justify-items:center;text-align:center}.lobby.typed.scan>div{justify-items:center}}
+details.other{max-width:30rem;margin:2.4rem auto 0}details.other summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:center;color:var(--dim)}
