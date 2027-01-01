@@ -29,7 +29,7 @@ async function chooseDownload(items: Item[], title: string, done: () => unknown)
 function keptMenu(d: Kept_, done: () => unknown, whole?: boolean) {
   const act = (path: string) => () => api("/api/downloads/" + path, {key: d.key}).then(() => { box.close(); done() }, e => toast(reason(e)))
   const box: HTMLDialogElement = sheet(d.item.title, facts(d.item.code, d.item.sub, howFar(d)), group(
-    ...(d.state === "done" && whole ? [line({lead: pic("play"), title: d.item.percent ? "Resume" : "Play", onclick: () => { box.close(); getItem(d.item.server, d.item.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, i.resume, i)).catch(playerFail) }}), line({lead: pic("about"), title: "Open its page", href: itemLink(d.item)})] : []),
+    ...(d.state === "done" && whole ? [line({lead: pic("play"), title: d.item.percent ? "Resume" : "Play", onclick: () => { box.close(); getItem(d.item.server, d.item.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, early(i.resume), i)).catch(playerFail) }}), line({lead: pic("about"), title: "Open its page", href: itemLink(d.item)})] : []),
     ...(d.state === "failed" ? [line({lead: pic("again"), title: "Try again", onclick: act("retry")})] : [])),
     sureButton(d.state === "done" ? "Remove from this device" : "Cancel", d.state === "done" ? "Tap again to remove it" : "Tap again to cancel", act("drop")))
 }

@@ -117,8 +117,12 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   if (item?.id !== timed) { timed = item?.id; late.sub = 0 }   // each file has its own
   if (item) askFinder(item.server)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
+  if (box.hidden && !room && item) {   // not for the next episode, nor in a room, where everyone hears the same
+    if (prefs.keepSpeed) setSpeed(prefs.speed ?? 1)
+    if (prefs.sleep && sleepAt === null) sleepAt = Date.now() + prefs.sleep * 6e4
+  }
   box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
-  $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
+  dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
   const mine = session
   try { await begin(source, start, false, answer) } catch (e) { if (mine !== session) return; throw e }   // the person is watching something else by now
@@ -301,10 +305,11 @@ video.addEventListener("ended", async () => {
     if (!next || mine !== session || !video.ended) return
     // The same languages as in this one, also when they were chosen by hand.
     const go = () => { staySmall = mini; openPlayer(titleOf(next), {server: next.server, id: next.id, ...(line >= 0 && item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}, 0, next).catch(playerFail) }
-    let left = 10
-    const show = () => $("people").replaceChildren(`Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
+    let left = prefs.nextIn ?? 10
+    if (!left) return go()
+    const show = () => $("people").replaceChildren(left < 0 ? `Up next: ${titleOf(next)}` : `Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
     stay(); show(); wake()
-    upNext = {go, timer: setInterval(() => { if (--left) show(); else go() }, 1000)}
+    upNext = {go, timer: left < 0 ? 0 : setInterval(() => { if (--left) show(); else go() }, 1000)}
   } catch { toast("The next episode couldn't be found") }
 })
 const playerFail = async (e: unknown) => {
@@ -340,6 +345,12 @@ function screen_() {
   // iPhones only let the video itself go full screen.
   return box.requestFullscreen ? box.requestFullscreen().catch(() => {}) : video.webkitEnterFullscreen?.()
 }
+const SKIPS = [5, 10, 15, 30, 60]
+function goBack() { skip(-skipsBack()) }
+function goAhead() { skip(skipsAhead()) }
+function dressSkips() {
+  for (const [id, by, text] of [["rewind", -skipsBack(), `Back ${skipsBack()} seconds`], ["forward", skipsAhead(), `Forward ${skipsAhead()} seconds`]] as const) { const b = $(id); b.replaceChildren(skipIcon(by)); b.ariaLabel = b.title = text }
+}
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 let passed: Item["marks"][number] | undefined
 function draw() {
@@ -356,8 +367,8 @@ function draw() {
   $("jump").hidden = !mark || !!room
   box.classList.toggle("offer", !!mark && !room && at - mark.from < 10)   // at first it also shows by itself, without the controls
   if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : "Skip credits"; $("jump").onclick = () => seekTo(mark.to) }
-  // Once for each, so going back into an intro shows it.
-  if (mark?.kind === "intro" && mark !== passed && prefs.skipIntro && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
+  // Once for each, so going back into one shows it.
+  if (mark && mark !== passed && (mark.kind === "intro" ? prefs.skipIntro : prefs.skipCredits) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
 }
 function state() {
   const still = room ? !roomGoing() : video.paused
@@ -493,7 +504,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
   chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
-    ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); share({do: "rate", to: s}) }})))}]),
+    ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); if (prefs.keepSpeed) setPref("speed", s); share({do: "rate", to: s}) }})))}]),
     ...(mayNight() ? [{title: "Night mode", sub: prefs.night ? "On" : "Makes loud scenes quieter", act: () => setNight(!prefs.night)}] : []),
     ...(room ? [] : [{title: "Sleep timer", sub: sleepSays(), act: sleepMenu}]),
     {title: "Playback stats", sub: prefs.stats ? "On" : "Off", act: () => { setPref("stats", !prefs.stats); measure() }},
@@ -587,8 +598,8 @@ let moved = 0
 video.addEventListener("timeupdate", () => { if (!video.seeking && video.currentTime > moved && video.currentTime - moved < 1) box.classList.remove("busy"); moved = video.currentTime })
 seek.oninput = () => { dragging = true; draw(); peekAt(+seek.value); wake() }
 seek.onchange = () => { dragging = false; unpeek(); seekTo(+seek.value); seek.blur() }
-label("rewind", "rewind", "Back 10 seconds"); label("forward", "forward", "Forward 30 seconds"); label("full", "full", "Full screen"); label("close", "back", "Back"); state()
-$("toggle").onclick = toggle; $("rewind").onclick = () => skip(-10); $("forward").onclick = () => skip(30); $("mute").onclick = quietly; $("full").onclick = screen_
+label("full", "full", "Full screen"); label("close", "back", "Back"); state()
+$("toggle").onclick = toggle; $("rewind").onclick = goBack; $("forward").onclick = goAhead; $("mute").onclick = quietly; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.
 box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
@@ -600,13 +611,13 @@ video.addEventListener("pointerup", e => {
   if (e.pointerType === "mouse") return toggle()
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth
   tapped = now
-  if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -10 : 10); return wake() }
+  if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -skipsBack() : prefs.ahead ?? 10); return wake() }
   if (hidden) wake(); else box.classList.add("quiet")
 })
 video.addEventListener("dblclick", () => { if (!mini && performance.now() - skipped > 500) screen_() })
 type Shortcut = "play" | "back" | "ahead" | "full" | "mute" | "stats"
 const SHORTCUTS: Record<Shortcut, {title: string, key: string, act: () => unknown}> = {
-  play: {title: "Play or pause", key: " ", act: toggle}, back: {title: "Back 10 seconds", key: "ArrowLeft", act: () => skip(-10)}, ahead: {title: "Forward 30 seconds", key: "ArrowRight", act: () => skip(30)},
+  play: {title: "Play or pause", key: " ", act: toggle}, back: {get title() { return `Back ${skipsBack()} seconds` }, key: "ArrowLeft", act: goBack}, ahead: {get title() { return `Forward ${skipsAhead()} seconds` }, key: "ArrowRight", act: goAhead},
   full: {title: "Full screen", key: "f", act: screen_}, mute: {title: "Sound on or off", key: "m", act: quietly}, stats: {title: "Performance overlay", key: "i", act: () => { setPref("stats", !prefs.stats); measure() }}}
 const shortcut = (k: Shortcut) => prefs.keys?.[k] ?? SHORTCUTS[k].key
 const presses = (k: Shortcut, key: string) => shortcut(k).toLowerCase() === key.toLowerCase()   // also with Caps Lock on
@@ -632,12 +643,12 @@ function measure() {
 }
 setInterval(measure, 1000)
 // Headset and lock screen buttons do the same as the ones on screen.
-for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", () => skip(-10)], ["seekforward", () => skip(30)]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
+for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", goBack], ["seekforward", goAhead]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {
   if (e.key === "Escape" && !box.hidden && topSheet()?.closest("#player")) { e.preventDefault(); return topSheet()!.close() }
   if (mini && !/^Media/.test(e.key)) return
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
-  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: () => skip(-10), MediaFastForward: () => skip(30), Escape: () => { if (!document.fullscreenElement) $("close").click() }}
+  const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: goBack, MediaFastForward: goAhead, Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
   if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)
