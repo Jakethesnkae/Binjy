@@ -36,26 +36,21 @@ jobs:
   # Opens Mizly and plays films with it. Every app takes new pages by itself, so a mistake here would reach everyone at once.
   tests:
     uses: ./.github/workflows/party.yml
-  # On a machine of its own, because it has the key and may publish: nothing that others wrote runs here.
-  sign:
+  # No key is on GitHub. What's made here waits in the draft "next" until the owner signs it on their own server with deploy/mizly-release.
+  # GitHub's own proof goes along, that each file was built from this commit: what somebody puts there by hand doesn't get a signature.
+  wait:
     needs: [make, tests]
     runs-on: ubuntu-24.04
-    permissions: {contents: write}
+    permissions: {contents: write, id-token: write, attestations: write}
     steps:
-      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: {name: parts, path: out}
-      # The signature comes first in the file.
+      - uses: actions/attest-build-provenance@v4
+        with: {subject-path: "out/*"}
       - run: |
-          # The key may be pasted with or without its BEGIN and END lines.
-          (umask 077; sed 's/-----[A-Z ]*-----//g' <<< "$UPDATE_KEY" | tr -d '[:space:]' | base64 -d > key) || { echo "::error::UPDATE_KEY isn't a key"; exit 1; }; trap 'rm -f key' EXIT
-          openssl pkeyutl -sign -rawin -keyform DER -inkey key -in out/pages.zip -out signature
-          grep -oP 'updateKey = "\K[^"]+' server/pages.go | base64 -d > public
-          openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey public -in out/pages.zip -sigfile signature || { echo "::error::UPDATE_KEY doesn't belong to updateKey in server/pages.go"; exit 1; }
-          cat signature out/pages.zip > out/pages.bin && ls -l signature out/pages.bin
-        env: {UPDATE_KEY: "${{secrets.UPDATE_KEY}}"}
-      - run: |
-          gh release view apps >/dev/null 2>&1 || gh release create apps --prerelease --target "$GITHUB_SHA" --title "For the apps" --notes "Parts that the Mizly apps fetch by themselves. There is nothing here to install."
-          # GitHub sometimes stumbles halfway, and then a part would be missing for everyone
-          for wait in 0 10 30 60; do sleep $wait; gh release upload apps out/* --clobber && exit 0; done; exit 1
+          # GitHub sometimes stumbles halfway, so each try starts over
+          for wait in 0 10 30 60; do
+            sleep $wait; while gh release delete next --yes 2>/dev/null; do :; done
+            gh release create next out/* --draft --target "$GITHUB_SHA" --title "Waiting for a signature" --notes "For sudo mizly-release on the owner's server." && exit 0
+          done; exit 1
         env: {GH_TOKEN: "${{github.token}}", GH_REPO: "${{github.repository}}"}

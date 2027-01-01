@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Starts or updates Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
+# Starts Mizly on this server (Debian or Ubuntu) and puts it on its address with https:
 #   curl -fsSL https://raw.githubusercontent.com/Mizlytv/Mizly/main/install.sh | sudo bash
+# This only starts deploy/mizly-update, which checks who signed the newest version and then runs this file from it. After the first time: sudo mizly-update
 # Everything Mizly keeps is in /home/Mizly. If MetaDB runs here too, its nginx and Certbot serve both.
 set -euo pipefail
 
@@ -172,12 +173,21 @@ restore() { # a day like 2027-01-31, or nothing for the newest
 main() {
   [ "$(id -u)" = 0 ] || die "run it with sudo"
   if [ "${1:-}" = restore ]; then restore "${2:-}"; return; fi
+  # Only for tests and copies of the project: MIZLY_REPO or MIZLY_REF take a version as it is, without a signature
+  if [ -z "${MIZLY_SOURCE:-}${MIZLY_REPO:-}${MIZLY_REF:-}" ]; then
+    local tool=/usr/local/sbin/mizly-update
+    [ -x $tool ] || { curl -fsSL -o $tool.new https://raw.githubusercontent.com/Mizlytv/Mizly/main/deploy/mizly-update && chmod 755 $tool.new && mv $tool.new $tool; }
+    exec $tool
+  fi
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
-  commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
+  commit=${MIZLY_COMMIT:-} # from mizly-update, which also has the source
+  [ -n "${MIZLY_SOURCE:-}" ] || commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
   ! docker image inspect mizly >/dev/null 2>&1 || docker tag mizly mizly:before # in case the new one doesn't start
-  docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
+  docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "${MIZLY_SOURCE:-$REPO.git#${commit:-$REF}}"
+  # mizly-release is only for the owner's server, where it was put by hand the first time
+  [ -z "${MIZLY_SOURCE:-}" ] || { install -m 755 "$MIZLY_SOURCE/deploy/mizly-update" /usr/local/sbin/; [ ! -e /usr/local/sbin/mizly-release ] || install -m 755 "$MIZLY_SOURCE/deploy/mizly-release" /usr/local/sbin/; }
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi
   docker image prune -f >/dev/null

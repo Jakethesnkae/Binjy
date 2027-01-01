@@ -2,7 +2,7 @@ package main
 
 // Small updates for the apps: newer pages than the ones inside. They are fetched quietly and used from the next start on,
 // or sooner if the person wants. If new pages don't open twice in a row, the ones in the app come back.
-// GitHub makes and signs them. app.mizly.org keeps a copy, which apps ask for first, and can't change anything in it.
+// GitHub makes them, and the owner signs them with deploy/mizly-release. app.mizly.org keeps a copy, which apps ask for first, and can't change anything in it.
 
 import (
 	"archive/zip"
@@ -32,7 +32,7 @@ const level = 3
 const (
 	cloudPages  = "https://app.mizly.org/apps/pages.bin"
 	githubPages = "https://github.com/Mizlytv/Mizly/releases/download/apps/pages.bin"
-	// updateKey checks who signed. The other half is only in GitHub's secret UPDATE_KEY and with the owner.
+	// updateKey checks who signed. The other half is only on the owner's server. deploy/mizly-update knows this half too.
 	updateKey = "MCowBQYDK2VwAyEAH0kIr0Vj0Rg55QYJT5t1QnBRbZEIWWdmb9KQlCdRowE="
 )
 

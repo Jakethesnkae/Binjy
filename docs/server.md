@@ -14,7 +14,10 @@ owner it locks until `sudo docker restart mizly`.
 
 ## Updating, and other addresses
 
-To update, run it again. For another address, put it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`. With several, like
+To update, run `sudo mizly-update`. It only takes a version that Mizly's owner signed on a machine of their own, so a break-in at GitHub doesn't reach your
+server. If your server doesn't know that command yet, run the line above once more.
+
+For another address, run the line above with it in front of `bash`: `sudo MIZLY_SITE=watch.example.com bash`, and in front of `mizly-update` each time after that. With several, like
 `"watch.example.com old.example.com"`, the first is the main one, and the others send people there.
 
 `mizly.org` shows the page about Mizly, from `/home/Mizly-website/site` on the server. If that folder is a git project, each update fetches its newest version. With an address of your own there is no such page, unless you put one there and give its address with `MIZLY_HOMEPAGE`.
@@ -33,7 +36,7 @@ Keep it private: whoever has it can use everyone's media server sign-ins.
 To go back to a copy:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Mizlytv/Mizly/main/install.sh | sudo bash -s restore 2027-01-31
+sudo mizly-update restore 2027-01-31
 ```
 
 Without a day it takes the newest. What was there before goes to `/home/Mizly/before-restore`.

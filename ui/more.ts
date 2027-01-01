@@ -81,7 +81,7 @@ Object.assign(SETTINGS, {
   },
   async about() {
     const {version} = await api<{version: string}>("/api/version"), owner = isAdmin() && me!.role === "owner", app = navigator.userAgent.match(/Mizly(?:App|Desktop)\/(\S+)/)?.[1]
-    const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run the install line again on your server.` : "You're up to date" }
+    const state = el("small", {}, ""), check = async () => { state.textContent = "Checking…"; const n = await newer(version); state.textContent = n === null ? "Couldn't check right now" : n ? `${plural(n, "change", "changes")} newer than yours. Run sudo mizly-update on your server.` : "You're up to date" }
     return () => show(bar("About", "#/settings"), group(
         el("div", {}, pic("about"), el("span", {}, el("b", {}, "Mizly"), el("small", {}, [version ? "Version " + version.slice(0, 7) : "Custom build", app && `app ${app}`].filter(Boolean).join(", ")))),
         line({lead: pic("link"), title: "Source code", sub: SOURCE.slice(8), href: SOURCE})),
