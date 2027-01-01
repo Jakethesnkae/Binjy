@@ -44,7 +44,7 @@ Raise `level` in `server/pages.go` when pages start to need something new from t
 ### Signing
 
 The keys that apps and servers trust are only in `/root/mizly-keys` on the owner's server, not on GitHub. So whoever gets into the account can change the code,
-but no app and no server takes it. `sudo mizly-release` there shows every change since the last time, checks that GitHub built each file from exactly that commit,
+but no app and no server takes it. `sudo mizly-release` there updates that server too. It shows every change since the last time, checks that GitHub built each file from exactly that commit,
 asks, signs and publishes: the pages and programs for the apps, the version for servers, the Windows app and the Android apps.
 
 The first time on that server:
