@@ -1290,7 +1290,7 @@ func TestPages(t *testing.T) {
 	mirror.signer, mirror.copies = public, true
 	h := (&App{hub: newHub(), pins: map[string]*plexPin{}, pages: mirror}).routes()
 	get := func(tag string) *httptest.ResponseRecorder {
-		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/apps/pages.bin", nil)
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/apps/pages-2.bin", nil)
 		r.Header.Set("If-None-Match", tag)
 		h.ServeHTTP(w, r)
 		return w

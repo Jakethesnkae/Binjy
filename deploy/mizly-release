@@ -7,6 +7,7 @@ set -euo pipefail
 KEYS=/root/mizly-keys API=https://api.github.com OWNER=Mizlytv
 # What installed apps already trust: the sha256 of each public half. Anything signed with another key would leave them without updates.
 declare -A KNOWN=(
+  [new]=749ba0da9301a13cc9f07d8126a05e12f61e7f19abbbbeb2fb8e6ab14f16540f
   [update]=f3049c636e22922498c9b1d305cfc8aaf97c393f369afb59072e771778ed3305
   [windows]=597ced779f9114525625042ac75184b0c0dd04832c2b31d39c80531ef0e3d0e0
   [android]=57f283ee0604ae2db4ee478facbdf12c858692a554b82d0af0666d9d31cc18c7
@@ -58,12 +59,14 @@ publish() { # project: what was a draft is the newest version now
 
 pages() { # Mizly's programs and pages, which every app takes by itself, and the version for servers
   waiting Mizly apps.yml '^next$' || return 0
-  ed() { openssl pkeyutl -sign -rawin -inkey "$WORK/update.key" -in "$1" -out "$WORK/s"; }
-  ed "$D/pages.zip"; cat "$WORK/s" "$D/pages.zip" >"$D/pages.bin"
-  (cd "$D" && echo "commit $COMMIT" && echo "at $(date +%s)" && sha256sum mizly-* pages.bin) >"$WORK/signed"
-  ed "$WORK/signed"; { cat "$WORK/signed"; echo "signature $(base64 -w0 "$WORK/s")"; } >"$D/signed.txt"
+  ed() { openssl pkeyutl -sign -rawin -inkey "$WORK/$1.key" -in "$2" -out "$WORK/s"; }
+  ed new "$D/pages.zip"; cat "$WORK/s" "$D/pages.zip" >"$D/pages-2.bin"
+  # shortcut: apps from before 2027 only know the old key. Leave this line out when hardly anybody has those any more
+  ed update "$D/pages.zip"; cat "$WORK/s" "$D/pages.zip" >"$D/pages.bin"
+  (cd "$D" && echo "commit $COMMIT" && echo "at $(date +%s)" && sha256sum mizly-* pages.bin pages-2.bin) >"$WORK/signed"
+  ed new "$WORK/signed"; { cat "$WORK/signed"; echo "signature $(base64 -w0 "$WORK/s")"; } >"$D/signed.txt"
   hub "$API/repos/$OWNER/Mizly/releases/tags/apps" >"$R"
-  local f; for f in "$D"/mizly-* "$D"/{sums.txt,pages.zip,pages.bin,signed.txt}; do put "$R" "$f"; done # signed.txt last, because it names the others
+  local f; for f in "$D"/mizly-* "$D"/{sums.txt,pages.zip,pages.bin,pages-2.bin,signed.txt}; do put "$R" "$f"; done # signed.txt last, because it names the others
   echo "$COMMIT" >"$KEYS/Mizly.last"
 }
 windows() { # installed Windows apps only take a version whose latest.yml is signed
@@ -101,7 +104,8 @@ move() { # update, windows or android: gets the key from GitHub if it isn't here
     && openssl cms -decrypt -binary -inform DER -in "$WORK/moved/key.cms" -recip "$WORK/move.pem" -inkey "$WORK/move.key" -out "$KEYS/$1.key" 2>/dev/null && [ -s "$KEYS/$1.key" ] && return
   rm -f "$KEYS/$1.key"; tail -3 "$WORK/gh" | sed 's/^/  /'; echo "  $1.key couldn't be moved from $OWNER/$repo"; return 1
 }
-key() { # update, windows or android: takes the key with or without its first and last line, and checks that it's the one apps know
+key() { # new, update, windows or android: takes the key with or without its first and last line, and checks that it's the one apps know
+  if [ "$1" = new ] && [ ! -s "$KEYS/new.key" ]; then echo "  $KEYS/new.key is missing. It was made on this server and isn't anywhere else, so it has to come from your copy"; return 1; fi
   [ -s "$KEYS/$1.key" ] || move "$1" || return 1
   tr -d '\r' <"$KEYS/$1.key" >"$WORK/$1.key"
   grep -q '^-----BEGIN' "$WORK/$1.key" || { { echo "-----BEGIN PRIVATE KEY-----"; tr -d '[:space:]' <"$KEYS/$1.key" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } >"$WORK/$1.key"; }
@@ -134,12 +138,12 @@ EOF
 fi
 chmod 600 "$KEYS/github-token"
 if [ "${1:-}" = setup ]; then
-  tools; left=""; for n in update windows android; do if key $n; then chmod 600 "$KEYS/$n.key"; echo "  $n.key is here, and it's the right one"; else left+=" $n"; fi; done
+  tools; left=""; for n in new update windows android; do if key $n; then chmod 600 "$KEYS/$n.key"; echo "  $n.key is here, and it's the right one"; else left+=" $n"; fi; done
   [ -z "$left" ] || { printf '\nNot here yet:%s. The ones for windows and android come once their projects have the newest version. Run this again then.\n' "$left"; exit 0; }
-  printf '\nAll three keys are here. Two things are left:\n  1. Copy %s to a USB stick or another place that is not online. Without these keys nobody gets updates any more.\n  2. Delete UPDATE_KEY, WINDOWS_KEY and ANDROID_KEY on GitHub: in each project under Settings, Secrets and variables, Actions.\n' "$KEYS"
+  printf '\nAll the keys are here. Two things are left:\n  1. Copy %s to a USB stick or another place that is not online. Without these keys nobody gets updates any more.\n  2. Delete UPDATE_KEY, WINDOWS_KEY and ANDROID_KEY on GitHub: in each project under Settings, Secrets and variables, Actions.\n' "$KEYS"
   exit 0
 fi
 tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-token")" >"$WORK/who"
-say "Mizly and its pages"; ! key update || pages
+say "Mizly and its pages"; if key new && key update; then pages; fi
 say "Mizly for Windows, Linux and Mac"; ! key windows || windows
 say "Mizly for Android"; ! key android || android

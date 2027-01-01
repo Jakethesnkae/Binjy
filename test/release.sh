@@ -17,15 +17,15 @@ grep -qx "$(sha256sum "$f" | cut -d' ' -f1) $c" BUILT
 S
 sed -n '/      - run: |/,/^        env:/p' "$ROOT/.github/workflows/move-key.yml" | sed '1d;$d;s/^ *//' >"$D/lock"
 sed -i "s#BUILT#$D/built#; s#ATHOME#$D/hub/windows.key#g; s#LOCK#$D/lock#" "$D/keys/gh-2.89.0"; chmod +x "$D/keys/gh-2.89.0"
-openssl genpkey -algorithm ed25519 -out "$D/keys/update.key" 2>/dev/null; openssl genrsa -out "$D/keys/windows.key" 2048 2>/dev/null; echo token >"$D/keys/github-token"
+for k in new update; do openssl genpkey -algorithm ed25519 -out "$D/keys/$k.key" 2>/dev/null; done; openssl genrsa -out "$D/keys/windows.key" 2048 2>/dev/null; echo token >"$D/keys/github-token"
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=t -days 9 -keyout "$D/a" -out "$D/b" 2>/dev/null; cat "$D/a" "$D/b" >"$D/keys/android.key"
 pub() { openssl pkey -in "$D/keys/$1.key" -pubout "${@:2}"; }; sum() { sha256sum | cut -d' ' -f1; }
-pub update >"$D/pub"; pub windows >"$D/wpub"
-sed -e "s#^KEYS=[^ ]* API=[^ ]*#KEYS=$D/keys API=$H#" -e "s# WAIT=5# WAIT=0#" -e "s#\[update\]=.*#[update]=$(pub update -outform DER | sum)#" -e "s#\[windows\]=.*#[windows]=$(pub windows -outform DER | sum)#" -e "s#\[android\]=.*#[android]=$(openssl x509 -in "$D/b" -outform DER | sum)#" "$ROOT/deploy/mizly-release" >"$D/release"
-sed -e "s#^KEY=[^ ]* KNOWN=.*#KEY=$(pub update -outform DER | base64 -w0) KNOWN=$D/known#" -e "s#^REPO=.*#REPO=$D/src FROM=file://$D/hub/Mizly/apps/signed.txt#" "$ROOT/deploy/mizly-update" >"$D/update"
+pub new >"$D/pub"; pub update >"$D/oldpub"; pub windows >"$D/wpub"
+sed -e "s#^KEYS=[^ ]* API=[^ ]*#KEYS=$D/keys API=$H#" -e "s# WAIT=5# WAIT=0#" -e "s#\[new\]=.*#[new]=$(pub new -outform DER | sum)#" -e "s#\[update\]=.*#[update]=$(pub update -outform DER | sum)#" -e "s#\[windows\]=.*#[windows]=$(pub windows -outform DER | sum)#" -e "s#\[android\]=.*#[android]=$(openssl x509 -in "$D/b" -outform DER | sum)#" "$ROOT/deploy/mizly-release" >"$D/release"
+sed -e "s#^KEY=[^ ]* KNOWN=.*#KEY=$(pub new -outform DER | base64 -w0) KNOWN=$D/known#" -e "s#^REPO=.*#REPO=$D/src FROM=file://$D/hub/Mizly/apps/signed.txt#" "$ROOT/deploy/mizly-update" >"$D/update"
 grep -v '^-----' "$D/keys/update.key" >"$D/k"; mv "$D/k" "$D/keys/update.key" # the way it was pasted into GitHub: without its first and last line
 mv "$D/keys/windows.key" "$D/hub/windows.key" # this one is still on GitHub
-bash "$D/release" setup >"$D/said" 2>&1 && cmp -s "$D/keys/windows.key" "$D/hub/windows.key" && grep -q "All three keys are here" "$D/said" && ! grep -q "PRIVATE" "$D/hub/key.cms" && ok "a key moves over from GitHub, locked" || bad move
+bash "$D/release" setup >"$D/said" 2>&1 && cmp -s "$D/keys/windows.key" "$D/hub/windows.key" && grep -q "All the keys are here" "$D/said" && ! grep -q "PRIVATE" "$D/hub/key.cms" && ok "a key moves over from GitHub, locked" || bad move
 git init -q -b main "$D/src"; git -C "$D/src" config uploadpack.allowAnySHA1InWant true; mkdir "$D/src/deploy"
 printf '[ "$PWD" = "$MIZLY_SOURCE" ]; echo "$MIZLY_COMMIT $(cat what)" >>%s/installed\n' "$D" >"$D/src/install.sh"
 change() { echo "$1" >"$D/src/what"; git -C "$D/src" add -A; git -C "$D/src" -c user.name=t -c user.email=t@example.com commit -qm "$1"; git -C "$D/src" rev-parse HEAD; }
@@ -75,7 +75,7 @@ printf '#!/bin/bash\nexec /usr/bin/apksigner "$1" --min-sdk-version 26 "${@:2}"\
 A=$D/hub/Mizly/apps
 release no; [ -z "$(ls "$A")" ] && [ ! -e "$W.out" ] && [ ! -e "$P.out" ] && ok "without a yes nothing goes out" || bad no
 release yes || bad "signing stopped"
-head -c 64 "$A/pages.bin" >"$D/sig"; tail -c +65 "$A/pages.bin" >"$D/zip"; openssl pkeyutl -verify -rawin -pubin -inkey "$D/pub" -in "$D/zip" -sigfile "$D/sig" >/dev/null && cmp -s "$D/zip" "$A/pages.zip" && ok "the pages are signed the way apps want it" || bad pages
+for v in "pages-2.bin pub" "pages.bin oldpub"; do set -- $v; head -c 64 "$A/$1" >"$D/sig"; tail -c +65 "$A/$1" >"$D/zip"; openssl pkeyutl -verify -rawin -pubin -inkey "$D/$2" -in "$D/zip" -sigfile "$D/sig" >/dev/null && cmp -s "$D/zip" "$A/pages.zip" || bad pages; done; ok "the pages are signed the way new and old apps want it"
 printf '9.8.7\nMizly-win-x64.exe %s' "$sha" >"$D/w"; sed -n 's/^signature: //p' "$W/latest.yml" | base64 -d >"$D/sig"; openssl dgst -sha256 -verify "$D/wpub" -signature "$D/sig" "$D/w" >/dev/null && [ -e "$W.out" ] && ok "so is the Windows app" || bad windows
 apksigner verify --print-certs "$P/Mizly-android.apk" 2>/dev/null | grep -q "$(openssl x509 -in "$D/b" -outform DER | sum)" && jarsigner -verify "$P/Mizly-google-play.aab" 2>/dev/null | grep -q 'jar verified' && [ -e "$P.out" ] && ok "and the Android ones" || bad android
 update && grep -q ' one$' "$D/installed" && ok "a server takes it" || bad update
@@ -88,5 +88,5 @@ openssl genpkey -algorithm ed25519 -out "$D/other" 2>/dev/null; sed '$d' "$D/two
 cp "$D/one" "$A/signed.txt"; ! update && grep -q older "$D/said" && ok "an older version is refused" || bad older
 build three; echo changed >"$D/hub/Mizly/next/mizly-linux-x64"; ! release yes && grep -q "isn't what GitHub built" "$D/said" && ! grep -q three "$A/pages.zip" && ok "a file that somebody swapped isn't signed" || bad swapped
 build four; echo behind >"$D/hub/status"; release yes; grep -q "older than what is out" "$D/said" && ! grep -q four "$A/pages.zip" && ok "an older one that waits isn't signed" || bad behind
-echo ahead >"$D/hub/status"; cp "$D/other" "$D/keys/update.key"; release yes; grep -q "isn't the key" "$D/said" && ! grep -q four "$A/pages.zip" && ok "a key that no app knows isn't used" || bad key
+echo ahead >"$D/hub/status"; cp "$D/other" "$D/keys/new.key"; release yes; grep -q "isn't the key" "$D/said" && ! grep -q four "$A/pages.zip" && ok "a key that no app knows isn't used" || bad key
 echo "all good"

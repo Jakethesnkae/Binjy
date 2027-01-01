@@ -30,10 +30,10 @@ import (
 const level = 3
 
 const (
-	cloudPages  = "https://app.mizly.org/apps/pages.bin"
-	githubPages = "https://github.com/Mizlytv/Mizly/releases/download/apps/pages.bin"
+	cloudPages  = "https://app.mizly.org/apps/pages-2.bin" // the ones without a 2 are for apps that only know the key from before 2027
+	githubPages = "https://github.com/Mizlytv/Mizly/releases/download/apps/pages-2.bin"
 	// updateKey checks who signed. The other half is only on the owner's server. deploy/mizly-update knows this half too.
-	updateKey = "MCowBQYDK2VwAyEAH0kIr0Vj0Rg55QYJT5t1QnBRbZEIWWdmb9KQlCdRowE="
+	updateKey = "MCowBQYDK2VwAyEAKe2lJmuH+eFX5JRNinZaqQuQWJu24T7qIzuYJ82SxYg="
 )
 
 // made says when pages were made, in seconds since 1970, and the level they need. It is written when they are published.
