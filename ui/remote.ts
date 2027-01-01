@@ -14,7 +14,7 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
-const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) main.querySelector<HTMLElement>("form input, .main, .tabs [aria-current], a[href], button")?.focus() }
+const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) [...main.querySelectorAll<HTMLElement>("form input, .main, .tabs [aria-current], a[href], button")].find(n => n.checkVisibility())?.focus() }   // one that's there but hidden can't have the remote
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
