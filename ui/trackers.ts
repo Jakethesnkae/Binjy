@@ -13,6 +13,7 @@ SETTINGS.services = async () => {
   }), knowDiscord(), knowSeerr()]), arrs = mayCalendar ? (await api<{from: {name: string}[]}>("/api/calendar").catch(() => ({from: []}))).from : []
   return () => show(bar("Services", "#/settings"), el("h2", {}, "Trackers"), el("p", {className: "lead"}, "Once you've seen most of a title, they mark it as watched. Your stars and your watchlist go along too. Mizly only sends, and reads nothing from them."),
     group(...all.map(t => { const about = TRACKERS[t.type]!; return line({lead: pic(t.id ? "check" : "link"), title: about.name, sub: t.id ? t.account || "Connected" : about.sub, trail: t.id ? el("small", {}, "Connected") : undefined, onclick: () => t.id ? leaveTracker(t) : joinTracker(t).catch(fail)}) })),
+    ...(all.some(t => t.type === "trakt") ? [el("p", {className: "lead", translate: false}, "Mizly uses Trakt but is not endorsed or certified by Trakt.")] : []),   // Trakt asks for these words
     ...(seerr || mayCalendar ? [el("h2", {}, "Requests and calendar"), group(
       ...(seerr ? [line({lead: pic(seerr.id ? "check" : "plus"), title: "Seerr", sub: seerr.name ?? "Ask for titles you don't have", href: "#/settings/requests"})] : []),
       ...(mayCalendar ? [line({lead: pic(arrs.length ? "check" : "calendar"), title: "Sonarr and Radarr", sub: arrs.map(f => f.name).join(", ") || "What comes out next, in the calendar", href: "#/settings/calendar"})] : []))] : []),
