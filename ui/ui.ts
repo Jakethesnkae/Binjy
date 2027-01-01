@@ -343,7 +343,7 @@ const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const posterSize = () => prefs.poster || (innerWidth < 700 ? 124 : 168)
+const posterSize = () => prefs.poster || (innerWidth < 700 ? 148 : 168)
 function applyPrefs() {
   wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout()
   dispatchEvent(new Event("liked"))   // for the small Home that shows choices at once
@@ -379,9 +379,9 @@ async function loadMe() {
   if (!saving) prefs = mine ?? {}   // unless a change is still on its way
   applyPrefs()
   const links: [string, string, Icon][] = me.kids ? [["", "Home", "home"], ["lib", "Libraries", "library"], ["search", "Search", "search"], ["settings", "Profiles", "people"]]
-    : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings", "Settings", "settings"]]
-  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name}, icon(pic), text))); mark() }
-  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+    : [["", "Home", "home"], ["lib", "Libraries", "library"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
+  const draw = drawSide = () => { $("side").replaceChildren(...links.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).map(([name, text, pic]) => el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "on-wide" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text))); $("you").replaceChildren(avatar(me!.name)); mark() }
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean}>("/api/version").then(has => { mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -1048,7 +1048,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  for (const a of $("side").querySelectorAll("a")) a.hash === at ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  for (const a of $("side").querySelectorAll("a")) a.hash === at || a.hash === location.hash ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */

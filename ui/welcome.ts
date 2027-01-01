@@ -7,7 +7,7 @@ function arrive() {
   location.hash === to ? void route() : location.hash = to
 }
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
-const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["watchlist", "Watchlist"], ["calendar", "Calendar"]]
+const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["watchlist", "Watchlist"], ["calendar", "Calendar"], ["settings/downloads", "Downloads"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
