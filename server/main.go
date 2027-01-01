@@ -233,7 +233,11 @@ func (a *App) passOn(path string) userHandler {
 	return func(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 		var body object
 		if r.Method == "POST" {
-			if err := read(w, r, &body); err != nil {
+			most := int64(mostAsked)
+			if path == "prefs" { // with the order of every library, and groups of them
+				most = mostPrefs
+			}
+			if err := readUpTo(w, r, &body, most); err != nil {
 				return nil, err
 			}
 			if address, given := body["address"]; given { // only ever the one they are using right now, so it can't lock anyone out
@@ -266,10 +270,16 @@ func (a *App) passOn(path string) userHandler {
 
 // read decodes a posted body. Requiring JSON means another site can't post here with a plain form.
 func read(w http.ResponseWriter, r *http.Request, into any) error {
+	return readUpTo(w, r, into, mostAsked)
+}
+
+const mostAsked, mostPrefs = 10_000, 300_000 // bytes
+
+func readUpTo(w http.ResponseWriter, r *http.Request, into any, most int64) error {
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		return userError("Bad request")
 	}
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 10000)).Decode(into) != nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, most)).Decode(into) != nil {
 		return userError("Bad request")
 	}
 	return nil

@@ -1121,6 +1121,7 @@ func TestLocal(t *testing.T) {
 	if got := call(l.key, 200, "/api/auth/get-session", nil); !strings.Contains(got, `"local":true`) {
 		t.Error(got)
 	}
+	call(l.key, 200, "/api/prefs", object{"order": slices.Repeat([]string{"a library"}, 5000)}) // more than any other question may hold
 	call(l.key, 200, "/api/prefs", object{"theme": "black"})
 	call(l.key, 400, "/api/people", nil)
 	if err := l.ask("POST", "connections?user=x", "", object{"add": object{"type": "plex", "name": "Den", "url": away, "token": token, "machine": "m1", "ways": []string{home, away}}}, nil); err != nil {
