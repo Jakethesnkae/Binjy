@@ -628,3 +628,4 @@ Narrow|Estrecho|Étroit|Schmal|Estreito
 Wide|Ancho|Large|Breit|Largo
 Opens when you point at it|Se abre al señalarlo|S'ouvre quand vous le pointez|Öffnet sich, wenn du darauf zeigst|Abre quando você aponta
 Buttons|Botones|Boutons|Schaltflächen|Botões
+Rows on Home|Filas en Inicio|Rangées de l'accueil|Reihen auf der Startseite|Linhas no Início

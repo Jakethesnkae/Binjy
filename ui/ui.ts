@@ -430,11 +430,12 @@ async function freshHome(): Promise<Kept> {
   if (page.rows.length || !page.errors.length) store.set("home", JSON.stringify(now))   // while no server answers, the last good one stays
   return now
 }
-async function homePage({page, top}: Kept) {
+async function homePage({page: all, top}: Kept) {
+  const page = {...all, rows: ownRows(all.rows)}
   const hero = prefs.hero !== false && page.rows.length && (TV ? front : await featured(page.rows[0].items.slice(0, 6), top))   // the page still works without it
   const many = new Set(page.rows.map(r => r.serverName)).size > 1, here = await keptShelf(), first = page.rows[0]?.title === "Continue Watching" ? 1 : 0
   return () => {
-    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(page.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(all.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
     if (!page.servers && alone()) {
       frame(false)
       const others = [el("div", {className: "others"})]
@@ -442,7 +443,7 @@ async function homePage({page, top}: Kept) {
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
       return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), nearby(), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
-    if (!page.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "A server is turned off. Turn it on to see its titles."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
+    if (!all.rows.length && !page.errors.length && !here.length) show(el("div", {className: "empty"}, ...(page.servers ? [el("h1", {}, "Nothing here yet"), ...(prefs.off?.length ? [el("p", {}, "A server is turned off. Turn it on to see its titles."), el("a", {href: "#/settings/servers", className: "main"}, "Media servers")] : [el("p", {}, "Your servers have no movie or show libraries you can see.")])]
       : [el("h1", {}, "Add your first server"), el("p", {}, "Connect Plex, Jellyfin, Emby or Silo, and your movies and shows appear here."), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")])))
   }
 }
