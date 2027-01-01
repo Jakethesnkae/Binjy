@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import {generateKeyPairSync} from "node:crypto"
 import {once} from "node:events"
-import {mkdtempSync, readFileSync} from "node:fs"
+import {spawnSync} from "node:child_process"
+import {copyFileSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync} from "node:fs"
 import {tmpdir} from "node:os"
 import {join} from "node:path"
 import {after, test} from "node:test"
@@ -10,7 +11,7 @@ const said = [], log = console.log
 console.log = (...a) => said.push(a.join(" "))
 const KEY = "internal-key"
 Object.assign(process.env, {AUTH_PORT: "0", INTERNAL_KEY: KEY, DATA_DIR: mkdtempSync(join(tmpdir(), "wc-"))})
-const {server} = await import("./server.mjs")
+const {server, keepCopy} = await import("./server.mjs")
 if (!server.listening) await once(server, "listening")
 const base = `http://127.0.0.1:${server.address().port}`
 after(() => { server.close(); console.log = log })
@@ -230,3 +231,23 @@ test("admins look after members, and can't reach the owner or each other", async
   assert.equal((await boss({remove: boId})).data.people.some(p => p.id === boId), false)
 })
 test("secrets are kept private", () => assert.match(readFileSync(join(process.env.DATA_DIR, "secret"), "utf8"), /^[0-9a-f]{64}$/))
+
+test("a copy a day, the last seven, and one of them brings everything back", async () => {
+  const from = join(process.env.DATA_DIR, "backup")
+  for (const day of ["01", "02", "03", "04", "05", "06", "07", "08", "09"]) keepCopy("2027-01-" + day)
+  assert.deepEqual(readdirSync(from).sort(), [...["03", "04", "05", "06", "07", "08", "09"].map(d => `mizly-2027-01-${d}.db`), "secret"])
+  assert.equal(statSync(from).mode & 0o77, 0)
+  // A new server with only that folder: the owner signs in there as before
+  const folder = mkdtempSync(join(tmpdir(), "wc-")), start = () => spawnSync(process.execPath, ["-e", `const {server} = await import("./server.mjs"); server.on("listening", async () => {
+    const r = await fetch("http://127.0.0.1:" + server.address().port + "/api/auth/sign-in/email", {method: "POST", headers: {"Content-Type": "application/json", Origin: "https://watch.example", "X-Site-Host": "watch.example", "X-Client-Ip": "1.2.3.4"}, body: JSON.stringify({email: "jake@example.com", password: "a newer password"})})
+    console.log("signed in " + r.status); process.exit(0) })`], {cwd: import.meta.dirname, encoding: "utf8", env: {...process.env, DATA_DIR: folder}})
+  copyFileSync(join(from, "mizly-2027-01-09.db"), join(folder, "mizly.db"))
+  const without = start()
+  assert.match(without.stderr, /secret is missing/)
+  assert.ok(!readdirSync(folder).includes("secret"), "no new key is made next to old accounts")
+  writeFileSync(join(folder, "secret"), "")
+  assert.match(start().stderr, /secret is damaged/)
+  copyFileSync(join(from, "secret"), join(folder, "secret"))
+  const back = start()
+  assert.match(back.stdout, /signed in 200/, back.stderr)
+})

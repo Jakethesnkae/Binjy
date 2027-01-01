@@ -9,5 +9,5 @@ import (
 )
 
 func transport(dialer *net.Dialer) http.RoundTripper {
-	return &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: 60 * time.Second, MaxIdleConnsPerHost: 32, IdleConnTimeout: 90 * time.Second}
+	return &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: 60 * time.Second, MaxIdleConnsPerHost: 32, IdleConnTimeout: 30 * time.Second}
 }
