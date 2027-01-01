@@ -37,7 +37,7 @@ type Play = {play: string, way?: "direct" | "home" | "", url: string, direct?: s
 
 type Person = {name: string, host: boolean, ready: boolean, you: boolean}
 type RoomView = {talk?: Said[], wishes?: Hoped[], now: number, step: number, take: number, started: boolean, playing: boolean, waiting: boolean, pos: number, at: number, title: string, poster: string,
-  people: Person[], missing: string[], host: boolean, everyone: boolean, next?: {title: string, at: number} | null}
+  people: Person[], missing: string[], host: boolean, everyone: boolean, key?: string, next?: {title: string, at: number} | null}   // key: for who became the host because the last one left
 type Room = {me: {room: string, member: string, name: string, host: string}, is: RoomView | null, take: number, stop: AbortController, beat?: number, tick?: number, soon?: number,
   jumped?: number, told?: number, leapt?: number, going?: boolean, refused?: boolean, names?: string, drawn?: string, club?: boolean}   // club: one with a code, kept by party.js
 type Hosting = {room: string, host: string, name?: string, server?: string, id?: string, show?: string | null, club?: boolean}

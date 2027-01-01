@@ -20,6 +20,7 @@ const (
 	patience  = 10 * time.Second       // how long the ready ones wait for the others
 	holdEvery = 30 * time.Second       // how often one slow connection may hold the room up
 	away      = 8 * time.Second        // a lost connection counts as leaving after this
+	heirAfter = 3 * time.Minute        // how long a room waits for its host, who may only be looking for something to watch
 )
 
 type roomTitle struct {
@@ -30,6 +31,7 @@ type roomTitle struct {
 type member struct {
 	id, name string
 	host     bool
+	heir     bool // became the host because nobody else was
 	ready    bool // in the lobby: said so. While waiting: has the video at the right place
 	streams  int  // open connections
 	left     time.Time
@@ -72,6 +74,16 @@ func (r *Room) member(id string) *member {
 		return r.members[i]
 	}
 	return nil
+}
+
+// inherit makes the one who has been here longest the host once the last host is gone, or nobody could start or choose anything any more.
+func (r *Room) inherit() {
+	if slices.ContainsFunc(r.members, func(m *member) bool { return m.host }) {
+		return
+	}
+	if i := slices.IndexFunc(r.members, func(m *member) bool { return m.streams > 0 }); i >= 0 {
+		r.members[i].host, r.members[i].heir = true, true
+	}
 }
 
 func (r *Room) tellAll() {
@@ -219,6 +231,9 @@ func (r *Room) view(me *member) any {
 	}
 	v := object{"now": now.UnixMilli(), "title": r.now.title, "poster": r.now.poster, "started": r.started, "take": r.take, "step": r.step, "playing": r.playing, "pos": r.pos,
 		"talk": r.talkFor(me), "wishes": r.wishesFor(me), "at": r.at.UnixMilli(), "waiting": r.waiting, "missing": missing, "everyone": r.everyone, "host": me.host, "people": people}
+	if me.heir { // their page needs it to choose what to watch
+		v["key"] = r.host
+	}
 	if r.next != nil {
 		v["next"] = object{"title": r.next.title, "at": r.nextAt.UnixMilli()}
 	}
@@ -356,7 +371,7 @@ func (a *App) roomEvents(w http.ResponseWriter, req *http.Request) {
 			r.members = append(r.members, m)
 		}
 		m.name = d.Name
-		m.host = h.isHost(r, d.Host)
+		m.host = h.isHost(r, d.Host) || m.heir
 		m.streams++
 		m.changed = make(chan struct{}, 1)
 		r.used = time.Now()
@@ -381,6 +396,14 @@ func (a *App) roomEvents(w http.ResponseWriter, req *http.Request) {
 			if m.streams == 0 && time.Since(m.left) >= away {
 				r.members = slices.DeleteFunc(r.members, func(x *member) bool { return x == m })
 				r.tellAll()
+				if m.host {
+					time.AfterFunc(heirAfter, func() {
+						h.mu.Lock()
+						defer h.mu.Unlock()
+						r.inherit()
+						r.tellAll()
+					})
+				}
 			}
 		})
 	}()

@@ -617,3 +617,4 @@ Explore all|Ver todo|Tout voir|Alle ansehen|Ver tudo
 Written by |Escrita por |Écrit par |Drehbuch: |Escrito por 
 Loading|Cargando|Chargement|Lädt|Carregando
 Turn sideways when playing|Girar al reproducir|Pivoter pendant la lecture|Beim Abspielen quer drehen|Girar ao reproduzir
+The host left, so you're the host now|El anfitrión se fue, así que ahora lo eres tú|L'hôte est parti, c'est maintenant vous l'hôte|Der Gastgeber ist weg, jetzt bist du es|O anfitrião saiu, agora é você

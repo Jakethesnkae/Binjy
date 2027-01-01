@@ -2234,3 +2234,17 @@ func TestWear(t *testing.T) {
 	stop()
 	<-done
 }
+
+// Without a host nobody could go on, so someone who's still here becomes it, and gets the key to choose something.
+func TestNewHost(t *testing.T) {
+	gone, ann, bo := &member{name: "Gone"}, &member{name: "Ann", streams: 1}, &member{name: "Bo", streams: 1}
+	r := &Room{host: "key", members: []*member{gone, ann, bo}}
+	r.inherit()
+	r.inherit()
+	if gone.host || !ann.host || bo.host {
+		t.Error("the one who has been here longest")
+	}
+	if r.view(ann).(object)["key"] != "key" || r.view(bo).(object)["key"] != nil {
+		t.Error("only the new host gets the key")
+	}
+}

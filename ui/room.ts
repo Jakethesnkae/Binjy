@@ -77,6 +77,7 @@ function heard(is: RoomView) {
   const r = room!, was = r.is
   if (was && is.now < was.now) return   // an older answer that took the slow way
   r.is = is
+  if (is.key && !r.me.host) { r.me.host = is.key; setHosting({room: r.me.room, host: is.key, name: r.me.name}); toast("The host left, so you're the host now") }
   if (is.step !== was?.step) { r.jumped = 0; r.told = 0 }
   if (is.playing) r.going = true; else if (!is.waiting) r.going = false
   if (!is.started) {
