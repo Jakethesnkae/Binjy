@@ -163,6 +163,15 @@ Skip intro|Saltar intro|Passer l’intro|Intro überspringen|Pular abertura
 Skip credits|Saltar créditos|Passer le générique|Abspann überspringen|Pular créditos
 Back 10 seconds|Atrás 10 segundos|Reculer de 10 secondes|10 Sekunden zurück|Voltar 10 segundos
 Forward 30 seconds|Adelante 30 segundos|Avancer de 30 secondes|30 Sekunden vor|Avançar 30 segundos
+Back {} seconds|Atrás {} segundos|Reculer de {} secondes|{} Sekunden zurück|Voltar {} segundos
+Forward {} seconds|Adelante {} segundos|Avancer de {} secondes|{} Sekunden vor|Avançar {} segundos
+{} seconds|{} segundos|{} secondes|{} Sekunden|{} segundos
+Skipping|Saltar|Sauter|Springen|Pular
+Forward|Adelante|Avancer|Vor|Avançar
+The button, the arrow key and a double tap|El botón, la tecla de flecha y el doble toque|Le bouton, la flèche du clavier et le double appui|Der Knopf, die Pfeiltaste und doppeltes Tippen|O botão, a seta do teclado e o toque duplo
+The button and the arrow key. A double tap goes 10 seconds unless you choose here|El botón y la tecla de flecha. Un doble toque avanza 10 segundos si no eliges aquí|Le bouton et la flèche du clavier. Un double appui avance de 10 secondes si rien n’est choisi ici|Der Knopf und die Pfeiltaste. Doppeltes Tippen springt 10 Sekunden, solange hier nichts gewählt ist|O botão e a seta do teclado. Um toque duplo avança 10 segundos se nada for escolhido aqui
+Skip credits by itself|Saltar los créditos solo|Passer le générique tout seul|Abspann von selbst überspringen|Pular os créditos sozinho
+Goes to what comes after them, or to the next episode|Va a lo que viene después o al siguiente episodio|Va à la suite ou à l’épisode suivant|Geht zu dem, was danach kommt, oder zur nächsten Folge|Vai para o que vem depois ou para o próximo episódio
 Turn sound on|Activar sonido|Activer le son|Ton an|Ligar o som
 Turn sound off|Quitar sonido|Couper le son|Ton aus|Desligar o som
 Full screen|Pantalla completa|Plein écran|Vollbild|Tela cheia
@@ -175,6 +184,7 @@ Keep browsing|Seguir navegando|Continuer à parcourir|Weiter stöbern|Continuar 
 Back to the film|Volver a la película|Revenir au film|Zurück zum Film|Voltar ao filme
 Stop the film|Detener la película|Arrêter le film|Film beenden|Parar o filme
 Up next in {} s: {}|A continuación en {} s: {}|Ensuite dans {} s : {}|Als Nächstes in {} s: {}|A seguir em {} s: {}
+Up next: {}|A continuación: {}|Ensuite : {}|Als Nächstes: {}|A seguir: {}
 Play now|Reproducir ya|Lire maintenant|Jetzt abspielen|Assistir agora
 Stay here|Quedarse aquí|Rester ici|Hier bleiben|Ficar aqui
 The next episode couldn't be found|No se encontró el siguiente episodio|L’épisode suivant est introuvable|Die nächste Folge wurde nicht gefunden|O próximo episódio não foi encontrado
@@ -195,6 +205,16 @@ After this episode|Después de este episodio|Après cet épisode|Nach dieser Fol
 In {} minutes|En {} minutos|Dans {} minutes|In {} Minuten|Em {} minutos
 In 1 minute|En 1 minuto|Dans 1 minute|In 1 Minute|Em 1 minuto
 Pauses in {} minutes|Se pausa en {} minutos|Pause dans {} minutes|Pausiert in {} Minuten|Pausa em {} minutos
+Starting and stopping|Empezar y parar|Début et fin|Anfangen und aufhören|Começar e parar
+Go back a little when you resume|Retroceder un poco al reanudar|Reculer un peu à la reprise|Beim Fortsetzen etwas zurückgehen|Voltar um pouco ao continuar
+Next episode|Siguiente episodio|Épisode suivant|Nächste Folge|Próximo episódio
+How long you can still choose to stay|Cuánto tiempo puedes elegir quedarte|Le temps qu’il reste pour choisir de rester|So lange kannst du noch hierbleiben|Quanto tempo você ainda pode escolher ficar
+At once|Enseguida|Tout de suite|Sofort|Na hora
+Only when I press it|Solo cuando lo pulso|Seulement quand j’appuie|Nur wenn ich drücke|Só quando eu apertar
+Remember the speed|Recordar la velocidad|Retenir la vitesse|Tempo merken|Lembrar a velocidade
+The next title plays as fast as the last one|El siguiente título va a la misma velocidad que el anterior|Le titre suivant est lu à la même vitesse|Der nächste Titel läuft so schnell wie der letzte|O próximo título toca na mesma velocidade do último
+Sleep timer by itself|Temporizador automático|Minuteur de sommeil automatique|Schlaftimer von selbst|Temporizador automático
+Starts when you begin to watch|Empieza cuando empiezas a ver|Démarre quand vous commencez à regarder|Startet, wenn du anfängst zu schauen|Começa quando você começa a assistir
 Stops after this one|Se detiene después de este|S’arrête après celui-ci|Stoppt nach diesem|Para depois deste
 Paused by the sleep timer|En pausa por el temporizador|Mis en pause par le minuteur|Vom Schlaftimer pausiert|Pausado pelo temporizador
 Stopped by the sleep timer|Detenido por el temporizador|Arrêté par le minuteur|Vom Schlaftimer beendet|Parado pelo temporizador

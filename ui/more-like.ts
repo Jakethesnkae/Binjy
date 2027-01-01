@@ -61,7 +61,7 @@ pages.set = async (kind, title, ...of) => {
   const refs = of.flatMap((server, n) => n % 2 ? [] : [{server, id: of[n + 1] ?? ""}])
   const got = await Promise.all(refs.map(r => lead(kind, r).catch((e): Lead => ({items: [], errors: [{server: "", error: reason(e)} as Problem]}))))
   const all = oneEach(got.flatMap(g => g.items).filter(isOn)), films = all.filter(i => i.kind !== "show")
-  const go = (order: Card[]) => { queue = order; const first = order.find(i => !i.seen) ?? order[0]; getItem(first.server, first.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, i.resume, i)).catch(playerFail) }
+  const go = (order: Card[]) => { queue = order; const first = order.find(i => !i.seen) ?? order[0]; getItem(first.server, first.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, early(i.resume), i)).catch(playerFail) }
   const mixed = () => { const o = films.map(i => ({...i, seen: false})); for (let n = o.length - 1; n > 0; n--) { const k = Math.floor(Math.random() * (n + 1)); [o[n], o[k]] = [o[k], o[n]] } return o }
   return () => show(bar(title, "#/sets/" + kind), ...problems(got.flatMap(g => g.errors)),
     ...(films.length > 1 ? [el("div", {className: "acts"}, el("button", {type: "button", className: "main", onclick: () => go(films)}, icon("play"), "Play all"), el("button", {type: "button", onclick: () => go(mixed())}, "Shuffle"))] : []),

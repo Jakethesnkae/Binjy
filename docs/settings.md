@@ -11,6 +11,8 @@ All of it is on the page, under **Settings** and **Admin**.
   which it fetches once a week for people who connected AniList. What isn't anime is left out. AniList asks people to connect an app again after a year.
 - **Settings, Services, Seerr:** your [Seerr](https://seerr.dev), Overseerr or Jellyseerr, with your own sign-in there. Search then also shows what isn't on your servers, to ask for it, and
   Settings shows how far your requests are. Mizly keeps that sign-in but not your password. The limits and approvals set on Seerr count here too.
+- **Settings, Video playback:** how far the skip buttons go, skipping intros and credits by itself, going back a few seconds when you resume, how soon the next episode
+  starts or whether it waits for you, remembering the speed, and a sleep timer that starts by itself. None of it changes anything until you choose it.
 - **Pictures while you skip:** pointing at the line in the player, dragging along it or using a TV's remote shows what's there. The media server makes those pictures: turn on *Video preview thumbnails* on Plex or Emby,
   or *Trickplay* on Jellyfin.
 - **Ratings and trailers** on a title's page are the ones the media server knows. A trailer it has itself plays in Mizly. One that's on YouTube opens there, except on a TV.

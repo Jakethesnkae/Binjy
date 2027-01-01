@@ -17,7 +17,7 @@ continue watching and recently added for each library.
 - **As little converting as possible:** what the browser can play comes as the original file. Otherwise the media server repackages it, with the picture
   untouched if the browser knows it, and converts only the sound. Pictures a device can't show and picture-based subtitles are converted.
 - **More for a title:** hold its poster, right-click it, or press the dots on it, and on a TV hold OK. From there you can play it, restart it, go to its show or season, take it out of Continue Watching, mark it as watched or unwatched, rate it (Plex) and see what its file is. A title that is on several servers is marked on all of them.
-- **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**.
+- **Next episode:** starts by itself after 10 seconds, unless you press **Stay here**. Settings, Video playback has other times, or never.
 - **Skipping:** tap twice on the left or right side, or use the arrow keys.
   **Skip intro** and **Skip credits** show by themselves for 10 seconds when the media server knows where those are, and with the controls after that.
 - **Your own keys:** Settings, Player controls. The performance overlay (`i`) shows frames, what's loaded and where the video comes from.
