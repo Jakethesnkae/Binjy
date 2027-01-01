@@ -67,12 +67,12 @@ pages() { # Mizly's programs and pages, which every app takes by itself, and the
   echo "$COMMIT" >"$KEYS/Mizly.last"
 }
 windows() { # installed Windows apps only take a version whose latest.yml is signed
-  waiting Mizly-desktop build.yml '^v[0-9.]+$' || return 0
+  waiting mizly-desktop build.yml '^v[0-9.]+$' || return 0
   local y=$D/latest.yml; [ "v$(sed -n 's/^version: //p' "$y")" = "$TAG" ] || die "latest.yml is for another version"
   # The same words that src/signed.ts puts together: the version, and what each file must be.
   { sed -n 's/^version: //p' "$y" | tr -d '\n'; awk '/^ +- url: /{u=$3} /^ +sha512: /&&u{printf "\n%s %s",u,$2;u=""}' "$y"; } >"$WORK/said"
   printf 'signature: %s\n' "$(openssl dgst -sha256 -sign "$WORK/windows.key" "$WORK/said" | base64 -w0)" >>"$y"
-  put "$R" "$y"; publish Mizly-desktop
+  put "$R" "$y"; publish mizly-desktop
 }
 android() { # a phone or TV only installs an update that has the same signature as the app on it
   command -v apksigner >/dev/null && command -v jarsigner >/dev/null || apt-get install -y -q apksigner default-jdk-headless >/dev/null
@@ -88,7 +88,7 @@ android() { # a phone or TV only installs an update that has the same signature 
 
 # GitHub shows a secret to nobody, but its own workflow can read it. That one locks it so that only this server can open it.
 move() { # update, windows or android: gets the key from GitHub if it isn't here yet
-  local repo run id; case $1 in update) repo=Mizly;; windows) repo=Mizly-desktop;; *) repo=Mizly-android;; esac
+  local repo run id; case $1 in update) repo=Mizly;; windows) repo=mizly-desktop;; *) repo=Mizly-android;; esac
   id=$(openssl rand -hex 8); echo "  Getting $1.key from GitHub. That takes a minute"
   openssl req -x509 -newkey rsa:4096 -nodes -subj /CN=mizly -days 2 -keyout "$WORK/move.key" -out "$WORK/move.pem" 2>/dev/null
   ( export GH_TOKEN; GH_TOKEN=$(tr -d '[:space:]' <"$KEYS/github-token"); rm -rf "$WORK/moved"
@@ -124,7 +124,7 @@ if [ ! -s "$KEYS/github-token" ]; then cat <<EOF
 
 This needs a token, so that this server may publish for you. Make one at https://github.com/settings/personal-access-tokens/new
   Resource owner    $OWNER
-  Repositories      only Mizly, Mizly-desktop and Mizly-android
+  Repositories      only Mizly, mizly-desktop and Mizly-android
   Permissions       Contents: Read and write. Actions: Read and write. Attestations: Read-only
 Put it in with this, and never into a chat:
   sudo nano $KEYS/github-token
