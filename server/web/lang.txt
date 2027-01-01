@@ -321,6 +321,32 @@ Theme and style|Tema y estilo|Thème et style|Design und Stil|Tema e estilo
 Style|Estilo|Style|Stil|Estilo
 Colors|Colores|Couleurs|Farben|Cores
 Make Mizly yours|Haz tuyo Mizly|Mizly à votre goût|Mizly nach deinem Geschmack|Deixe o Mizly do seu jeito
+Menu|Menú|Menu|Menü|Menu
+Where it is, how it looks, and which buttons it has|Dónde está, cómo se ve y qué botones tiene|Sa place, son allure et ses boutons|Wo es ist, wie es aussieht und welche Knöpfe es hat|Onde fica, como aparece e quais botões tem
+Home page|Página de inicio|Page d’accueil|Startseite|Página inicial
+The big picture, and posters or wide pictures|La imagen grande, y pósteres o imágenes anchas|La grande image, et affiches ou images larges|Das große Bild, und Poster oder breite Bilder|A imagem grande, e pôsteres ou imagens largas
+Your menu|Tu menú|Votre menu|Dein Menü|Seu menu
+Where it is, and what's in it.|Dónde está y qué tiene.|Sa place, et ce qu’il contient.|Wo es ist und was darin ist.|Onde fica e o que tem nele.
+Where it is|Dónde está|Sa place|Wo es ist|Onde fica
+On phones it stays at the bottom|En los teléfonos se queda abajo|Sur téléphone, il reste en bas|Auf Handys bleibt es unten|Nos celulares fica embaixo
+On the side|Al lado|Sur le côté|An der Seite|Ao lado
+On top|Arriba|En haut|Oben|Em cima
+Solid|Sólido|Plein|Fest|Sólido
+See-through|Translúcido|Translucide|Durchscheinend|Translúcido
+Clear|Transparente|Transparent|Klar|Transparente
+Show names|Mostrar nombres|Afficher les noms|Namen zeigen|Mostrar nomes
+Without them there are only pictures|Sin ellos solo hay dibujos|Sans eux, il n’y a que des icônes|Ohne sie gibt es nur Bilder|Sem eles há só desenhos
+Its button in the menu|Su botón en el menú|Son bouton dans le menu|Sein Knopf im Menü|O botão dele no menu
+Surprise me|Sorpréndeme|Surprenez-moi|Überrasch mich|Surpreenda-me
+A button that picks something you haven't seen|Un botón que elige algo que no has visto|Un bouton qui choisit quelque chose que vous n’avez pas vu|Ein Knopf, der etwas wählt, das du noch nicht gesehen hast|Um botão que escolhe algo que você ainda não viu
+Nothing left to surprise you with|No queda nada para sorprenderte|Plus rien pour vous surprendre|Nichts mehr zum Überraschen übrig|Não sobrou nada para surpreender você
+You have seen everything in your libraries.|Ya viste todo en tus bibliotecas.|Vous avez tout vu dans vos bibliothèques.|Du hast alles in deinen Mediatheken gesehen.|Você já viu tudo nas suas bibliotecas.
+The big picture|La imagen grande|La grande image|Das große Bild|A imagem grande
+A few titles in large at the top|Algunos títulos en grande arriba|Quelques titres en grand, en haut|Ein paar Titel groß ganz oben|Alguns títulos em destaque no topo
+Rows|Filas|Rangées|Reihen|Fileiras
+Continue Watching always has wide ones|Seguir viendo siempre tiene anchas|Reprendre a toujours les larges|Weiterschauen hat immer breite|Continuar assistindo sempre tem largas
+Posters|Pósteres|Affiches|Poster|Pôsteres
+Wide pictures|Imágenes anchas|Images larges|Breite Bilder|Imagens largas
 Colors, style, Home and watching, one step at a time|Colores, estilo, inicio y reproducción, paso a paso|Couleurs, style, accueil et lecture, étape par étape|Farben, Stil, Startseite und Wiedergabe, Schritt für Schritt|Cores, estilo, início e reprodução, passo a passo
 Pick your colors|Elige tus colores|Choisissez vos couleurs|Wähle deine Farben|Escolha suas cores
 The whole app changes as you choose.|Toda la app cambia mientras eliges.|Toute l’app change pendant que vous choisissez.|Die ganze App ändert sich beim Auswählen.|O app inteiro muda enquanto você escolhe.
