@@ -66,7 +66,8 @@ type App struct {
 	pins       map[string]*plexPin
 	quick      map[string]*quickCode
 	tokens     tokens // of the trackers
-	keys       keys   // for them, on a server of your own
+	telling    telling
+	keys       keys // for them, on a server of your own
 	joins      joins
 	anime      animeList
 	visitors   visitors
