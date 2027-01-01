@@ -2,9 +2,11 @@
 package main
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -714,8 +716,19 @@ func picture(w http.ResponseWriter, r *http.Request, on Adapter, id string) (any
 		return nil, errGone
 	}
 	w.Header().Set("Content-Type", kind)
-	w.Header().Set("Cache-Control", "private, max-age=86400")
-	io.Copy(w, res.Body)
+	// A browser shows the one it has at once, and after a day only asks whether it's still the same.
+	w.Header().Set("Cache-Control", "private, max-age=86400, stale-while-revalidate=2592000")
+	raw, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) == 4<<20 { // too big to keep in memory, so it goes on as it comes
+		w.Write(raw)
+		io.Copy(w, res.Body)
+		return nil, nil
+	}
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(raw))[:18]+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(raw))
 	return nil, nil
 }
 

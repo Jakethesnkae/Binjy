@@ -11,6 +11,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -307,6 +308,8 @@ func TestBrowsing(t *testing.T) {
 	if len(list.Items) != 3 || list.Items[0].Percent != 25 || !list.Items[0].Paused || list.Items[2].User != "ann" {
 		t.Errorf("%+v", list.Items)
 	}
+	sum := sha256.Sum256([]byte("poster"))
+	w.call("member", 304, "/poster?server=J&id=e1", nil, "If-None-Match", `"`+hex.EncodeToString(sum[:])[:17]+`"`) // the browser already has it
 	if string(w.call("member", 200, "/poster?server=J&id=e1", nil)) != "poster" || string(w.call("member", 200, "/poster?server=J&id=e1&size=wide", nil)) != "wide" {
 		t.Error("wrong picture")
 	}
