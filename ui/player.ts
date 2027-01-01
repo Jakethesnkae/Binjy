@@ -692,7 +692,7 @@ addEventListener("keydown", e => {
   if (mini && !/^Media/.test(e.key)) return
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
   const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: goBack, MediaFastForward: goAhead, Escape: () => { if (!document.fullscreenElement) $("close").click() }}
-  if (prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
+  if (KEYS && prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
   if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)
   if (act) { e.preventDefault(); act(); wake() }

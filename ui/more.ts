@@ -3,8 +3,9 @@ const SOURCE = "https://github.com/Mizlytv/Mizly"
 const keyName = (k: string) => ({" ": "Space", ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓"} as Record<string, string>)[k] ?? (k.length === 1 ? k.toUpperCase() : k)
 const flip = (name: "arrows" | "stats" | "statsHide" | "skipIntro" | "skipCredits" | "keepSpeed" | "navNames" | "surprise" | "hero" | "pauseText" | "names" | "searchTab" | "debug" | "updates" | "night", usual = false) => el("input", {type: "checkbox", role: "switch", checked: prefs[name] ?? usual, onchange: e => setPref(name, e.target.checked)})
 
-const moreSettings = () => [el("h2", {}, "Controls"), group(
-    line({lead: pic("keys"), title: "Player controls", sub: "Shortcuts and arrow keys", href: "#/settings/controls"}),
+const KEYS = !APP && !matchMedia("(pointer:coarse)").matches   // only on a computer: phones and TVs have no keyboard
+const moreSettings = () => [el("h2", {}, KEYS ? "Controls" : "Player"), group(
+    ...(KEYS ? [line({lead: pic("keys"), title: "Player controls", sub: "Shortcuts and arrow keys", href: "#/settings/controls"})] : []),
     line({lead: pic("gauge"), title: "Performance overlay", sub: "Shows how playback is going", href: "#/settings/stats"})),
   el("h2", {}, "Advanced"), group(
     line({lead: pic("log"), title: "View logs", sub: "What went wrong on this device", href: "#/settings/logs"}),
@@ -70,7 +71,7 @@ Object.assign(SETTINGS, {
     }))
     draw()
     return () => show(bar("Player controls", "#/settings"), group(option("Arrow keys move between the buttons", "Instead of skipping. Enter presses the button you're on.", flip("arrows"))),
-      ...(TV ? [] : [el("h2", {}, "Keyboard shortcuts"), list, el("button", {onclick: () => { setPref("keys", {}); draw() }}, "Use the usual keys")]))
+      el("h2", {}, "Keyboard shortcuts"), list, el("button", {onclick: () => { setPref("keys", {}); draw() }}, "Use the usual keys"))
   },
   logs: () => () => {
     const text = logs.join("\n")

@@ -76,6 +76,7 @@ try:
         page.wait_for_selector('#side a:has-text("Calendar")');page.click('#side a:has-text("Calendar")')
         until('the calendar',lambda:re.search(r'Today[\s\S]*Lantern Street\n+S1 E4, Part 4[\s\S]*Ready to watch[\s\S]*Tomorrow[\s\S]*S1 E5',page.inner_text('main')) is not None);picture('calendar')
         ok('what happens to the height channels',js('''[heights("TrueHD Atmos 7.1","true-hd",{format:"pcm","channel-count":8},"libgav"),heights("TrueHD Atmos 7.1","true-hd",{format:"spdif"}),heights("English","eac3-joc",{format:"pcm","channel-count":2},"c2.dolby.eac3.decoder"),heights("EAC3 Atmos","eac3",{format:"pcm","channel-count":12}),heights("DTS-X 7.1","dts",{format:"pcm","channel-count":6}),heights("AC3 5.1","ac3",{format:"pcm","channel-count":6})]''')==['Not used, plays as 7.1','Sent to the receiver',"Up to this device's Dolby decoder",'Used','Not used, plays as 5.1',''])
+        ok('a computer has keyboard settings',js('KEYS'))
         # On a phone: search is a button that grows, and a title's page keeps its words off the picture
         page.set_viewport_size({'width':390,'height':844});page.goto(base+'/#/');page.reload();page.wait_for_selector('section .row .card');page.wait_for_timeout(400)
         wide=lambda:js("$('find').getBoundingClientRect().width");ok('search is a round button, and not a tab',wide()<50 and page.locator('#side a:has-text("Search")').count()==0,wide());page.click('#find input');page.keyboard.type('harbor');until('it grows and finds',lambda:wide()>330 and page.locator('#found a:has-text("Harbor Lights")').count()>0);picture('phone-search')
@@ -234,7 +235,7 @@ try:
         until('the menus are Spanish',lambda:page.inner_text('#side').split('\n')[0]=='Inicio' and page.locator('section[aria-label="Añadido hace poco en Movies"]').count()==1);picture('spanish');page.click('section[aria-label="Añadido hace poco en Movies"] .card >> nth=0');page.wait_for_selector('.cast');until('and a title page',lambda:'Reparto y equipo' in page.inner_text('main') and 'Harbor Lights' in page.inner_text('h1'))
         ok('names stay',js("(theirs.add('Home'),[inTongue('Home'),inTongue('On Golden Pond  1981'),inTongue('Playing On Golden Pond  1981')].join('|'))")=='Home|On Golden Pond  1981|Reproduciendo On Golden Pond  1981');page.click('.hero .main');until('it plays',lambda:js('video.currentTime>.5'));page.click('#more');until('in the player too',lambda:'Temporizador' in page.inner_text('dialog.pop'));picture('spanish-player');js("$('close').click()")
         # A TV's remote moves along the pictures first, and the film follows
-        fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/9 TV');page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.keyboard.press('Enter')
+        fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/9 TV');page.wait_for_selector('section .row .card');ok('a TV has none',js('!KEYS'));page.click('section .row .card >> nth=0');page.wait_for_selector('.labels');page.keyboard.press('Enter')
         if js('box.hidden'):page.click('.hero .main')
         until('plays on a TV',lambda:js('video.currentTime>.5&&!!strip'));js('document.activeElement.blur()')
         for _ in range(2):page.keyboard.press('ArrowRight')
