@@ -1,10 +1,12 @@
 // What people can do with a title besides playing it: the menu behind a poster, and the buttons on a title's own page.
 type Deed = "watched" | "unwatched" | "forget" | "rate" | "save" | "unsave"
+const news = new Map<string, Partial<Card>>()   // what they watched or marked since this page was opened, for posters that were drawn before
 let onMarked: ((id: string, seen: boolean) => void) | null = null   // lets the page underneath show it
 /** Tells every server that has the title. The ones known already must hear it; others are looked for afterwards. A season comes with all its copies. */
 async function tellServers(i: Card, what: Deed, stars = 0) {
   const tell = (items: {server: string, id: string}[]) => api("/api/mark", {what, stars, items: items.map(({server, id}) => ({server, id}))})
   await tell([i, ...(i.also ?? [])])
+  if (what === "watched" || what === "unwatched") for (const {id} of [i, ...(i.also ?? [])]) news.set(id, {seen: what === "watched", percent: 0})
   store.set("home", "")   // the page as it was kept shows the old state
   if (what === "watched" || what === "unwatched") onMarked?.(i.id, what === "watched")
   if (!i.also) getItem(i.server, i.id).then(copiesOf).then(others => others.length && tell(others)).catch(() => {})
@@ -62,9 +64,10 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
   const resumable = () => !!a.closest("section[aria-label='Continue Watching']")
   const done = (what: Deed) => {
     if (what === "forget" || what === "watched" && resumable()) return a.remove()
-    i = {...i, seen: what === "watched", percent: 0}
-    const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots, .go-now")); old.replaceWith(next)
+    again({seen: what === "watched", percent: 0})
   }
+  const again = (now: Partial<Card>) => { i = {...i, ...now}; cardOf.set(a, i); const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots, .go-now")); old.replaceWith(next) }
+  a.addEventListener("news", () => { const now = news.get(i.id); if (now) again(now) })
   const open = () => { clearTimeout(timer); if (!document.querySelector("dialog[open]")) titleMenu(i, {done, resumable: resumable()}) }
   a.addEventListener("click", () => { clicked = i })
   cardOf.set(a, i)

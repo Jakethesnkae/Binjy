@@ -365,7 +365,7 @@ function applyPrefs() {
 }
 let saving = 0
 function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
-  prefs = {...prefs, [name]: value}; applyPrefs()
+  prefs = {...prefs, [name]: value}; applyPrefs(); for (const t of trail) delete t.left
   clearTimeout(saving)
   saving = setTimeout(() => { saving = 0; api("/api/prefs", prefs).catch(e => toast("Couldn't save: " + reason(e))) }, 400)
 }
@@ -506,7 +506,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
 type Page = (() => void) | void
 let clicked: Card | null = null   // the poster that leads to the page that is opening
 async function titlePage(server: string, id: string, season?: string, kind?: string): Promise<() => void> {
-  const i = await bestCopy(server, id, kind), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
+  const i = await bestCopy(server, id, kind), here = () => { if (i.server !== server || i.id !== id) rename(itemLink(i)) }
   if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
   let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
   const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
@@ -616,7 +616,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const look = async () => {
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
-      history.replaceState(null, "", "#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
+      rename("#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
       if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
       try {
         let have: Card[] = []
@@ -1132,10 +1132,13 @@ async function lookForNewer() {
   document.body.append(bar)
 }
 history.scrollRestoration = "manual"   // or the old page jumps before the new one is there
-const trail: {hash: string, y: number}[] = []   // the pages they came through, and how far down they were
+const trail: {hash: string, y: number, left?: {page: Node[], at: number, on?: HTMLElement, top: number}}[] = []   // the pages they came through, and how far down they were. A long list stays as it was while they look at a title
+let drawnFor: typeof trail[number] | undefined   // the one on the screen, which the next may still be loading for
+/** Gives the page they are on another address. */
+const rename = (hash: string) => { history.replaceState(null, "", hash); const here = trail.at(-1); if (here) here.hash = location.hash }
 async function route() {
   const back = trail.at(-2)?.hash === location.hash, here = trail.at(-1)
-  if (here && here.hash !== location.hash) here.y = scrollY
+  if (here && here.hash !== location.hash) { here.y = scrollY; if (here === drawnFor && ["lib", "search", "set"].includes(document.body.dataset.page!)) { const on = [...main.querySelectorAll<HTMLAnchorElement>(".card")].find(a => a.hash === location.hash); here.left = {page: [...main.childNodes], at: Date.now(), on, top: on?.getBoundingClientRect().top ?? 0} } }
   if (back) trail.pop(); else if (here?.hash !== location.hash) { trail.push({hash: location.hash, y: 0}); if (trail.length > 50) trail.shift() }
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) sessionStorage.removeItem("plex-went")
@@ -1157,15 +1160,19 @@ async function route() {
       if (to) { await loadMe(); sessionStorage.removeItem("invited"); if (mine === visit) location.replace(to); return }
     } catch (e) { if (e instanceof Failure) throw e }
     if (me?.kids && !["", "lib", "search", "item", "person", "settings"].includes(name)) return location.replace("#/")
-    const render = await (pages[name] ?? pages[""])(...args)
+    // Back to a list: it is where they left it. Not after a while, or once they changed a setting, because then it may look different.
+    if (!["item", "person"].includes(name) && !back) for (const t of trail) delete t.left
+    const left = back ? trail.at(-1)!.left : undefined
+    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll(".card")) a.dispatchEvent(new Event("news")) } : await (pages[name] ?? pages[""])(...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex
     const paint = () => {
       frame(true); render()
       if (!main.querySelector(".hero")) tint()
-      document.body.dataset.page = name
+      document.body.dataset.page = name; drawnFor = trail.at(-1)
       mark()
       scrollTo(0, back ? trail.at(-1)!.y : 0); main.scrollTo(0, 0)
+      if (left?.on?.isConnected) { left.on.focus({preventScroll: true}); scrollBy(0, left.on.getBoundingClientRect().top - left.top) }   // the remote is where it was too
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
     document.documentElement.dataset.way = prefs.motion === "less" ? "" : name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
