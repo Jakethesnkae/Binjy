@@ -403,7 +403,7 @@ type Adapter interface {
 	Search(context.Context, string) ([]Card, error)
 	More(ctx context.Context, what, of string) ([]Card, error)
 	Item(context.Context, string) (*Item, error)
-	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork. With a 2 behind it, it is sharper: for phones and large screens.
+	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork. With a 2 behind it, it is sharper: for phones and large screens. "wide3" is for the largest.
 	Picture(id, size string) string
 	Play(ctx context.Context, w Want) (*Play, error)
 	// Pass signs a request in through its address, for a browser that goes to the server itself.
@@ -1191,6 +1191,7 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 }
 
 func (p *Plex) Picture(id, size string) string {
+	size, large := strings.CutSuffix(size, "3")
 	size, twice := strings.CutSuffix(size, "2")
 	width, height, art := 300, 450, "thumb"
 	switch size {
@@ -1198,6 +1199,9 @@ func (p *Plex) Picture(id, size string) string {
 		width, height, art = 1280, 720, "art"
 		if twice {
 			width, height, twice = 1920, 1080, false
+		}
+		if large {
+			width, height = 2560, 1440
 		}
 	case "card":
 		width, height, art = 480, 270, "art"
@@ -1966,11 +1970,13 @@ func (e *EmbyFamily) Picture(id, size string) string {
 	path := "/Items/" + id + "/Images/"
 	switch size {
 	case "2":
-		return path + "Primary?maxWidth=600&quality=85"
+		return path + "Primary?maxWidth=600&quality=90"
+	case "wide3":
+		return path + "Backdrop?maxWidth=2560&quality=90"
 	case "wide2":
-		return path + "Backdrop?maxWidth=1920&quality=80"
+		return path + "Backdrop?maxWidth=1920&quality=90"
 	case "card2":
-		return path + "Backdrop?maxWidth=960&quality=80"
+		return path + "Backdrop?maxWidth=960&quality=90"
 	case "still2":
 		return path + "Primary?maxWidth=960&quality=80"
 	case "wide":

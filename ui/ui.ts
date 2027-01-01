@@ -110,8 +110,9 @@ function showPicture(img: HTMLImageElement, server: string, id: string, size = "
 const picture = (server: string, id: string, size = "") => { size = sharper(size); return `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}` }
 /** The same size with more in it, where the screen can show that: most phones, and large screens. An older app has only the usual ones. */
 function sharper(size: string) {
-  const dots = devicePixelRatio || 1, tall = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots > 1500 : size === "card" || size === "still" ? dots >= 1.5 : !size && posterSize() * dots > 340
-  return tall && store.get("sharp") && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData ? size + "2" : size
+  const dots = devicePixelRatio || 1, wide = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots : 0, tall = wide ? wide > 1300 : size === "card" || size === "still" ? dots >= 1.25 : !size && posterSize() * dots > 300
+  if (!tall || !store.get("sharp") || (navigator as {connection?: {saveData?: boolean}}).connection?.saveData) return size
+  return size + (wide > 1950 && innerWidth >= 1000 && +store.get("sharp")! > 2 ? "3" : "2")
 }
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
@@ -451,7 +452,7 @@ async function loadMe() {
     else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
     : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
-  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean}>("/api/version").then(has => { store.set("sharp", has.sharp ? "1" : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean | number}>("/api/version").then(has => { store.set("sharp", has.sharp ? String(+has.sharp) : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
