@@ -216,7 +216,7 @@ function about(i: Item) {
 }
 const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
 const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), ...(i.tagline ? [el("p", {className: "tagline"}, i.tagline)] : []), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by stars"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by who"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
   const at = i.server + "/" + i.poster
@@ -675,7 +675,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async settings(name) {
     if (me?.kids) return kidsPage()
     if (!sides.matches) return (SETTINGS[name] ?? SETTINGS.menu)()
-    const [draw, lines] = await Promise.all([(SETTINGS[name] ?? SETTINGS.general)(), sections()])
+    const [draw, lines] = await Promise.all([(name === "account" && alone() ? SETTINGS.general : SETTINGS[name] ?? SETTINGS.general)(), sections()])
     return draw && (() => {
       const old = main.querySelector(".sections"), from = old?.scrollTop ?? 0, held = old?.contains(document.activeElement)
       draw()
@@ -1185,7 +1185,8 @@ async function route() {
     // Back to a list: it is where they left it. Not after a while, or once they changed a setting, because then it may look different.
     if (!["item", "person"].includes(name) && !back) for (const t of trail) delete t.left
     const left = back ? trail.at(-1)!.left : undefined
-    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll(".card")) a.dispatchEvent(new Event("news")) } : await (pages[name] ?? pages[""])(...args)
+    if (name && !pages[name]) return location.replace("#/")   // an old link, or a typing mistake
+    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll(".card")) a.dispatchEvent(new Event("news")) } : await pages[name](...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex
     const paint = () => {
