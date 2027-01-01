@@ -828,6 +828,38 @@ func (p *Plex) get(ctx context.Context, path, device string, q url.Values) (*ple
 	return &out.MediaContainer, err
 }
 
+// asked has what Plex answered lately about a library: its genres, and how many titles each letter has. Every page of a list needs those again.
+var asked struct {
+	sync.Mutex
+	all map[string]plexAnswer
+}
+
+type plexAnswer struct {
+	*plexContainer
+	until time.Time
+}
+
+func (p *Plex) lately(ctx context.Context, path string, q url.Values) (*plexContainer, error) {
+	key := p.URL + " " + p.Token + " " + path + "?" + q.Encode()
+	asked.Lock()
+	known, ok := asked.all[key]
+	asked.Unlock()
+	if ok && time.Now().Before(known.until) {
+		return known.plexContainer, nil
+	}
+	c, err := p.get(ctx, path, "mizly", q)
+	if err != nil {
+		return c, err
+	}
+	asked.Lock()
+	defer asked.Unlock()
+	if asked.all == nil || len(asked.all) > 2000 {
+		asked.all = map[string]plexAnswer{}
+	}
+	asked.all[key] = plexAnswer{c, time.Now().Add(2 * time.Minute)}
+	return c, nil
+}
+
 func plexCard(m plexItem) Card {
 	var c Card
 	switch m.Type {
@@ -1001,7 +1033,7 @@ func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start
 	if look.From != "" && look.Sort == "" { // Plex only says how many titles each letter has
 		letters := maps.Clone(q)
 		letters.Del("sort")
-		c, err := p.get(ctx, "/library/sections/"+library+"/firstCharacter", "mizly", letters)
+		c, err := p.lately(ctx, "/library/sections/"+library+"/firstCharacter", letters)
 		if err != nil {
 			return nil, err
 		}
@@ -1030,7 +1062,7 @@ func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start
 }
 
 func (p *Plex) genres(ctx context.Context, library, kind string) ([]plexDirectory, error) {
-	c, err := p.get(ctx, "/library/sections/"+library+"/genre", "mizly", url.Values{"type": {pickKind(kind, "1", "2")}})
+	c, err := p.lately(ctx, "/library/sections/"+library+"/genre", url.Values{"type": {pickKind(kind, "1", "2")}})
 	return c.Directory, err
 }
 

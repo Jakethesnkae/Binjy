@@ -2021,6 +2021,20 @@ func TestLibraryLooks(t *testing.T) {
 		t.Error(got)
 	}
 	w.call("owner", 400, "/api/genres?server=P&id=../1&kind=movie", nil)
+	genres, letters := 0, 0
+	w.mu.Lock()
+	for _, at := range w.seen {
+		if strings.HasSuffix(at.Path, "/genre") {
+			genres++
+		}
+		if strings.HasSuffix(at.Path, "/firstCharacter") {
+			letters++
+		}
+	}
+	w.mu.Unlock()
+	if genres != 1 || letters != 1 {
+		t.Errorf("Plex was asked %d times for the genres and %d times for the letters", genres, letters)
+	}
 }
 
 func TestServersTurnedOff(t *testing.T) {
