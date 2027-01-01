@@ -27,6 +27,8 @@ addEventListener("unhandledrejection", e => note("error", e.reason))
 class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
 const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
+/** Whether something is only gone for now: the internet, Mizly or the media server. Goes by the words too, because apps get new pages before a new program. */
+const away = (e: unknown) => e instanceof Failure ? e.status! > 501 && /^(Couldn't reach|It took too long|The server answered HTTP 5|Something went wrong)/.test(e.message) : e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
 let helpHome = () => Promise.resolve()   // set by mpv.ts
 async function api<T = unknown>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   if (!/^\/api\/(auth|prefs|devices)/.test(path)) await helpHome()
@@ -396,7 +398,7 @@ const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("ho
 async function freshHome(): Promise<Kept> {
   await loadHome()
   const page = home!, first = page.rows[0]?.items[0], now = {user: me!.id, page, top: first && await getItem(first.server, first.id).catch(() => undefined)}
-  store.set("home", JSON.stringify(now))
+  if (page.rows.length || !page.errors.length) store.set("home", JSON.stringify(now))   // while no server answers, the last good one stays
   return now
 }
 async function homePage({page, top}: Kept) {
@@ -485,6 +487,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     let used = false
     for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { used = true }, {once: true, passive: true})
     freshHome().then(async now => {
+      if (!now.page.rows.length && now.page.errors.length && now.page.errors.every(e => !e.expired && !e.at)) { if (mine === visit) toast("Your servers aren't answering, so this may be out of date"); return }
       const paint = JSON.stringify(now) !== was && await homePage(now)
       if (paint && mine === visit && !used && $("player").hidden) paint()
     }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Mizly isn't answering, so this may be out of date") })
@@ -493,6 +496,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async lib(server, id) {
     await wantHome()
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
+    if (!lib && home!.errors.some(e => !e.expired)) { home = null; throw failure("Couldn't reach the server", 502) }   // they are only out of reach, not gone
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const groups = sameName(myLibraries()), mine = groups.find(g => g.includes(lib)) ?? [lib]   // a hidden one still opens by its link
     const all = grid([]), more = el("button", {}, "Show more"), none = el("p", {role: "status", hidden: true}, "Nothing matches. Choose another genre, or show watched ones too."), key = lib.kind + " " + libraryName(lib), look: Look = looks.get(key) ?? {sort: "", genre: "", unseen: false}
@@ -1004,7 +1008,12 @@ function settingLines(all: Settings) {
 }
 
 // ---------- getting around
-const fail = (e: unknown) => e instanceof Failure && e.status === 401 ? login() : show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {onclick: route}, "Try again")))
+function fail(e: unknown) {
+  if (e instanceof Failure && e.status === 401) return login()
+  show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, away(e) ? "Couldn't reach the server" : reason(e)), el("button", {onclick: route}, "Try again")))
+  const mine = visit
+  if (away(e)) setTimeout(() => { if (mine === visit) void route() }, 1e4)   // it opens by itself once it can
+}
 const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: roomLink(hosting)}, icon("people"), "Back to your room")) }
 const calm = matchMedia("(prefers-reduced-motion: reduce)")
 // Shows in the menu which page this is.

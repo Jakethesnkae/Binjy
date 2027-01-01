@@ -13,15 +13,22 @@ say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
 start_mizly() { # with extra options for docker run
-  docker rm -f mizly >/dev/null 2>&1 || true
   install -d -o 1000 -g 1000 $FOLDER
   if [ -e $WEBSITE/.git ]; then GIT_TERMINAL_PROMPT=0 git -C $WEBSITE pull -q --ff-only || say "The newest homepage couldn't be fetched, so $HOMEPAGE stays as it was"; fi
   if [ -d $WEBSITE/site ]; then set -- -v $WEBSITE/site:/app/home:ro "$@"
   elif [ -n "$HOMEPAGE" ]; then say "$HOMEPAGE has no page yet: put it in $WEBSITE/site and run this again"; fi
   # Films and answers from strangers are read in there, so it can't take the whole machine or more rights than it has.
-  docker run -d --name mizly --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" mizly >/dev/null
-  for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
+  run_mizly mizly "$@" && return
+  docker logs --tail 15 mizly >&2 || true
+  if docker image inspect mizly:before >/dev/null 2>&1 && run_mizly mizly:before "$@"; then docker tag mizly:before mizly; die "the new version didn't start, so the one from before is back on. Nothing is lost. What it said is above"; fi
   die "Mizly didn't start. See: sudo docker logs mizly"
+}
+run_mizly() { # an image, and options. Waits until it answers
+  local image=$1; shift
+  docker rm -f mizly >/dev/null 2>&1 || true
+  docker run -d --name mizly --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" "$image" >/dev/null || return 1
+  for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
+  return 1
 }
 
 # ---------- next to MetaDB
@@ -143,6 +150,7 @@ main() {
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it
   commit=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/${MIZLY_REPO:-Mizlytv/Mizly}/commits/$REF" || true)
+  ! docker image inspect mizly >/dev/null 2>&1 || docker tag mizly mizly:before # in case the new one doesn't start
   docker build -t mizly -f deploy/Dockerfile --build-arg VERSION="$commit" "$REPO.git#${commit:-$REF}"
   if [ -e $METADB/docker-compose.yml ] && docker ps --format '{{.Names}}' | grep -qx metadb-nginx-1; then beside_metadb; start_mizly --network metadb_default
   else start_mizly; alone; fi

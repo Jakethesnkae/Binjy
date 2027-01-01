@@ -129,6 +129,9 @@ Add|Añadir|Ajouter|Hinzufügen|Adicionar
 Next|Siguiente|Suivant|Weiter|Avançar
 Later|Más tarde|Plus tard|Später|Mais tarde
 Try again|Reintentar|Réessayer|Nochmal versuchen|Tentar de novo
+Try now|Probar ahora|Réessayer maintenant|Jetzt versuchen|Tentar agora
+The storage is full, so this couldn't be saved|El almacenamiento está lleno y no se pudo guardar|Le stockage est plein, impossible d’enregistrer|Der Speicher ist voll, das wurde nicht gespeichert|O armazenamento está cheio e não foi possível salvar
+Connection lost. It goes on by itself once it's back|Sin conexión. Sigue solo en cuanto vuelva|Connexion perdue. La lecture reprend dès qu’elle revient|Verbindung weg. Es geht von selbst weiter, sobald sie wieder da ist|Conexão perdida. Continua sozinho quando ela voltar
 Start again|Empezar de nuevo|Recommencer|Neu anfangen|Começar de novo
 Checking…|Comprobando…|Vérification…|Wird geprüft…|Verificando…
 Adding…|Añadiendo…|Ajout…|Wird hinzugefügt…|Adicionando…
@@ -306,6 +309,7 @@ Turned off|Desactivado|Désactivé|Ausgeschaltet|Desligado
 Sign in again|Entrar de nuevo|Se reconnecter|Neu anmelden|Entrar de novo
 Session expired for {}|La sesión de {} caducó|La session de {} a expiré|Die Anmeldung bei {} ist abgelaufen|A sessão de {} expirou
 Mizly isn't answering, so this may be out of date|Mizly no responde, así que esto puede no estar al día|Mizly ne répond pas, ceci n’est donc peut-être pas à jour|Mizly antwortet nicht, das hier ist also vielleicht veraltet|O Mizly não responde, então isto pode estar desatualizado
+Your servers aren't answering, so this may be out of date|Tus servidores no responden, así que esto puede estar desactualizado|Vos serveurs ne répondent pas, ceci n’est peut-être pas à jour|Deine Server antworten nicht, das hier ist vielleicht nicht aktuell|Seus servidores não respondem, isto pode estar desatualizado
 {} isn't answering, so its titles are missing here|{} no responde, así que faltan sus títulos|{} ne répond pas, ses titres manquent donc ici|{} antwortet nicht, deshalb fehlen seine Titel hier|{} não responde, então faltam os títulos dele aqui
 {} couldn't play this, so it comes from {}|{} no pudo reproducirlo, así que viene de {}|{} n’a pas pu le lire, il vient donc de {}|{} konnte das nicht abspielen, also kommt es von {}|{} não conseguiu reproduzir, então vem de {}
 General|General|Général|Allgemein|Geral
@@ -512,6 +516,8 @@ On MDBList under Preferences, API|En MDBList, en Preferences, API|Sur MDBList, d
 Scan this with your phone, or open the address on any device and enter the code|Escanéalo con el teléfono, o abre la dirección en cualquier dispositivo e introduce el código|Scannez ceci avec votre téléphone, ou ouvrez l'adresse sur un appareil et entrez le code|Scanne das mit dem Handy, oder öffne die Adresse auf einem Gerät und gib den Code ein|Leia isto com o celular, ou abra o endereço em qualquer aparelho e digite o código
 Mizly goes on by itself once you've allowed it there|Mizly sigue solo cuando lo hayas permitido allí|Mizly continue tout seul dès que vous l'avez autorisé là-bas|Mizly macht von selbst weiter, sobald du es dort erlaubt hast|O Mizly continua sozinho assim que você permitir lá
 Use a key instead|Usar una clave|Utiliser une clé|Stattdessen einen Schlüssel nehmen|Usar uma chave
+Anime|Anime|Anime|Anime|Anime
+The code is copied. Paste it there|El código está copiado. Pégalo allí|Le code est copié. Collez-le là-bas|Der Code ist kopiert. Dort einfügen|O código foi copiado. Cole-o lá
 QR code|Código QR|Code QR|QR-Code|Código QR
 Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
 {} is connected|{} está conectado|{} est connecté|{} ist verbunden|{} está conectado

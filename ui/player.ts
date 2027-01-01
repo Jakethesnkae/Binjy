@@ -113,6 +113,7 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   staySmall ? staySmall = false : grow()
   pressed = performance.now()
   closePlayer(true)
+  playsOn = true
   watching = item ? {item, source} : null; trailer = !!source.extra
   if (item?.id !== timed) { timed = item?.id; late.sub = 0 }   // each file has its own
   if (item) askFinder(item.server)
@@ -130,6 +131,9 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
 }
 const FORMATS: Record<string, string> = {hevc: "H.265", h264: "10-bit H.264", av1: "AV1", vp9: "VP9", vc1: "VC-1", mpeg2video: "MPEG-2"}
 let toldCant = false
+let playsOn = true   // whether it plays again by itself once it's back: not if the person paused
+video.addEventListener("pause", () => { if (play && video.readyState && !video.error && !video.ended) playsOn = false })
+video.addEventListener("play", () => { playsOn = true })
 let failed = {key: "", at: 0}, own = false, playOwn = (_: Loading) => {}, useOwn = (_: boolean) => {}   // set by mpv.ts; own: the app's player has the picture now
 let starting = 0   // where the video that's still loading will start
 const whereNow = () => video.readyState ? video.currentTime : starting
@@ -154,9 +158,9 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   // What to do when it stops: the same once more, then around a connection that doesn't work, then a plain conversion that plays everywhere.
   const broken = (text: string, why: {route?: boolean} = {}) => {
     if (mine !== session || play !== p) return
-    const at = whereNow() || start, on = !video.paused || !!video.error || video.readyState < 1   // a failure pauses by itself
+    const at = whereNow() || start, on = own ? !video.paused || !!video.error || video.readyState < 1 : playsOn   // the apps' own players pause by themselves when something fails
     const key = JSON.stringify(source), before = failed.key === key && performance.now() - failed.at < 60000, went = video.readyState > 0
-    failed = {key, at: performance.now()}
+    failed = {key, at: performance.now()}; playsOn = on
     const aside = own && EXO && !went && !why.route
     const again = !aside && (went || own) && !before   // mpv opens nearly everything, so it gets a second try even if it never started
     const around = !again && !aside && direct && (!!why.route || !!plain)
@@ -201,6 +205,13 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   nightSound()
   pinger = setInterval(tell, 10000)
 }
+// A connection can die without a word, such as when changing from Wi-Fi to mobile data. The browser would wait forever.
+let still = {sign: "", since: 0}
+setInterval(() => {
+  const all = video.buffered, sign = `${session} ${video.currentTime} ${all.length && all.end(all.length - 1)}`, now = performance.now()
+  if (sign !== still.sign || !play || own || hls || video.paused || video.ended || video.readyState > 2) return void (still = {sign, since: now})
+  if (now - still.since > 15000) { still.since = now; play.broken?.("The video stopped loading. Go back and try again.", {route: true}) }
+}, 1000)
 // Lets go of the video but stays in the player.
 function unload() {
   const at = place()
@@ -315,7 +326,23 @@ video.addEventListener("ended", async () => {
 const playerFail = async (e: unknown) => {
   const mine = session, at = whereNow()
   if (watching && !room && !box.hidden && await nextCopy(watching.item, watching.source, at) || mine !== session) return
+  if (watching && !play && away(e)) return comeBack(watching.source, at)
   box.classList.remove("busy"); $("people").textContent = reason(e); wake()
+}
+/** The internet or the media server is gone. Keeps asking for a while, and then goes on from the same second. */
+function comeBack(source: Source, at: number, tries = 0) {
+  const mine = session
+  const go = () => {
+    clearTimeout(timer); removeEventListener("online", go)
+    if (mine !== session || play) return
+    reached.clear(); failed.key = ""   // what didn't work without a connection says nothing about the next one
+    begin(source, at).then(() => { if (mine !== session) return; $("people").textContent = ""; if (!room && playsOn) video.play().catch(() => {}) }, e => { if (mine === session) away(e) && !play ? comeBack(source, at, tries + 1) : void playerFail(e) })
+  }
+  const over = tries > 40   // about 20 minutes
+  const timer = over ? undefined : setTimeout(go, Math.min(30, 2 ** (tries + 1)) * 1000)
+  if (!over) addEventListener("online", go)
+  box.classList.toggle("busy", !over)
+  $("people").replaceChildren(over ? "Couldn't reach the server" : "Connection lost. It goes on by itself once it's back", el("button", {onclick: go}, "Try now")); wake()
 }
 $("close").onclick = () => room ? backToLobby() : closePlayer()
 addEventListener("pagehide", () => { leaveRoom(); closePlayer() })

@@ -1,7 +1,7 @@
 // Mizly's accounts, saved servers and settings. Better Auth handles signing in.
 // The Go server starts this and is the only thing that can reach it.
 import {createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, timingSafeEqual} from "node:crypto"
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from "node:fs"
+import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from "node:fs"
 import {createServer} from "node:http"
 import {join} from "node:path"
 import {DatabaseSync} from "node:sqlite"
@@ -15,12 +15,32 @@ import nodemailer from "nodemailer"
 const env = process.env
 const data = env.DATA_DIR || "data"
 mkdirSync(data, {recursive: true, mode: 0o700})
-const secretFile = join(data, "secret")
-if (!existsSync(secretFile)) writeFileSync(secretFile, randomBytes(32).toString("hex"), {mode: 0o600})
+const secretFile = join(data, "secret"), dbFile = join(data, "mizly.db")
+// A new key next to old accounts would lock everyone's servers away for good, so that has to be put right by a person.
+if (!existsSync(secretFile)) {
+  if (existsSync(dbFile)) throw new Error(`${secretFile} is missing. Put it back from the folder "backup" or your own copy. See Backup in docs/server.md`)
+  writeFileSync(secretFile, randomBytes(32).toString("hex"), {mode: 0o600})
+}
 const secret = readFileSync(secretFile, "utf8")
+if (secret.trim().length < 64) throw new Error(`${secretFile} is damaged. Put it back from the folder "backup" or your own copy. See Backup in docs/server.md`)
 
 // ---------- storage
-const db = new DatabaseSync(join(data, "mizly.db"))
+const hadAccounts = existsSync(dbFile), db = new DatabaseSync(dbFile)
+/** One copy a day of everything that can't be made again, the last seven. At the start it comes first, before a new version changes anything. */
+export function keepCopy(day = new Date().toISOString().slice(0, 10)) {
+  const folder = join(data, "backup"), file = join(folder, `mizly-${day}.db`)
+  if (existsSync(file)) return
+  try {
+    mkdirSync(folder, {recursive: true, mode: 0o700})
+    rmSync(file + ".new", {force: true})
+    db.prepare("VACUUM INTO ?").run(file + ".new")
+    copyFileSync(secretFile, join(folder, "secret"))
+    renameSync(file + ".new", file)   // only a whole one gets the name
+    for (const old of readdirSync(folder).filter(n => /^mizly-[\d-]+\.db$/.test(n)).sort().slice(0, -7)) rmSync(join(folder, old))
+  } catch (e) { console.error("Today's backup couldn't be made, so the older ones stay:", e.message) }
+}
+if (hadAccounts) keepCopy()
+setInterval(() => keepCopy(), 36e5).unref()
 db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS invite (id TEXT PRIMARY KEY, note TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS setting (name TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -135,8 +155,8 @@ const role = person => one("SELECT role FROM user WHERE id = ?", person)?.role
 const mayChange = (person, other) => ({owner: ["admin", "member"], admin: ["member"]})[role(person)]?.includes(role(other)) ?? false
 const people = () => ({
   people: all(`SELECT id, name, email, role, createdAt AS joined, (SELECT MAX(updatedAt) FROM session WHERE userId = user.id) AS seen,
-    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS servers,
-    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
+    (SELECT COUNT(*) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist', 'anilist')) AS servers,
+    (SELECT GROUP_CONCAT(DISTINCT type) FROM connection WHERE person = user.id AND type NOT IN ('seerr', 'plexaccount', 'sonarr', 'radarr', 'metadb', 'trakt', 'simkl', 'mdblist', 'anilist')) AS kinds FROM user ORDER BY role <> 'owner', role <> 'admin', createdAt`),
   invites: all("SELECT id, note FROM invite WHERE expires > ? AND role = 'member' ORDER BY expires", Date.now()),
 })
 const settings = person => {
@@ -144,7 +164,7 @@ const settings = person => {
   const google = setting("google"), m = setting("mail")
   return {open: open(), address: address(), fixed: !!env.PUBLIC_URL, services: Object.fromEntries(Object.entries(setting("services") ?? {}).map(([k, v]) => [k, v.id])), google: google && {id: google.id}, mail: m && {host: m.host, port: m.port, username: m.username, from: m.from}}
 }
-const SERVICES = ["trakt", "simkl", "mdblist", "discord"]   // where Mizly is known as an app
+const SERVICES = ["trakt", "simkl", "mdblist", "anilist", "discord"]   // where Mizly is known as an app
 const text = (v, max = 500) => typeof v === "string" ? v.trim().slice(0, max) : ""
 
 const internal = {

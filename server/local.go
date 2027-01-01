@@ -62,10 +62,10 @@ func openLocal(folder, key string) (*local, error) {
 	}
 	if len(raw) == 0 {
 		at := filepath.Join(folder, "key")
-		if raw, err = os.ReadFile(at); err != nil {
+		if raw, err = os.ReadFile(at); err != nil || len(raw) != 32 { // it was cut off while it was written
 			raw = make([]byte, 32)
 			rand.Read(raw)
-			if err := os.WriteFile(at, raw, 0o600); err != nil {
+			if err := replaceFile(at, raw); err != nil {
 				return nil, err
 			}
 		}

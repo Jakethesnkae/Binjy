@@ -55,11 +55,19 @@ func (a *App) serviceIDs(ctx context.Context) map[string]string {
 func (a *App) serviceRoutes(mux *http.ServeMux) {
 	if a.local == nil {
 		mux.Handle("GET /api/services", handler(func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.serviceIDs(r.Context()), nil }))
+		a.joinRoutes(mux)
 	}
 }
 
 // trackerToken gets a sign-in for a code, or a new one for an old one.
 func (a *App) trackerToken(ctx context.Context, kind string, with url.Values) (k trackerKey, err error) {
+	if kind == "anilist" {
+		if a.local == nil {
+			return a.joins.take(with.Get("device_code"))
+		}
+		err = fetch(ctx, anywhere, "POST", doorAt+"/api/join/token", nil, object{"secret": with.Get("device_code")}, &k)
+		return k, err
+	}
 	id := a.serviceIDs(ctx)[kind]
 	if kind == "trakt" { // the same steps, in its own words
 		if code := with.Get("device_code"); code != "" {
