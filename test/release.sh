@@ -1,13 +1,13 @@
 # Signs with made-up keys on a made-up GitHub, and updates a made-up server from that. Nobody has to be root: id is a stand-in.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")/.." && pwd) D=$(mktemp -d) H=http://127.0.0.1:8977 A=; mkdir -p "$D"/{bin,keys,known,hub/Mizly/{next,apps},hub/Mizly-desktop/v9.8.7,hub/Mizly-android/v1.2.3}
+ROOT=$(cd "$(dirname "$0")/.." && pwd) D=$(mktemp -d) H=http://127.0.0.1:8977 A=; mkdir -p "$D"/{bin,keys,known,hub/Mizly/{next,apps},hub/mizly-desktop/v9.8.7,hub/Mizly-android/v1.2.3}
 ok() { echo "ok  $*"; }; bad() { echo "BAD $*"; cat "$D/said" 2>/dev/null; exit 1; }
 printf '#!/bin/sh\necho 0\n' >"$D/bin/id"; chmod +x "$D/bin/id"; export PATH=$D/bin:$PATH
 # The stand-in for GitHub's own program. It knows what was built from which commit, and hands over the Windows key the way move-key.yml does
 cat >"$D/keys/gh-2.89.0" <<'S'
 #!/bin/bash
 case "$1 $2" in
-  "workflow run") [ "$5" = Mizlytv/Mizly-desktop ] || exit 1; KEY=$(cat ATHOME) CERTIFICATE=${11#certificate=}; echo "${9#id=}" >ATHOME.id; cd "$(dirname ATHOME)"; export KEY CERTIFICATE; bash -e LOCK; exit;;
+  "workflow run") [ "$5" = Mizlytv/mizly-desktop ] || exit 1; KEY=$(cat ATHOME) CERTIFICATE=${11#certificate=}; echo "${9#id=}" >ATHOME.id; cd "$(dirname ATHOME)"; export KEY CERTIFICATE; bash -e LOCK; exit;;
   "run list") echo 7; exit;;
   "run download") mkdir -p "$9" && cp "$(dirname ATHOME)/key.cms" "$9"; exit;;
 esac
@@ -63,7 +63,7 @@ release() { printf "%s\n" "$1" "$1" "$1" | setsid -w bash "$D/release" >"$D/said
 update() { bash "$D/update" >"$D/said" 2>&1; }
 
 echo ahead >"$D/hub/status"; build one
-W=$D/hub/Mizly-desktop/v9.8.7; printf 'a%.0s' {1..40} >"$W.commit"; echo app >"$W/Mizly-win-x64.exe"; sha=$(openssl dgst -sha512 -binary "$W/Mizly-win-x64.exe" | base64 -w0)
+W=$D/hub/mizly-desktop/v9.8.7; printf 'a%.0s' {1..40} >"$W.commit"; echo app >"$W/Mizly-win-x64.exe"; sha=$(openssl dgst -sha512 -binary "$W/Mizly-win-x64.exe" | base64 -w0)
 printf 'version: 9.8.7\nfiles:\n  - url: Mizly-win-x64.exe\n    sha512: %s\n    size: 4\npath: Mizly-win-x64.exe\nsha512: %s\n' "$sha" "$sha" >"$W/latest.yml"; built "$W"
 P=$D/hub/Mizly-android/v1.2.3; printf 'b%.0s' {1..40} >"$P.commit"; python3 - "$P" <<'P'
 import sys,zipfile
