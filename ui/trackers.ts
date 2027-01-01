@@ -32,10 +32,12 @@ async function joinTracker(t: Tracker) {
   if (!t.code) return onlyKey()
   let got: {key: string, code: string, url: string, link?: string}
   try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
-  const link = got.link ?? got.url
+  // Trakt and Simkl fill in a code that's in the address. For the others the button copies it.
+  const link = got.link && got.link !== got.url ? got.link : ["trakt", "simkl"].includes(t.type) ? `${got.url}/${got.code}` : got.url
+  const copy = () => { if (link === got.url) navigator.clipboard?.writeText(got.code).then(() => toast("The code is copied. Paste it there"), () => {}) }
   const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once you've allowed it there")
   show(top, el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
-    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [opensAt(link, `Open ${name}`)]), says)),
+    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [Object.assign(opensAt(link, `Open ${name}`), {onclick: copy})]), says)),
     ...(key ? [el("details", {className: "other"}, el("summary", {}, "Use a key instead"), ...withKey())] : []))
   for (const until = Date.now() + 14 * 60e3; Date.now() < until;) {
     await new Promise(ok => setTimeout(ok, 5000))
