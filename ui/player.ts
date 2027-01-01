@@ -488,6 +488,7 @@ async function change(tracks: Partial<Tracks> = {}) {
   const r = room, was = watching, still = video.paused && video.readyState > 0   // one that is still loading is about to play
   if (r?.is && !r.club) return openPlayer(r.is.title, {room: r.me.room}, roomPlace()).then(follow).catch(playerFail)
   if (!was) return
+  if (!r) rememberTracks(was.item, tracks)
   await openPlayer(titleOf(was.item), {...was.source, ...tracks}, r ? roomPlace() : whereNow(), was.item).catch(playerFail)
   if (still && !r) video.pause()
 }
