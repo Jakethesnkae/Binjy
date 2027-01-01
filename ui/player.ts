@@ -362,6 +362,7 @@ function toggle() {
   if (room) return roomToggle()
   if (upNext) return upNext.go()
   const go = video.paused
+  if (go && prefs.again && video.readyState) video.currentTime = Math.max(0, video.currentTime - prefs.again)
   go ? video.play().catch(() => {}) : video.pause()
   share({do: go ? "play" : "pause", at: video.currentTime})
 }
@@ -400,6 +401,8 @@ function draw() {
 function state() {
   const still = room ? !roomGoing() : video.paused
   label("toggle", still ? "play" : "pause", still ? "Play" : "Pause")
+  const text = prefs.pauseText && still && !room && video.readyState && !trailer && watching?.item.overview || ""
+  $("story").hidden = !text; $("story").textContent = text
   const silent = video.muted || !video.volume
   label("mute", silent ? "muted" : "sound", silent ? "Turn sound on" : "Turn sound off")
   volume.value = String(silent ? 0 : video.volume); volume.style.setProperty("--at", volume.value)
@@ -467,7 +470,7 @@ async function lookForSubs(lang?: string): Promise<void> {
   }
 }
 // ---------- without borders: the picture fills the screen, unless someone turns that off
-let borderless = store.get("borderless") !== "off", visible = 1   // visible: how much of the film's height is picture. Many wide films have black bars in the file itself
+let borderless = !/^(off|stretch)$/.test(store.get("borderless") ?? ""), visible = 1   // visible: how much of the film's height is picture. Many wide films have black bars in the file itself
 const canZoom = () => own ? !!OWN?.zoom : true
 /** How much bigger than whole the picture shows. If more than a third would be lost, such as on a phone held upright, only the bars in the file go. */
 function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth, H = box.clientHeight) {
@@ -478,12 +481,14 @@ function closer(w = video.videoWidth, h = video.videoHeight, W = box.clientWidth
 function fit() {
   const b = $("size"); b.hidden = !canZoom(); label("size", "wide", borderless ? "Show the whole picture" : "Fill the screen"); b.ariaPressed = String(borderless)
   if (own) { if (OWN?.zoom) OWN.set("zoom", closer()) }
+  else if (store.get("borderless") === "stretch") { video.style.objectFit = "fill"; video.style.transform = "" }
   else if (TV) video.style.objectFit = closer() > 1.001 ? "cover" : ""   // LG's screen saver comes on over a film that a page made bigger another way
-  else video.style.transform = closer() > 1.001 ? `scale(${closer()})` : ""
+  else { video.style.objectFit = ""; video.style.transform = closer() > 1.001 ? `scale(${closer()})` : "" }
 }
 for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
 new ResizeObserver(fit).observe(box)
-$("size").onclick = () => { borderless = !borderless; store.set("borderless", borderless ? "on" : "off"); fit(); toast(borderless ? "Fills the screen" : "Whole picture") }
+const shapeTo = (to: string) => { store.set("borderless", to); borderless = to === "on"; fit() }
+$("size").onclick = () => { shapeTo(borderless ? "off" : "on"); toast(borderless ? "Fills the screen" : "Whole picture") }
 
 const ACROSS = 40, DOWN = 180
 /** How much of the height is picture in a small gray copy of what's playing, or null if it doesn't show: a dark scene, or a logo on black. Bars end in a straight line, so there a whole row lights up at once. */
@@ -626,6 +631,17 @@ video.addEventListener("timeupdate", () => { if (!video.seeking && video.current
 seek.oninput = () => { dragging = true; draw(); peekAt(+seek.value); wake() }
 seek.onchange = () => { dragging = false; unpeek(); seekTo(+seek.value); seek.blur() }
 label("full", "full", "Full screen"); label("close", "back", "Back"); state()
+// The wheel does nothing unless someone chose something. One notch of a mouse is about 100, and a touchpad sends many small ones.
+let rolled = 0
+box.addEventListener("wheel", e => {
+  if (!prefs.wheel || mini || topSheet() || e.ctrlKey || talkBox.contains(e.target as Node)) return
+  e.preventDefault(); rolled += e.deltaMode ? e.deltaY * 33 : e.deltaY
+  if (Math.abs(rolled) < 60) return
+  const up = rolled < 0; rolled = 0
+  if (prefs.wheel === "skip") return up ? goAhead() : goBack()
+  const to = Math.min(1, Math.max(0, Math.round((video.muted ? 0 : video.volume) * 20 + (up ? 1 : -1)) / 20))
+  volume.value = String(to); volume.dispatchEvent(new Event("input"))
+}, {passive: false})
 $("toggle").onclick = toggle; $("rewind").onclick = goBack; $("forward").onclick = goAhead; $("mute").onclick = quietly; $("full").onclick = screen_
 // After a tap, let go of the button, so the space bar plays and pauses instead of pressing it again.
 box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); if (e.detail) (document.activeElement as HTMLElement | null)?.blur() })
