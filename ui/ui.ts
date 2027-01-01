@@ -110,13 +110,23 @@ function showPicture(img: HTMLImageElement, server: string, id: string, size = "
 const picture = (server: string, id: string, size = "") => { size = sharper(size); return `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}` }
 /** The same size with more in it, where the screen can show that: most phones, and large screens. An older app has only the usual ones. */
 function sharper(size: string) {
-  const dots = devicePixelRatio || 1, wide = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots : 0, tall = wide ? wide > 1300 : size === "card" || size === "still" ? dots >= 1.25 : !size && posterSize() * dots > 300
+  const dots = devicePixelRatio || 1, wide = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots : 0, tall = wide ? wide > 1300 : size === "card" || size === "still" ? dots >= 1.25 : !size && posterSize() * dots > 170
   if (!tall || !store.get("sharp") || (navigator as {connection?: {saveData?: boolean}}).connection?.saveData) return size
   return size + (wide > 1950 && innerWidth >= 1000 && +store.get("sharp")! > 2 ? "3" : "2")
 }
+const seen_ = new Set<string>()   // pictures that were on the screen before
+/** One that comes in for the first time fades in. One that was here already is there at once, also when the page is drawn again. */
+function softly(img: HTMLImageElement) {
+  if (seen_.has(img.src)) { img.decoding = "sync"; img.loading = "eager"; return img }
+  img.classList.add("coming")
+  const here = () => { seen_.add(img.src); img.classList.remove("coming") }
+  img.addEventListener("load", here)
+  img.addEventListener("error", () => img.classList.remove("coming"))
+  return img
+}
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
-  const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
+  const img = softly(showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size))
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
   return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, el("i", {}, i.sharp), ...(i.sound ? [el("i", {}, i.sound)] : []))] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
@@ -192,7 +202,7 @@ function tint(img?: HTMLImageElement) {
 async function scene(i: Card) {
   for (const size of ["wide", ""]) {
     const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})   // through Mizly: a page may only read the colors of its own pictures
-    try { await img.decode(); return img } catch {}
+    try { await img.decode(); if (main.querySelector<HTMLImageElement>(".scene")?.src === img.src) img.classList.add("still"); return img } catch {}   // it is there already, so it doesn't come in once more when the page is drawn again
   }
 }
 // The last picture and title that were shown, for when the same page is drawn again with everything on it.
