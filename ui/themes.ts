@@ -34,7 +34,7 @@ function wearTheme(id?: string) {
 }
 // ---------- less blue light
 const WARM_WHEN: [string, string][] = [["", "Off"], ["evening", "8 PM to 6 AM"], ["on", "Always"]]
-const WARMTHS: Record<number, [string, string]> = {1: ["Mild", "#ffe4c4"], 2: ["Warm", "#ffcb94"], 3: ["Very warm", "#ffab5e"]}
+const WARMTHS: Record<number, [string, string]> = {1: ["Mild", "#fff0de"], 2: ["Warm", "#ffe3c6"], 3: ["Very warm", "#ffd2a3"]}
 function wearWarm() {
   const hour = new Date().getHours(), on = prefs.warm === "on" || prefs.warm === "evening" && (hour >= 20 || hour < 6), root = document.documentElement
   if (on) { root.style.setProperty("--warm", WARMTHS[prefs.warmth ?? 2][1]); root.dataset.warm = "" } else delete root.dataset.warm

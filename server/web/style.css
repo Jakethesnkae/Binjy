@@ -219,7 +219,7 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 [data-sky] #find::before{background:linear-gradient(color-mix(in srgb,var(--ground) 88%,transparent) 60%,transparent)}
 @media(min-width:700px){[data-sky] #side{background:color-mix(in srgb,var(--rail) 60%,transparent)}[data-sky] .hero::after{background:linear-gradient(90deg,color-mix(in srgb,var(--ground) 72%,transparent),transparent 62%)}}
 /* Less blue light: a warm sheet over everything. Dialogs lie above every sheet, so they get a filter. In apps whose own player is behind the page a sheet would only make films pale. */
-[data-warm]::after,[data-warm] #player:fullscreen::after{content:"";position:fixed;z-index:99;inset:0;background:var(--warm);mix-blend-mode:multiply;pointer-events:none}[data-warm] dialog{filter:sepia(.3) saturate(1.15) hue-rotate(-8deg)}
+[data-warm]::after,[data-warm] #player:fullscreen::after{content:"";position:fixed;z-index:99;inset:0;background:var(--warm);mix-blend-mode:multiply;pointer-events:none}[data-warm] dialog{filter:sepia(.2)}
 [data-warm][data-own]:has(body.watching)::after,[data-warm][data-own].tucked::after,[data-warm][data-own] #player::after{display:none}
 /* signing in to a server that was found at home */
 .meet{display:grid;justify-items:center;gap:1.4rem;max-width:34rem;margin:clamp(1rem,7vh,4rem) auto 0;text-align:center}.meet>*{margin:0}.meet .avatar{width:84px;height:84px;font-size:2.1rem}.meet h2{font-size:1.7rem}.meet>p{color:#cfcfcf}.meet .form{width:min(22rem,100%);text-align:start}.meet .faces .badge{display:grid;place-items:center;width:84px;height:84px;border-radius:50%}
