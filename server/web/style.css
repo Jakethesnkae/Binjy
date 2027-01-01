@@ -329,7 +329,7 @@ main{padding-bottom:calc(7.5rem + var(--low))}section>.head h2{font-size:1.38rem
 .strips .look label input{position:absolute;opacity:0;pointer-events:none}.strips .look label:has(input:checked){background:var(--main);color:var(--on)}.strips .look label:has(input:focus-visible){outline:3px solid #fff;outline-offset:3px}.strips svg{width:18px;height:18px}.strips+.grid{margin-top:0}
 @media(max-width:699px){.strips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:.9rem calc(var(--pad)*-1) 1.2rem;padding:3px var(--pad)}.strips :is(.set,label,button,a){flex:none}}
 .by+.by{margin-top:.15rem}
-.sharp{position:absolute;z-index:1;left:8px;top:8px;padding:.18rem .5rem;border-radius:calc(99px*var(--round));background:rgb(0 0 0/.55);box-shadow:inset 0 0 0 1px rgb(255 255 255/.16);color:#fff;font-size:.66rem;font-weight:640;line-height:1.3;letter-spacing:.02em}
+.sharp{position:absolute;z-index:1;left:7px;top:7px;display:grid;justify-items:start;gap:3px}.sharp i{position:static!important;height:auto!important;max-width:none!important;padding:.16rem .48rem;border-radius:calc(99px*var(--round))!important;background:rgb(0 0 0/.58)!important;box-shadow:inset 0 0 0 1px rgb(255 255 255/.16)!important;color:#fff;font-size:.64rem;font-style:normal;font-weight:640;line-height:1.3;letter-spacing:.02em}
 .by b{font-weight:560;color:#dcdce0}.beside,.tagline,.spec,.explore,.letters{display:none}.go-now{display:none}
 /* Pointing at a poster offers to play it right away. */
 @media(hover:hover){.card:hover .go-now{display:grid;position:absolute;z-index:1;left:50%;top:50%;translate:-50% -50%;place-items:center;width:46px;min-height:46px;padding:0;background:#fff;color:#000;box-shadow:0 4px 20px rgb(0 0 0/.5)}.go-now svg{width:20px;height:20px}.go-now:hover{background:#fff!important;scale:1.08}}
@@ -353,3 +353,15 @@ main{padding-bottom:calc(7.5rem + var(--low))}section>.head h2{font-size:1.38rem
 }
 .many{align-self:center;margin-left:.4rem;color:var(--dim);font-size:.92rem;white-space:nowrap}
 @media(max-width:699px){.wrote{display:none}}
+.still{animation:none!important;transition:none!important}.tools em{display:none;font-style:normal;font-weight:560}
+@media(max-width:699px){
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--poster)*.7),45%),1fr));gap:1.3rem 10px}.grid .card b{font-size:.88rem}
+[data-way=in]::view-transition-new(root){animation:come .3s cubic-bezier(.2,.8,.2,1) both}[data-way=in]::view-transition-old(root){animation:dim .3s both}
+[data-way=back]::view-transition-old(root){z-index:1;animation:leave .24s cubic-bezier(.4,0,.8,.4) both}[data-way=back]::view-transition-new(root){animation:none}
+@keyframes come{from{translate:100%}}@keyframes dim{to{translate:-12%;filter:brightness(.5)}}@keyframes leave{to{translate:100%}}
+}
+/* The player on a phone held sideways: the time above the line, and what's chosen most as three pills below it. */
+@media(max-height:480px){
+.foot{display:flex;flex-direction:column}.under{display:contents}.info{order:1;max-width:none;padding:0 9px}#time{justify-content:space-between;width:100%;font-size:.9rem}#line{order:2}.tools{order:3;flex:none;gap:.45rem}
+.tools :is(#audio,#subs,#more){min-height:42px;padding:0 1rem;background:rgb(255 255 255/.13);box-shadow:inset 0 0 0 1px rgb(255 255 255/.12)}.tools :is(#audio,#subs,#more){order:1}.tools em{display:block}.tools :is(#audio,#subs,#more) svg{width:19px;height:19px}.tools :is(#audio,#subs,#more) span{display:none}
+}

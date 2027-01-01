@@ -66,6 +66,7 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
     const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots, .go-now")); old.replaceWith(next)
   }
   const open = () => { clearTimeout(timer); if (!document.querySelector("dialog[open]")) titleMenu(i, {done, resumable: resumable()}) }
+  a.addEventListener("click", () => { clicked = i })
   a.addEventListener("contextmenu", e => { e.preventDefault(); open() })
   // iPhones have no event for holding something.
   a.addEventListener("touchstart", () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; open() }, 600) }, {passive: true})

@@ -122,6 +122,7 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
     if (prefs.keepSpeed) setSpeed(prefs.speed ?? 1)
     if (prefs.sleep && sleepAt === null) sleepAt = Date.now() + prefs.sleep * 6e4
   }
+  if (box.hidden && !mini && OWN && APP && !TV && prefs.sideways !== false && innerWidth < innerHeight) void box.requestFullscreen().catch(() => {})   // the phone turns by itself
   box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
@@ -547,7 +548,7 @@ const MENUS: Record<"audio" | "subs" | "chapters" | "quality" | "more", () => vo
 const QUALITIES: Record<number, string> = {0: "Original file, no conversion", 8000: "1080p, 8 Mbps", 4000: "720p, 4 Mbps", 1500: "480p, 1.5 Mbps"}
 /** Shows what is chosen now, and leaves out what this title doesn't have. */
 function dressBar() {
-  const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
+  const tool = (id: keyof typeof MENUS, name: Icon, about: string, text?: string, off = false) => { const b = $(id) as HTMLButtonElement; b.replaceChildren(icon(name), ...(text ? [el("span", {}, text)] : []), ...(["audio", "subs", "more"].includes(id) ? [el("em", {}, id === "more" ? "Playback" : about)] : [])); b.ariaLabel = b.title = text ? `${about}: ${text}` : about; b.hidden = off; b.onclick = MENUS[id] }
   const i = watching?.item, chapters = chaptersNow()
   tool("audio", "activity", "Audio", heardNow()?.label, !i || !i.audio.length)
   tool("subs", "words", "Subtitles", readNow()?.label ?? "Off", !i || !i.subs.length && !finders.has(i.server))

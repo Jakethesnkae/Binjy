@@ -105,7 +105,7 @@ const picture = (server: string, id: string, size = "") => `/poster?server=${ser
 function art(i: Card, size = "", id = i.poster) {
   const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
-  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, i.sharp)] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
+  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, el("i", {}, i.sharp), ...(i.sound ? [el("i", {}, i.sound)] : []))] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
 const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName)), i, i => art(i))
 const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
@@ -182,9 +182,13 @@ async function scene(i: Card) {
     try { await img.decode(); return img } catch {}
   }
 }
+// The last picture and title that were shown, for when the same page is drawn again with everything on it.
+let sceneOf: {at: string, img: HTMLImageElement} | null = null, logoOf: {at: string, img: HTMLImageElement} | null = null
 function titled(i: Card) {
-  const h = el("h1", {}, i.title), logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
-  logo.onload = () => h.replaceChildren(logo)
+  const h = el("h1", {}, i.title), at = i.server + "/" + i.poster
+  if (logoOf?.at === at) { const again = logoOf.img.cloneNode() as HTMLImageElement; again.classList.add("still"); h.replaceChildren(again); return h }
+  const logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
+  logo.onload = () => { h.replaceChildren(logo); logoOf = {at, img: logo} }
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
@@ -203,7 +207,9 @@ const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, title
   ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
-  scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
+  const at = i.server + "/" + i.poster
+  if (sceneOf?.at === at) { sceneOf.img.classList.add("still"); box.prepend(sceneOf.img); tint(sceneOf.img) }
+  else scene(i).then(img => { if (img) sceneOf = {at, img}; if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
   return box
 }
 // The top of the home page: the first few titles, one at a time.
@@ -494,6 +500,49 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
   addEventListener("keydown", e => { if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !(e.target as Element).matches("input, select, textarea") && ($("player").hidden || mini) && !document.querySelector("dialog[open]") && field.checkVisibility()) { e.preventDefault(); field.focus(); field.select() } })
 }
 type Page = (() => void) | void
+let clicked: Card | null = null   // the poster that leads to the page that is opening
+async function titlePage(server: string, id: string, season?: string): Promise<() => void> {
+  const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
+  if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
+  let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
+  const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
+  const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
+  // The one after the last they saw, or that one itself if they stopped in it.
+  const play = el("button", {type: "button", className: "main"}), dressPlay = () => {
+    const all = [...seasons].filter(([n]) => n !== 0).flatMap(([, e]) => e), last = all.findLastIndex(e => e.seen || e.percent), e = (all[last]?.seen ? all[last + 1] : all[last]) ?? all[0]
+    play.hidden = !e; if (!e) return
+    play.replaceChildren(icon("play"), `${e.percent && !e.seen ? "Resume" : "Play"} S${e.season ?? "?"}, E${e.episode ?? "?"}`)
+    play.onclick = () => getItem(e.server, e.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+  }
+  const open = (n: number | null) => {
+    on = n
+    for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
+    list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
+      const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
+      return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
+    }))
+    dressSeason()
+  }
+  // A season is watched on every server that has it.
+  const dressSeason = () => {
+    dressPlay()
+    const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
+    whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
+    whole.onclick = async () => {
+      whole.disabled = true
+      if (await marked({...i, ...parts[0], also: parts.slice(1)}, seen ? "unwatched" : "watched")) { for (const e of all) { e.seen = !seen; e.percent = 0 }; if (on === n) open(n) }
+      whole.disabled = false
+    }
+  }
+  onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
+  const fill = (episodes: ReturnType<typeof allEpisodes>) => {
+    seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
+    tabs.replaceChildren(...[...seasons.keys()].map(n => { const b = el("button", {onclick: () => open(n)}, name(n)); b.dataset.n = String(n); return b }))
+  }
+  fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
+  copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
+  return () => { here(); show(hero(i, el("div", {className: "acts"}, play), row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
+}
 const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async ""() {
     me = (await api<{user: User} | null>("/api/auth/get-session"))?.user
@@ -584,47 +633,17 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => show(bar("Playing on your servers", "#/admin"), ...problems(d.errors), d.items.length ? el("div", {className: "watching"}, ...d.items.map(p => el("article", {}, art(p, "card"),
       el("div", {}, el("b", {}, p.title), facts(p.code, p.sub), el("p", {className: "who"}, avatar(p.user || "?"), [p.user, p.paused ? "paused" : "watching"].filter(Boolean).join(" "), el("small", {}, [p.device, p.serverName].filter(Boolean).join(", "))))))) : el("p", {}, "Nobody is watching right now."))
   },
+  // What the poster already told shows at once, and the rest comes when the server has answered.
   async item(server, id, season) {
-    const i = await bestCopy(server, id), here = () => { if (i.server !== server || i.id !== id) history.replaceState(null, "", itemLink(i)) }
-    if (i.kind !== "show") return () => { here(); show(hero(i, ...controls(i, true)), ...castRow(i), extrasRow(i), likeRow(i)) }
-    let seasons = new Map<number | null, ReturnType<typeof allEpisodes>>(), on: number | null = null, others: Item[] = []
-    const name = (n: number | null) => n === 0 ? "Specials" : `Season ${n ?? "?"}`
-    const list = el("ol", {className: "eps"}), tabs = el("div", {className: "tabs"}), whole = el("button"), {row, dress} = titleTools(i)
-    // The one after the last they saw, or that one itself if they stopped in it.
-    const play = el("button", {type: "button", className: "main"}), dressPlay = () => {
-      const all = [...seasons].filter(([n]) => n !== 0).flatMap(([, e]) => e), last = all.findLastIndex(e => e.seen || e.percent), e = (all[last]?.seen ? all[last + 1] : all[last]) ?? all[0]
-      play.hidden = !e; if (!e) return
-      play.replaceChildren(icon("play"), `${e.percent && !e.seen ? "Resume" : "Play"} S${e.season ?? "?"}, E${e.episode ?? "?"}`)
-      play.onclick = () => getItem(e.server, e.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+    const real = titlePage(server, id, season), c = clicked
+    clicked = null; real.catch(() => {})
+    const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 80, null))]) : await real
+    if (soon || !c) return soon ?? undefined
+    const mine = visit, i = {...c, overview: "", resume: 0, length: 0, rated: "", episodes: [], audio: [], subs: [], year: 0, chapters: [], marks: []} as Item
+    return () => {
+      show(hero(i, el("div", {className: "acts"}, el("button", {type: "button", className: "main", disabled: true}, icon("play"), "Loading"))))
+      real.then(draw => { if (mine === visit) draw() }, e => { if (mine === visit) fail(e) })
     }
-    const open = (n: number | null) => {
-      on = n
-      for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
-      list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
-        const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
-        return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
-      }))
-      dressSeason()
-    }
-    // A season is watched on every server that has it.
-    const dressSeason = () => {
-      dressPlay()
-      const n = on, all = seasons.get(n) ?? [], seen = all.length > 0 && all.every(e => e.seen), parts = [i, ...others].flatMap(o => [...new Set(o.episodes.filter(e => e.season === n && e.seasonId).map(e => e.seasonId!))].map(id => ({server: o.server, id, serverName: o.serverName})))
-      whole.replaceChildren(icon(seen ? "unseen" : "check"), `Mark ${n === 0 ? "specials" : "season"} as ${seen ? "unwatched" : "watched"}`); whole.hidden = !parts.length
-      whole.onclick = async () => {
-        whole.disabled = true
-        if (await marked({...i, ...parts[0], also: parts.slice(1)}, seen ? "unwatched" : "watched")) { for (const e of all) { e.seen = !seen; e.percent = 0 }; if (on === n) open(n) }
-        whole.disabled = false
-      }
-    }
-    onMarked = (id, seen) => { if (id !== i.id) return; i.seen = seen; dress(); for (const e of [...seasons.values()].flat()) { e.seen = seen; e.percent = 0 }; open(on) }
-    const fill = (episodes: ReturnType<typeof allEpisodes>) => {
-      seasons = new Map(); for (const e of episodes) seasons.set(e.season, [...seasons.get(e.season) ?? [], e])
-      tabs.replaceChildren(...[...seasons.keys()].map(n => { const b = el("button", {onclick: () => open(n)}, name(n)); b.dataset.n = String(n); return b }))
-    }
-    fill(allEpisodes(i, [])); open(season && seasons.has(+season) ? +season : [...seasons.keys()].find(n => n !== 0) ?? 0)
-    copiesOf(i).then(found => { others = found; dressSeason(); const all = allEpisodes(i, others); if (all.length > i.episodes.length) { fill(all); open(seasons.has(on) ? on : [...seasons.keys()].find(n => n !== 0) ?? 0) } })
-    return () => { here(); show(hero(i, el("div", {className: "acts"}, play), row), tabs, el("div", {className: "acts"}, whole, ...keepSeason(i.title, () => seasons.get(on) ?? [])), list, ...castRow(i), extrasRow(i), likeRow(i)) }
   },
   settings: name => me?.kids ? kidsPage() : (SETTINGS[name] ?? SETTINGS.menu)(),
   connect(kind, key) {
@@ -993,7 +1012,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
     option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
     option("Subtitles", "Used when available", choose("subs", [["", "Server default"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
+    ...(APP && OWN && !TV ? [option("Turn sideways when playing", "", flip("sideways", true))] : []), shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
       el("h2", {}, "Skipping"), group(
         option("Back", "For the button, the arrow key and double tap", number("back", 10, SKIPS.map(n => [n, `${n} seconds`]))),
         option("Forward", "For the button and the arrow key. Double tap skips 10 seconds unless you change this", number("ahead", 30, SKIPS.map(n => [n, `${n} seconds`]))),
@@ -1124,6 +1143,7 @@ async function route() {
       scrollTo(0, back ? trail.at(-1)!.y : 0); main.scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
+    document.documentElement.dataset.way = name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
     "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }

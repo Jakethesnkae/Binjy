@@ -191,6 +191,7 @@ type Card struct {
 	Order      string `json:"order,omitempty"` // what a library was sorted by, so the page can put several servers' lists together
 	// IDs are what public film databases call it, like "tmdb:603". Two servers that agree on one have the same title.
 	IDs   []string `json:"ids,omitempty"`
+	Sound string   `json:"sound,omitempty"` // "EAC3", "DTS". Only Plex says it in lists
 	Sharp string   `json:"sharp,omitempty"` // "4K", "1080p" and so on. Lists have no more about the file than its size
 	// rated is for kids mode.
 	rated string
@@ -843,7 +844,10 @@ func plexCard(m plexItem) Card {
 	c.Percent, c.Library, c.rated = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String(), m.ContentRating
 	c.Seen = m.ViewCount > 0
 	if len(m.Media) > 0 {
-		c.Sharp = sharp(m.Media[0].Width, m.Media[0].Height)
+		c.Sharp, c.Sound = sharp(m.Media[0].Width, m.Media[0].Height), strings.ToUpper(strings.TrimSuffix(m.Media[0].AudioCodec, "-ma"))
+		if c.Sound == "DCA" {
+			c.Sound = "DTS"
+		}
 	}
 	if m.Type == "show" {
 		c.Seen = m.LeafCount > 0 && m.ViewedLeafCount >= m.LeafCount

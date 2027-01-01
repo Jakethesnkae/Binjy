@@ -2,7 +2,7 @@
 
 type Kind = "movie" | "show" | "episode"
 type ServerType = "plex" | "jellyfin" | "emby" | "silo"
-type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, order?: string, sharp?: string, server: string, serverName: string,
+type Card = {id: string, kind: Kind, title: string, sub: string, code: string, percent: number, seen?: boolean, poster: string, library?: string, order?: string, sharp?: string, sound?: string, server: string, serverName: string,
   ids?: string[], also?: {server: string, id: string, serverName: string}[]}   // also: the other servers that have it
 type Track = {id: string, lang: string, label: string, default: boolean, also?: boolean}   // also: subtitles that can show as a second language
 type Episode = {id: string, season: number | null, episode: number | null, title: string, seasonId?: string, seen?: boolean, percent?: number}
@@ -19,7 +19,7 @@ type Watching = Card & {user: string, device: string, paused: boolean}
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean, saver?: boolean, lang?: string, warm?: string, warmth?: number,
   back?: number, ahead?: number, rewind?: number, nextIn?: number, skipCredits?: boolean, sleep?: number, keepSpeed?: boolean, speed?: number, style?: string, welcomed?: boolean,
-  nav?: string, navLook?: string, navNames?: boolean, navOff?: string[], surprise?: boolean, rows?: string, hero?: boolean, again?: number, pauseText?: boolean, wheel?: string, names?: boolean, labels?: boolean, searchTab?: boolean, scene?: string, text?: number}   // nextIn: seconds until the next episode, -1 for never; sleep: minutes
+  nav?: string, navLook?: string, navNames?: boolean, navOff?: string[], surprise?: boolean, rows?: string, hero?: boolean, again?: number, pauseText?: boolean, wheel?: string, names?: boolean, sideways?: boolean, labels?: boolean, searchTab?: boolean, scene?: string, text?: number}   // nextIn: seconds until the next episode, -1 for never; sleep: minutes
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean, kids?: number}   // kids: up to which age, in a child's profile
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}

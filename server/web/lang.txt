@@ -615,3 +615,5 @@ Quality on posters|Calidad en los carteles|Qualité sur les affiches|Qualität a
 Such as 4K, in the corner|Como 4K, en la esquina|Comme 4K, dans le coin|Zum Beispiel 4K, in der Ecke|Como 4K, no canto
 Explore all|Ver todo|Tout voir|Alle ansehen|Ver tudo
 Written by |Escrita por |Écrit par |Drehbuch: |Escrito por 
+Loading|Cargando|Chargement|Lädt|Carregando
+Turn sideways when playing|Girar al reproducir|Pivoter pendant la lecture|Beim Abspielen quer drehen|Girar ao reproduzir
