@@ -359,6 +359,19 @@ Rows|Filas|Rangées|Reihen|Fileiras
 Continue Watching always has wide ones|Seguir viendo siempre tiene anchas|Reprendre a toujours les larges|Weiterschauen hat immer breite|Continuar assistindo sempre tem largas
 Posters|Pósteres|Affiches|Poster|Pôsteres
 Wide pictures|Imágenes anchas|Images larges|Breite Bilder|Imagens largas
+Titles and text|Títulos y texto|Titres et texte|Titel und Text|Títulos e texto
+How large the text is, and how a title's page looks|Tamaño del texto y aspecto de la página de un título|Taille du texte et allure de la page d’un titre|Wie groß der Text ist und wie die Seite eines Titels aussieht|Tamanho do texto e a aparência da página de um título
+Text size|Tamaño del texto|Taille du texte|Textgröße|Tamanho do texto
+Everywhere except in films|En todas partes menos en las películas|Partout sauf dans les films|Überall außer in Filmen|Em todo lugar, menos nos filmes
+Smaller|Más pequeño|Plus petit|Kleiner|Menor
+Larger|Más grande|Plus grand|Größer|Maior
+Largest|El más grande|Le plus grand|Am größten|O maior
+Names under posters|Nombres bajo los pósteres|Noms sous les affiches|Namen unter den Postern|Nomes sob os pôsteres
+Picture on a title's page|Imagen en la página de un título|Image sur la page d’un titre|Bild auf der Seite eines Titels|Imagem na página de um título
+Title page|Página del título|Page d’un titre|Titelseite|Página do título
+Library|Biblioteca|Bibliothèque|Mediathek|Biblioteca
+Player|Reproductor|Lecteur|Player|Player
+Preview|Vista previa|Aperçu|Vorschau|Prévia
 You're connected|Ya tienes conexión|Vous êtes connecté|Du bist verbunden|Você está conectado
 You can change all of it later in Settings.|Puedes cambiarlo todo después en Ajustes.|Vous pourrez tout changer plus tard dans les Réglages.|Du kannst alles später in den Einstellungen ändern.|Você pode mudar tudo depois em Configurações.
 Use the default settings|Usar los ajustes normales|Garder les réglages par défaut|Standardeinstellungen nehmen|Usar as configurações padrão

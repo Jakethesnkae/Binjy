@@ -487,7 +487,7 @@ function fit() {
 }
 for (const e of ["loadedmetadata", "resize"]) video.addEventListener(e, fit)
 new ResizeObserver(fit).observe(box)
-const shapeTo = (to: string) => { store.set("borderless", to); borderless = to === "on"; fit() }
+const shapeTo = (to: string) => { store.set("borderless", to); borderless = to === "on"; fit(); dispatchEvent(new Event("liked")) }
 $("size").onclick = () => { shapeTo(borderless ? "off" : "on"); toast(borderless ? "Fills the screen" : "Whole picture") }
 
 const ACROSS = 40, DOWN = 180

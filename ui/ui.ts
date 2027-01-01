@@ -934,7 +934,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
   },
   appearance: () => () => show(bar("Appearance", "#/settings"), group(
     line({title: "Theme and style", sub: [(themeOf(prefs.theme) ?? THEMES.charcoal).name, STYLES[prefs.style ?? "soft"]].filter(Boolean).join(", "), href: "#/settings/themes"}),
-    line({title: "Menu", sub: "Where it is, how it looks, and which buttons it has", href: "#/settings/buttons"}), line({title: "Home page", sub: "The big picture, and posters or wide pictures", href: "#/settings/home"}),
+    line({title: "Menu", sub: "Where it is, how it looks, and which buttons it has", href: "#/settings/buttons"}), line({title: "Home page", sub: "The big picture, and posters or wide pictures", href: "#/settings/home"}), line({title: "Titles and text", sub: "How large the text is, and how a title's page looks", href: "#/settings/titles"}),
     line({title: "Make Mizly yours", sub: "Colors, style, Home and watching, one step at a time", href: "#/welcome"}),
     ...warmOptions(),
     option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "As on this device"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
