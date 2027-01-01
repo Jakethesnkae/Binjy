@@ -1478,6 +1478,37 @@ func TestNear(t *testing.T) {
 	w.call("", 401, "/api/connect/near", found)
 }
 
+// A server whose router gave it another address is found again without starting Mizly anew, and one that doesn't answer keeps the address it had.
+func TestMoved(t *testing.T) {
+	at, off := "http://192.168.1.20:8096", false
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if off {
+			w.WriteHeader(503)
+			return
+		}
+		json.NewEncoder(w).Encode(object{"Id": "moving", "LocalAddress": at})
+	}))
+	defer s.Close()
+	c, was := &Connection{Type: "jellyfin", URL: s.URL, Own: true, Trusted: true}, aboutLasts
+	defer func() { aboutLasts = was }()
+	tried := func() []string { return c.near(t.Context())["tried"].([]string) }
+	if got := tried(); !slices.Contains(got, at) {
+		t.Fatal(got)
+	}
+	at = "http://192.168.1.99:8096"
+	if got := tried(); slices.Contains(got, at) {
+		t.Error("it asks every time")
+	}
+	aboutLasts = 0
+	if got := tried(); !slices.Contains(got, at) {
+		t.Error("it still looks at the old address: ", got)
+	}
+	off = true
+	if got := tried(); !slices.Contains(got, at) {
+		t.Error("it forgot the address: ", got)
+	}
+}
+
 // The Windows app's own player gets the untouched file, and hears which tracks inside it to take.
 func TestEverything(t *testing.T) {
 	w := newWorld(t)

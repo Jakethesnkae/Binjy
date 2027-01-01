@@ -357,8 +357,10 @@ func (h *Hub) StartOwn(ctx context.Context, a Adapter, w Want) (object, error) {
 	return answer, nil
 }
 
-// abouts holds what each server said about itself, by address, because that hardly ever changes.
+// abouts holds what each server said about itself, by address, because that hardly ever changes. It does when a router gives out new addresses, so it's asked again after a while.
 var abouts sync.Map
+
+var aboutLasts = 15 * time.Minute
 
 // near is what an app needs to get this play inside the home: which server to look for, where it may be, and what to ask it.
 // Like direct it holds the person's own sign-in. The app only uses it once a server with this id has answered there.
@@ -376,24 +378,29 @@ func (c *Connection) near(ctx context.Context) object {
 		return nil
 	}
 	type about struct {
-		id string
-		at []string
+		id    string
+		at    []string
+		asked time.Time
 	}
 	known, ok := abouts.Load(c.URL)
-	if !ok {
+	said, _ := known.(about)
+	if !ok || time.Since(said.asked) > aboutLasts {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		id, at := c.about(ctx)
-		if id == "" {
+		if id == "" && !ok {
 			return nil
 		}
-		if _, inside := c.home(); inside != "" {
-			at = append(at, inside)
-		}
-		known = about{id, append(at, c.URL)}
-		abouts.Store(c.URL, known)
+		if id != "" {
+			if _, inside := c.home(); inside != "" {
+				at = append(at, inside)
+			}
+			said.id, said.at = id, append(at, c.URL)
+		} // without an answer, what it said before has to do
+		said.asked = time.Now()
+		abouts.Store(c.URL, said)
 	}
-	return object{"type": c.Type, "id": known.(about).id, "tried": slices.Concat(c.Home, known.(about).at)}
+	return object{"type": c.Type, "id": said.id, "tried": slices.Concat(c.Home, said.at)}
 }
 
 // signed is this play's path on the media server, with the sign-in.
