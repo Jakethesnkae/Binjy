@@ -189,7 +189,8 @@ type Card struct {
 	ServerName string `json:"serverName"`
 	Order      string `json:"order,omitempty"` // what a library was sorted by, so the page can put several servers' lists together
 	// IDs are what public film databases call it, like "tmdb:603". Two servers that agree on one have the same title.
-	IDs []string `json:"ids,omitempty"`
+	IDs   []string `json:"ids,omitempty"`
+	Sharp string   `json:"sharp,omitempty"` // "4K", "1080p" and so on. Lists have no more about the file than its size
 	// rated is for kids mode.
 	rated string
 }
@@ -829,6 +830,9 @@ func plexCard(m plexItem) Card {
 	}
 	c.Percent, c.Library, c.rated = percent(m.ViewOffset, m.Duration), m.LibrarySectionID.String(), m.ContentRating
 	c.Seen = m.ViewCount > 0
+	if len(m.Media) > 0 {
+		c.Sharp = sharp(m.Media[0].Width, m.Media[0].Height)
+	}
 	if m.Type == "show" {
 		c.Seen = m.LeafCount > 0 && m.ViewedLeafCount >= m.LeafCount
 	}
@@ -1391,6 +1395,7 @@ type embyItem struct {
 	LocalTrailerCount              int
 	RemoteTrailers                 []struct{ URL string }
 	ParentIndexNumber, IndexNumber *int
+	Width, Height                  int
 	RunTimeTicks                   float64
 	MediaSources                   []embySource
 	SeasonID                       string `json:"SeasonId"`
@@ -1567,8 +1572,23 @@ func embyCard(i embyItem) Card {
 		c.Kind = "show"
 		return c // its percentage counts watched episodes, not a place to resume
 	}
-	c.Percent = percent(i.UserData.PlayedPercentage, 100)
+	c.Percent, c.Sharp = percent(i.UserData.PlayedPercentage, 100), sharp(i.Width, i.Height)
 	return c
+}
+
+// sharp names a picture's size. A wide film has few lines, and an old show is narrow, so either will do.
+func sharp(w, h int) string {
+	switch {
+	case w >= 3200 || h >= 1600:
+		return "4K"
+	case w >= 1800 || h >= 1000:
+		return "1080p"
+	case w >= 1200 || h >= 700:
+		return "720p"
+	case w > 0:
+		return "SD"
+	}
+	return ""
 }
 
 // own picks the path about the signed-in person: Emby keeps the older spelling.
@@ -1602,7 +1622,7 @@ func (e *EmbyFamily) Libraries(ctx context.Context) ([]Library, error) {
 func (e *EmbyFamily) list(ctx context.Context, q url.Values) ([]Card, error) {
 	var page struct{ Items []embyItem }
 	q.Set("Recursive", "true")
-	q.Set("Fields", "ProviderIds,OfficialRating") // only Emby has to be asked for the second
+	q.Set("Fields", "ProviderIds,OfficialRating,Width,Height") // only Emby has to be asked for the second
 	err := e.get(ctx, "/Items", q, &page)
 	return embyCards(page.Items), err
 }
@@ -1618,7 +1638,7 @@ func embyCards(items []embyItem) []Card {
 func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 	resume := func(ctx context.Context) ([]Row, error) {
 		var page struct{ Items []embyItem }
-		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}, "Fields": {"ProviderIds,OfficialRating"}}, &page)
+		err := e.get(ctx, e.own("/Items/Resume", "/UserItems/Resume"), url.Values{"MediaTypes": {"Video"}, "Limit": {"20"}, "Fields": {"ProviderIds,OfficialRating,Width,Height"}}, &page)
 		return []Row{{Title: "Continue Watching", Items: embyCards(page.Items)}}, err
 	}
 	return append([]RowJob{resume}, recentRows(libraries, func(ctx context.Context, l Library) ([]Card, error) {
@@ -1628,14 +1648,14 @@ func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 }
 
 func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
-	q := url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")}, "Recursive": {"true"}, "Fields": {"ProviderIds,DateCreated"},
+	q := url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")}, "Recursive": {"true"}, "Fields": {"ProviderIds,DateCreated,Width,Height"},
 		"SortBy": {"SortName"}, "SortOrder": {"Ascending"}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(size)}}
 	if by := map[string]string{"added": "DateCreated", "released": "PremiereDate", "rating": "CommunityRating"}[look.Sort]; by != "" {
 		q.Set("SortBy", by+",SortName")
 		q.Set("SortOrder", "Descending")
 	}
 	if e.Type == "emby" { // the others always send these
-		q.Set("Fields", "ProviderIds,DateCreated,PremiereDate,CommunityRating,ProductionYear,OfficialRating")
+		q.Set("Fields", "ProviderIds,DateCreated,PremiereDate,CommunityRating,ProductionYear,OfficialRating,Width,Height")
 	}
 	if look.Unseen {
 		q.Set("Filters", "IsUnplayed")

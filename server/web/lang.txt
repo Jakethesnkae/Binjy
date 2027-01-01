@@ -611,3 +611,5 @@ Starring |Con |Avec |Mit |Com
 {} seasons|{} temporadas|{} saisons|{} Staffeln|{} temporadas
 Play S{}, E{}|Reproducir T{}, E{}|Lire S{}, É{}|S{}, F{} abspielen|Reproduzir T{}, E{}
 Resume S{}, E{}|Reanudar T{}, E{}|Reprendre S{}, É{}|S{}, F{} fortsetzen|Retomar T{}, E{}
+Quality on posters|Calidad en los carteles|Qualité sur les affiches|Qualität auf den Postern|Qualidade nos pôsteres
+Such as 4K, in the corner|Como 4K, en la esquina|Comme 4K, dans le coin|Zum Beispiel 4K, in der Ecke|Como 4K, no canto

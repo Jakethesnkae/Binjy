@@ -105,7 +105,7 @@ const picture = (server: string, id: string, size = "") => `/poster?server=${ser
 function art(i: Card, size = "", id = i.poster) {
   const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
-  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
+  return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, i.sharp)] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
 const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName)), i, i => art(i))
 const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
