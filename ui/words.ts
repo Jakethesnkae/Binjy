@@ -47,6 +47,7 @@ const reader = new MutationObserver(all => { for (const m of all) { if (m.type =
 /** Reads the texts for a language, and starts exchanging them. Going back to English takes a fresh page. */
 async function speak() {
   const to = tongue()
+  document.documentElement.translate = to !== navigator.language.slice(0, 2) || to !== "en"   // already in their language, so a browser's translator only makes it worse
   if (to === speaking) return
   if (to === "en" || speaking !== "en") return location.reload()
   const brought = (window as {mizlyWords?: string}).mizlyWords   // apps on TVs bring them along
