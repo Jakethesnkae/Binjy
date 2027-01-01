@@ -1,7 +1,7 @@
 package main
 
-// Trackers keep what someone has watched, their stars and their watchlist, whichever server it was on: MetaDB, Trakt, Simkl and MDBList.
-// Mizly tells them, and reads nothing from them.
+// Trackers keep what someone has watched, their stars and their watchlist, whichever server it was on: MetaDB, Trakt, Simkl, MDBList and AniList.
+// Mizly tells them, and reads nothing from them, except on AniList how far they are.
 
 import (
 	"cmp"
@@ -28,6 +28,8 @@ var trackerWaits = []time.Duration{0, 5 * time.Second, 30 * time.Second} // befo
 // Variables only so that tests can stand in for them.
 var traktDoor, traktAPI, simklAPI, mdbAPI = "https://auth.trakt.tv", "https://api.trakt.tv", "https://api.simkl.com", "https://api.mdblist.com"
 
+var trackerKinds = []string{"metadb", "trakt", "simkl", "mdblist", "anilist"}
+
 type trackers struct {
 	app *App
 	all []*Connection
@@ -47,7 +49,7 @@ func (t *trackers) of(kind string) *Connection {
 // trackersOf is for what someone saw without internet.
 func (a *App) trackersOf(user string) *trackers {
 	t := &trackers{app: a}
-	for _, kind := range []string{"metadb", "trakt", "simkl", "mdblist"} {
+	for _, kind := range trackerKinds {
 		if c := a.keptBy(user, func(c *kept) bool { return c.Type == kind }); c != nil {
 			c.user = user
 			t.all = append(t.all, c)
@@ -168,6 +170,10 @@ func (t *trackers) tell(what string, stars float64, all ...watchedOn) {
 					err := c.tellMetaDB(ctx, what, stars, titles)
 					if err != nil {
 						log.Print("MetaDB didn't take it: ", explain(err))
+					}
+				} else if c.Type == "anilist" {
+					if err := t.app.tellAniList(ctx, c, what, stars, titles); err != nil {
+						log.Print("AniList didn't take it: ", explain(err))
 					}
 				} else if err := t.app.tellTracker(ctx, c, what, stars, titles); err != nil {
 					log.Print(c.Name, " didn't take it: ", explain(err))
@@ -357,10 +363,10 @@ func (a *App) trackerAsk(ctx context.Context, c *Connection, k trackerKey, metho
 
 // ---------- connecting
 
-var trackerNames = map[string]string{"trakt": "Trakt", "simkl": "Simkl", "mdblist": "MDBList"}
+var trackerNames = map[string]string{"trakt": "Trakt", "simkl": "Simkl", "mdblist": "MDBList", "anilist": "AniList"}
 
 func trackerAt(kind string) string {
-	return map[string]string{"trakt": traktAPI, "simkl": simklAPI, "mdblist": mdbAPI}[kind]
+	return map[string]string{"trakt": traktAPI, "simkl": simklAPI, "mdblist": mdbAPI, "anilist": anilistAPI}[kind]
 }
 
 // deviceCode is what they answer when a device asks to be let in.
@@ -385,9 +391,13 @@ func (a *App) trackerRoutes(mux *http.ServeMux) {
 
 func (a *App) trackerList(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	ids, out := a.serviceIDs(r.Context()), []object{}
-	for _, kind := range []string{"metadb", "trakt", "simkl", "mdblist"} {
+	for _, kind := range trackerKinds {
 		one := object{"type": kind, "code": kind == "metadb" || ids[kind] != ""}
 		c := u.trackers.of(kind)
+		var k trackerKey
+		if c != nil && json.Unmarshal([]byte(c.Token), &k) == nil && k.Again == "" && !k.Until.IsZero() && time.Now().After(k.Until) {
+			c = nil // AniList forgets apps after a year, so they connect it again
+		}
 		if c != nil {
 			one["id"], one["account"] = c.ID, c.UserID
 		}
@@ -413,6 +423,13 @@ func (a *App) startTracker(_ http.ResponseWriter, r *http.Request, u *User) (any
 		err = postForm(r.Context(), simklAPI+"/oauth2/device", url.Values{"client_id": {id}, "scope": {"media:read media:write"}}, &got)
 	case "mdblist":
 		err = postForm(r.Context(), mdbAPI+"/oauth/device-authorization/", url.Values{"client_id": {id}}, &got)
+	}
+	if kind == "anilist" {
+		if a.local != nil {
+			err = fetch(r.Context(), anywhere, "POST", doorAt+"/api/join", nil, object{}, &got)
+		} else {
+			got, err = a.joins.start("https://" + r.Host)
+		}
 	}
 	page := cmp.Or(got.Page, got.PageToo)
 	if err != nil || got.Secret == "" || got.Code == "" || !strings.HasPrefix(page, "https://") {
@@ -476,8 +493,12 @@ func (a *App) keepTracker(ctx context.Context, u *User, kind string, k trackerKe
 		err = a.trackerAsk(ctx, &c, k, "POST", "/users/settings", nil, &me)
 	case "mdblist":
 		err = a.trackerAsk(ctx, &c, k, "GET", "/user", nil, &me)
+	case "anilist":
+		var who struct{ Viewer struct{ Name string } }
+		err = a.askAniList(ctx, &c, "{Viewer{name}}", object{}, &who)
+		me.Name = who.Viewer.Name
 	}
-	if errors.Is(err, statusError(401)) || errors.Is(err, statusError(403)) {
+	if errors.Is(err, statusError(401)) || errors.Is(err, statusError(403)) || kind == "anilist" && errors.Is(err, statusError(400)) {
 		return nil, userError(c.Name + " doesn't accept that sign-in. Start again")
 	}
 	var odd *json.UnmarshalTypeError

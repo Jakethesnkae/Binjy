@@ -5,6 +5,7 @@ const TRACKERS: Record<string, {name: string, sub: string, key?: string, keys?: 
   trakt: {name: "Trakt", sub: "Movies and shows. A free account can only have one app"},
   simkl: {name: "Simkl", sub: "Movies, shows and anime"},
   mdblist: {name: "MDBList", sub: "Movies and shows", key: "On MDBList under Preferences, API", keys: "https://mdblist.com/preferences/#api"},
+  anilist: {name: "AniList", sub: "Anime"},
 }
 SETTINGS.services = async () => {
   const [all, discord] = await Promise.all([api<Tracker[]>("/api/trackers").catch(async e => {
@@ -65,7 +66,7 @@ if (OWN?.discord) for (const e of ["playing", "pause", "seeked", "ended", "empti
 
 /** For the owner: the ids that Mizly has as an app at each of them. */
 function serviceKeys(has: Record<string, string>, save: (s: Record<string, {id: string}>) => Promise<unknown>) {
-  const WHERE: Record<string, [string, string]> = {trakt: ["https://app.trakt.tv/settings/apps", "Redirect address: https://app.mizly.org/connected"], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices"], mdblist: ["https://mdblist.com/developer/", "A Device Code App"],
+  const WHERE: Record<string, [string, string]> = {trakt: ["https://app.trakt.tv/settings/apps", "Redirect address: https://app.mizly.org/connected"], simkl: ["https://simkl.com/settings/developer/new/", "An app of the new kind (AUTH V2), for TVs and devices"], mdblist: ["https://mdblist.com/developer/", "A Device Code App"], anilist: ["https://anilist.co/settings/developer", "Redirect URL: https://app.mizly.org/connected. Only the ID, not the secret"],
     discord: ["https://discord.com/developers/applications", "What Discord calls the Application ID, for the apps on computers"]}, nameOf = (type: string) => TRACKERS[type]?.name ?? "Discord"
   const rows = Object.entries(WHERE).map(([type, [href, help]]) => ({type, href, id: field(nameOf(type) + " client ID", {value: has[type] ?? "", autocomplete: "off", required: false}, help)}))
   sheet("Trackers", el("p", {}, "Make Mizly known as an app at each of them, and fill in what they give you. The apps for phones, TVs and computers ask this Mizly for them. These IDs aren't secret, and Mizly needs no secrets here."),

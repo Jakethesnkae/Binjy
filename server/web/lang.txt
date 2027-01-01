@@ -483,6 +483,7 @@ On MDBList under Preferences, API|En MDBList, en Preferences, API|Sur MDBList, d
 Scan this with your phone, or open the address on any device and enter the code|Escanéalo con el teléfono, o abre la dirección en cualquier dispositivo e introduce el código|Scannez ceci avec votre téléphone, ou ouvrez l'adresse sur un appareil et entrez le code|Scanne das mit dem Handy, oder öffne die Adresse auf einem Gerät und gib den Code ein|Leia isto com o celular, ou abra o endereço em qualquer aparelho e digite o código
 Mizly goes on by itself once you've allowed it there|Mizly sigue solo cuando lo hayas permitido allí|Mizly continue tout seul dès que vous l'avez autorisé là-bas|Mizly macht von selbst weiter, sobald du es dort erlaubt hast|O Mizly continua sozinho assim que você permitir lá
 Use a key instead|Usar una clave|Utiliser une clé|Stattdessen einen Schlüssel nehmen|Usar uma chave
+Anime|Anime|Anime|Anime|Anime
 The code is copied. Paste it there|El código está copiado. Pégalo allí|Le code est copié. Collez-le là-bas|Der Code ist kopiert. Dort einfügen|O código foi copiado. Cole-o lá
 QR code|Código QR|Code QR|QR-Code|Código QR
 Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
