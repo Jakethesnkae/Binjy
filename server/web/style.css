@@ -156,7 +156,7 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 #seek::-webkit-slider-thumb{appearance:none;width:18px;height:18px;margin-top:-6px;border-radius:50%;background:var(--main)}#seek::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:var(--main)}
 #seats{display:flex}#seats .avatar{width:36px;height:36px;font-size:.95rem;box-shadow:0 0 0 2px #000}#seats .avatar+.avatar{margin-left:-10px}#seats .avatar:nth-child(n+5){display:none}#player #share{min-height:44px}
 
-::view-transition-old(root){animation:none;opacity:0}::view-transition-new(root){animation:page .16s ease-out both;mix-blend-mode:normal}@keyframes page{from{opacity:.35}}
+::view-transition-old(root){animation:none}::view-transition-new(root){animation:page .14s ease-out both;mix-blend-mode:normal}@keyframes page{from{opacity:0}}
 @media(hover:hover){button:hover{background:rgb(255 255 255/.22)}.main:hover{background:var(--main);filter:brightness(.88)}.danger:hover{background:rgb(255 179 138/.12)}#side a:hover{color:#fff}.titlebar .round:hover{background:var(--s2)}.eps a:hover{background:rgb(255 255 255/.09)}.group>a:hover,.group>button:hover,.tabs>:hover{background:var(--s2)}.tabs [aria-pressed=true]:hover,.tabs [aria-current]:hover{background:var(--main)}.pager button:hover{background:none}.art img{transition:scale .35s}.card:hover .art img{scale:1.05}:is(.card,.eps a):hover .dots{display:inline-flex}.dots:hover{background:#000}.labelled:hover{background:none}.labelled:not(.on):hover i{background:rgb(255 255 255/.24)}}
 @media(min-width:700px){
  .roombar,#control{bottom:24px}body:has(.roombar) #control{bottom:92px}

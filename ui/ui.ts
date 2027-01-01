@@ -1059,7 +1059,12 @@ async function lookForNewer() {
     el("button", {type: "button", className: "main", onclick: () => api("/api/renew", {}).then(() => location.reload(), e => toast(reason(e)))}, "Restart"), round("close", "Later", () => bar.remove()))
   document.body.append(bar)
 }
+history.scrollRestoration = "manual"   // or the old page jumps before the new one is there
+const trail: {hash: string, y: number}[] = []   // the pages they came through, and how far down they were
 async function route() {
+  const back = trail.at(-2)?.hash === location.hash, here = trail.at(-1)
+  if (here && here.hash !== location.hash) here.y = scrollY
+  if (back) trail.pop(); else if (here?.hash !== location.hash) { trail.push({hash: location.hash, y: 0}); if (trail.length > 50) trail.shift() }
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
   if (plex) sessionStorage.removeItem("plex-went")
   if (plex) {
@@ -1088,7 +1093,7 @@ async function route() {
       if (!main.querySelector(".hero")) tint()
       document.body.dataset.page = name
       mark()
-      scrollTo(0, 0); main.scrollTo(0, 0)
+      scrollTo(0, back ? trail.at(-1)!.y : 0); main.scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
     "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
