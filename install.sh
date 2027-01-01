@@ -70,7 +70,7 @@ every_site() { local n; for n in $SITES $HOMEPAGE; do site_config $n; done; }
 
 beside_metadb() {
   cd $METADB
-  exec 9>/run/lock/metadb-update.lock; flock -w 600 9 || die "MetaDB is still updating. Try again in a few minutes"
+  exec 9>/run/lock/metadb-update.lock; flock -n 9 || { say "MetaDB is updating. Waiting until it's done, 10 minutes at most"; flock -w 600 9; } || die "MetaDB is still updating. Try again in a few minutes"
   local extra=docker-compose.override.yml compose="docker compose" inside="docker compose exec -T nginx"
   ! [ -e $extra ] || grep -q "written by Mizly's install.sh" $extra || die "$METADB/$extra already exists. Add Mizly to it by hand"
   has_cert() { $inside test -f "/etc/letsencrypt/live/$1/fullchain.pem"; }
