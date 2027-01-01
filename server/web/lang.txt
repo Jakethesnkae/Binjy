@@ -405,7 +405,7 @@ Very warm|Muy cálido|Très chaud|Sehr warm|Muito quente
 Themes|Temas|Thèmes|Designs|Temas
 Language|Idioma|Langue|Sprache|Idioma
 Of the menus|De los menús|Des menus|Der Menüs|Dos menus
-As on this device|Como en este dispositivo|Comme sur cet appareil|Wie auf diesem Gerät|Como neste aparelho
+Automatic|Automático|Automatique|Automatisch|Automático
 Make your own|Crea el tuyo|Créez le vôtre|Mach dein eigenes|Crie o seu
 Your own|El tuyo|Le vôtre|Dein eigenes|O seu
 Background|Fondo|Fond|Hintergrund|Fundo
@@ -572,6 +572,9 @@ With a short code, on any device|Con un código corto, en cualquier dispositivo|
 Connect to Plex|Conectar con Plex|Se connecter à Plex|Mit Plex verbinden|Conectar ao Plex
 New code|Código nuevo|Nouveau code|Neuer Code|Novo código
 Mizly goes on by itself once Plex says yes|Mizly sigue solo en cuanto Plex diga que sí|Mizly continue tout seul dès que Plex dit oui|Mizly macht von selbst weiter, sobald Plex zustimmt|O Mizly continua sozinho assim que o Plex disser sim
+Sign in on Plex's page|Inicia sesión en la página de Plex|Connectez-vous sur la page de Plex|Melde dich auf der Seite von Plex an|Entre na página do Plex
+It opens in your browser. Say yes to Mizly there, then come back.|Se abre en tu navegador. Di que sí a Mizly allí y vuelve.|Elle s’ouvre dans votre navigateur. Acceptez Mizly là-bas, puis revenez.|Sie öffnet sich in deinem Browser. Erlaube dort Mizly und komm dann zurück.|Ela abre no seu navegador. Permita o Mizly lá e depois volte.
+Open Plex again|Abrir Plex otra vez|Rouvrir Plex|Plex noch einmal öffnen|Abrir o Plex de novo
 Match the TV's refresh rate|Ajustar la frecuencia del televisor|Adapter la fréquence de la TV|Bildrate des Fernsehers anpassen|Ajustar a frequência da TV
 Smoother movement. The picture can go black for a moment when a film starts|Movimiento más fluido. La imagen puede quedar en negro un momento al empezar|Mouvements plus fluides. L'image peut devenir noire un instant au début|Flüssigere Bewegungen. Das Bild kann beim Start kurz schwarz werden|Movimento mais suave. A imagem pode ficar preta por um momento no início
 Someone else|Otra persona|Quelqu'un d'autre|Jemand anderes|Outra pessoa

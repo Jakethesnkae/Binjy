@@ -810,27 +810,35 @@ function connectForm(kind: ServerType, at = "") {
   if (at) who.input.focus()
 }
 /** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
-async function startPlex(want?: {page: string, address?: string}) {
-  // Two ways in, and whichever is used first counts: four letters to type at plex.tv/link, and a long code that is already in the address of Plex's own sign-in page.
+async function startPlex(want?: {page: string, address?: string}, letters = TV) {
+  // Where there's a browser, Plex's own sign-in page opens at once, and a long code is already in its address. A TV has none, so there it's a square to scan, and four letters to type at plex.tv/link.
   // Plex shows people who asked for a sign-in and from where, so this browser asks. If it can't, Mizly does, for the letters only.
   const ask = async (strong: boolean) => {
     const mine = await fetch("https://plex.tv/api/v2/pins" + (strong ? "?strong=true" : ""), {method: "POST", headers: {Accept: "application/json", "X-Plex-Product": "Mizly", "X-Plex-Client-Identifier": "mizly-" + me!.id}, credentials: "omit", signal: AbortSignal.timeout(5000)})
       .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
     return mine || !strong ? api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {}) : null
   }
-  const [letters, page] = await Promise.all([ask(false), ask(true)]), {key, code} = letters!, keys = [key, ...(page ? [page.key] : [])]
-  const signIn = page ? "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: page.client, code: page.code, "context[device][product]": "Mizly"}) : "https://plex.tv/link"
+  const opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent), browser = !APP && !DESKTOP   // older apps would show Plex's page over this one
+  const page = await ask(true), typed = letters || !page || !opens ? await ask(false) : null, keys = [page, typed].flatMap(p => p ? [p.key] : [])
+  // A browser comes back by itself. From an app Plex opens elsewhere, and this page stays.
+  const signIn = page ? "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: page.client, code: page.code, "context[device][product]": "Mizly", ...(browser && !typed && {forwardUrl: `${location.origin}/?plex=${page.key}`})}) : "https://plex.tv/link"
   want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
   if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
-  const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once Plex says yes"), opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent)   // older apps would show Plex's page over this one
-  show(bar("Connect to Plex", "#/" + (want?.page ?? "connect")), el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {},
+  const says = el("p", {role: "status", className: "waits"}, "Mizly goes on by itself once Plex says yes"), back = bar("Connect to Plex", "#/" + (want?.page ?? "connect")), again = () => void startPlex(want, true).catch(x => toast(reason(x)))
+  if (typed) show(back, el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {},
     ...(opens ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Sign in with Plex")] : []),
-    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...code].join(" ")}, code.toUpperCase()),
+    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...typed.code].join(" ")}, typed.code.toUpperCase()),
     ...(opens && page ? [el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "plain"}, icon("link"), "Open plex.tv/link")] : []), says)))
+  else {
+    show(back, el("div", {className: "lobby typed"}, el("h2", {}, "Sign in on Plex's page"), el("p", {}, "It opens in your browser. Say yes to Mizly there, then come back."),
+      el("a", {href: signIn, className: "main"}, icon("link"), "Open Plex again"), el("button", {type: "button", className: "plain", onclick: again}, icon("keys"), "Use a code instead"), says))
+    if (sessionStorage.getItem("plex-went")) sessionStorage.removeItem("plex-went")   // they came back without signing in, so they stay here
+    else { if (browser) sessionStorage.setItem("plex-went", "1"); location.href = signIn }
+  }
   const look = async () => {
     if (!says.isConnected) return
     try { for (const k of keys) if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(k))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${k}`) : undefined }
-    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "New code")) }
+    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "Try again")) }
     setTimeout(look, 2000)
   }
   setTimeout(look, 2000)
@@ -940,7 +948,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     line({title: "Menu", sub: "Where it is, how it looks, and which buttons it has", href: "#/settings/buttons"}), line({title: "Home page", sub: "The big picture, and posters or wide pictures", href: "#/settings/home"}), line({title: "Titles and text", sub: "How large the text is, and how a title's page looks", href: "#/settings/titles"}),
     line({title: "Make Mizly yours", sub: "Colors, style, Home and watching, one step at a time", href: "#/welcome"}),
     ...warmOptions(),
-    option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "As on this device"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
+    option("Language", "Of the menus", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
     option("Colors from artwork", "Tints the page to match what you're looking at", onOff("color")),
     option("Change featured titles by itself", "The big picture on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers up there", "Without sound, where the media server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Artwork and the time, after three minutes without a button", onOff("saver"))] : []))),
@@ -1045,6 +1053,7 @@ async function lookForNewer() {
 }
 async function route() {
   const plex = new URLSearchParams(location.search).get("plex")   // back from Plex's site
+  if (plex) sessionStorage.removeItem("plex-went")
   if (plex) {
     const want = JSON.parse(sessionStorage.getItem("plex-for") ?? "null") as {page: string} | null
     if (want) sessionStorage.setItem("plex-for", JSON.stringify({...want, key: plex}))
