@@ -169,6 +169,10 @@ try:
         until('it goes on there',lambda:js("box.hidden&&casts[0]?.state?.at>=50&&!casts[0].state.paused&&!!remote"));until('and says where',lambda:re.search(r'On Bedroom TV[\s\S]*0:5\d',page.inner_text('.remote')) is not None);picture('on-tv')
         page.click('.remote [aria-label=Pause]');until('paused from here',lambda:js('casts[0].state.paused'));page.wait_for_timeout(1500);ok('stays so',js('casts[0].state.paused'))
         js("(l=>{l.value=90;l.dispatchEvent(new Event('change'))})(document.querySelector('.remote [aria-label=Position]'))");until('skips',lambda:js('casts[0].state.at>=89.9'))
+        def marked(r):
+            got=r.fetch();d=got.json();d['marks']=[{'kind':'credits','from':85,'to':110}];r.fulfill(response=got,json=d)
+        page.route('**/api/item?*',marked);js("remote.box.close(),openRemote(),0");page.click('.remote button:has-text("Skip credits")');until('skips credits from here too',lambda:js('casts[0].state.at>=109.9'));page.unroute('**/api/item?*')
+        js("(l=>{l.value=90;l.dispatchEvent(new Event('change'))})(document.querySelector('.remote [aria-label=Position]'))");until('and goes back',lambda:js('casts[0].state.at<100'))
         page.click('.remote button:has-text("Move here")');until('and back again',lambda:js("!box.hidden&&video.currentTime>=89&&!casts[0].state"));js("$('close').click()")
         # Kids mode
         page.goto(base+'/#/settings/profiles');page.click('text=Kids mode');page.wait_for_selector('dialog select');page.select_option('dialog select','10');page.fill('dialog input','1234');picture('kids-on');page.click('dialog button.main')
