@@ -21,7 +21,7 @@ const land = () => { if (box.hidden && !topSheet() && document.activeElement ===
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
   if (from === document.body) return within === document ? land() : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
-  const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = prefs.nav !== "side"
+  const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = menuOnTop()
   if (rail(from) && (onTop ? y < 0 : x < 0)) return
   if (onTop && rail(from) && y > 0 && within === document) return starts()?.focus()
   let best: HTMLElement | undefined, least = Infinity

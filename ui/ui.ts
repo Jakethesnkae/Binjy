@@ -110,12 +110,23 @@ function showPicture(img: HTMLImageElement, server: string, id: string, size = "
 const picture = (server: string, id: string, size = "") => { size = sharper(size); return `/poster?server=${server}&id=${encodeURIComponent(id)}${size && "&size=" + size}` }
 /** The same size with more in it, where the screen can show that: most phones, and large screens. An older app has only the usual ones. */
 function sharper(size: string) {
-  const dots = devicePixelRatio || 1, tall = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots > 1500 : size === "card" || size === "still" ? dots >= 1.5 : !size && posterSize() * dots > 340
-  return tall && store.get("sharp") && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData ? size + "2" : size
+  const dots = devicePixelRatio || 1, wide = size === "wide" ? Math.max(innerWidth, Math.min(innerHeight, 700) * 16 / 9) * dots : 0, tall = wide ? wide > 1300 : size === "card" || size === "still" ? dots >= 1.25 : !size && posterSize() * dots > 170
+  if (!tall || !store.get("sharp") || (navigator as {connection?: {saveData?: boolean}}).connection?.saveData) return size
+  return size + (wide > 1950 && innerWidth >= 1000 && +store.get("sharp")! > 2 ? "3" : "2")
+}
+const seen_ = new Set<string>()   // pictures that were on the screen before
+/** One that comes in for the first time fades in. One that was here already is there at once, also when the page is drawn again. */
+function softly(img: HTMLImageElement) {
+  if (seen_.has(img.src)) { img.decoding = "sync"; img.loading = "eager"; return img }
+  img.classList.add("coming")
+  const here = () => { seen_.add(img.src); img.classList.remove("coming") }
+  img.addEventListener("load", here)
+  img.addEventListener("error", () => img.classList.remove("coming"))
+  return img
 }
 // A picture that falls back to the poster, then to the title in words.
 function art(i: Card, size = "", id = i.poster) {
-  const img = showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size)
+  const img = softly(showPicture(el("img", {alt: "", loading: "lazy"}), i.server, id, size))
   img.onerror = () => { if (!size) return img.replaceWith(el("span", {}, i.title)); size = ""; showPicture(img, i.server, i.poster) }
   return el("div", {className: "art"}, img, ...(i.percent ? [el("i", {style: `width:${i.percent}%`})] : []), ...(i.sharp && prefs.labels !== false && size !== "still" ? [el("small", {className: "sharp", translate: false}, el("i", {}, i.sharp), ...(i.sound ? [el("i", {}, i.sound)] : []))] : []), ...(i.seen && !i.percent ? [el("b", {className: "seen", title: "Watched"}, icon("check"))] : []))
 }
@@ -191,7 +202,7 @@ function tint(img?: HTMLImageElement) {
 async function scene(i: Card) {
   for (const size of ["wide", ""]) {
     const img = el("img", {className: size ? "scene" : "scene soft", alt: "", src: picture(i.server, i.poster, size)})   // through Mizly: a page may only read the colors of its own pictures
-    try { await img.decode(); return img } catch {}
+    try { await img.decode(); if (main.querySelector<HTMLImageElement>(".scene")?.src === img.src) img.classList.add("still"); return img } catch {}   // it is there already, so it doesn't come in once more when the page is drawn again
   }
 }
 // The last picture and title that were shown, for when the same page is drawn again with everything on it.
@@ -420,6 +431,19 @@ function myLibraries(all?: boolean) {
   return home!.libraries.filter(l => all || !(prefs.hidden ?? []).includes(libraryKey(l))).sort((a, b) => turnOf(a.server) - turnOf(b.server) || place(a) - place(b))
 }
 let drawSide = () => {}
+const menuOnTop = () => prefs.nav ? prefs.nav === "top" : TV
+/** The wide menu: the libraries, what to discover and their own things, each below its name. */
+function inParts(shown: [string, string, Icon][], groups: Library[][]) {
+  const to = (at: string, text: string, pic: Icon, more = {}) => el("a", {href: "#/" + at, ...more}, icon(pic), text)
+  const some = (...names: string[]) => shown.filter(([name]) => names.includes(name)).map(l => to(...l)), part = (title: string, links: Node[]) => links.length ? [el("b", {className: "part"}, title), ...links] : []
+  const parts: [string, Node[]][] = [   // in the order of the first of each in the menu they made
+    ["lib", some("lib").length ? [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))] : []],
+    ["foryou calendar", part("Discover", some("foryou", "calendar", "surprise"))],
+    ["watchlist settings/downloads", part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "library"), to("party", "Watch together", "people"), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")])]]
+  const place = ([names]: [string, Node[]]) => { const n = shown.findIndex(([name]) => name && names.split(" ").includes(name)); return n < 0 ? 99 : n }
+  return [...some("", "search"), ...parts.sort((a, b) => place(a) - place(b)).flatMap(([, links]) => links),
+    el("i"), ...some("admin", "settings"), el("a", {href: alone() ? "#/settings/profiles" : "#/settings", className: "self", translate: false}, avatar(me!.name), me!.name)]
+}
 let mayCalendar = false   // an older app has none
 /** Who is here and what they like. Quick, because no media server is asked. */
 async function loadMe() {
@@ -432,10 +456,13 @@ async function loadMe() {
     : [["", "Home", "home"], ["lib", "Libraries", "library"], ["foryou", "For You", "spark"], ["watchlist", "Watchlist", "bookmark"], ["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["surprise", "Surprise me", "dice"], ...(isAdmin() ? [["admin", "Admin", "gauge"] as [string, string, Icon]] : []), ["settings/downloads", "Downloads", "download"], ["settings", "Settings", "settings"]]
   const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
     const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
-    $("side").replaceChildren(...list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name))).flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
+    const shown = list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name)))
+    const parts = !me!.kids && document.documentElement.dataset.side === "wide"; $("side").className = parts ? "parts" : ""
+    if (parts) $("side").replaceChildren(...inParts(shown, groups))
+    else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
     : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
-  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean}>("/api/version").then(has => { store.set("sharp", has.sharp ? "1" : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
+  draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean | number}>("/api/version").then(has => { store.set("sharp", has.sharp ? String(+has.sharp) : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
 /** For pages that show what's on the servers. Every server has to answer first, so other pages don't wait for this. */
@@ -1157,7 +1184,7 @@ still_.addEventListener("change", wearMotion)
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
   const all = [...$("side").querySelectorAll("a")], top = all.filter(a => /on-top|in-wide/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
-  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && prefs.nav === "side" && prefs.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */

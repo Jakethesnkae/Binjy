@@ -7,12 +7,14 @@ function arrive() {
   location.hash === to ? void route() : location.hash = to
 }
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
-const SIDES: [string, string][] = [["", "Narrow"], ["wide", "Wide"], ["open", "Opens when you point at it"]]
+const SIDES: [string, string][] = [["", "Wide"], ["narrow", "Narrow"], ["open", "Opens when you point at it"]]
+const roomy = matchMedia("(min-width:1000px)")   // below this a wide menu takes too much of the page
+roomy.addEventListener("change", () => wearLayout())
 const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["foryou", "For You"], ["watchlist", "Watchlist"], ["calendar", "Calendar"], ["settings/downloads", "Downloads"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
-  set("nav", prefs.nav !== "side" && "top"); set("navLook", prefs.navLook); set("side", prefs.nav === "side" && prefs.side); set("navNames", prefs.navNames === false && "off")
+  set("nav", menuOnTop() && "top"); set("navLook", prefs.navLook); set("side", !menuOnTop() && (prefs.side === "open" ? "open" : !prefs.side && !TV && roomy.matches && prefs.navNames !== false && "wide")); set("navNames", prefs.navNames === false && "off")
   set("names", prefs.names === false && "off"); set("scene", prefs.scene)
   document.documentElement.style.fontSize = size_("text") ? usualText * size_("text")! / 100 + "px" : ""
   drawSide()
@@ -23,9 +25,9 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
   const top = items[0], n = el("div", {className: "look-like"}), wide = (i: Card) => el("img", {alt: "", src: picture(i.server, i.poster, "wide"), onerror: e => (e.target as Element).remove()})
   let was = ""
   const draw = () => {
-    const now = JSON.stringify([prefs.rows, prefs.hero, prefs.navOff, prefs.surprise, view, prefs.names, prefs.scene, prefs.pauseText, store.get("borderless")]); if (now === was) return
+    const now = JSON.stringify([prefs.rows, prefs.hero, prefs.navOff, prefs.surprise, view, prefs.names, prefs.scene, prefs.pauseText, store.get("borderless"), {...document.documentElement.dataset}, $("side").innerHTML]); if (now === was) return
     was = now
-    const buttons = 5 - NAV_MAY_GO.filter(([name]) => prefs.navOff?.includes(name)).length + (prefs.surprise ? 1 : 0), big = prefs.hero !== false
+    const big = prefs.hero !== false
     const shelf = (from: number, flat: boolean) => {
       const some = [...items.slice(from), ...items.slice(0, from)].slice(0, 8), cells = some.length ? some : Array.from({length: 6}, () => null)
       return el("div", {className: "strip" + (flat ? " wide" : "")}, ...cells.map(i => el("div", {}, el("div", {className: "art"}, ...(i ? [flat ? wide(i) : showPicture(el("img", {alt: ""}), i.server, i.poster)] : [])), ...(prefs.names === false && !flat ? [] : [el("small", {translate: false}, i?.title ?? "")]))))
@@ -38,7 +40,7 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
       player: () => [...back, ...(prefs.pauseText ? [el("p", {}, el("i"), el("i"))] : []), el("div", {className: "line"}), el("div", {className: "acts"}, icon("play"), name)],
     }[view]()
     n.dataset.view = view; n.dataset.shape = store.get("borderless") ?? "on"
-    n.replaceChildren(...(view === "player" ? [] : [el("div", {className: "rail"}, ...Array.from({length: buttons}, () => el("i")))]), el("div", {className: "page" + (view === "library" || view === "home" && !big ? " only-rows" : "")}, ...page))
+    n.replaceChildren(...(view === "player" ? [] : [el("div", {className: "rail " + $("side").className}, ...[...$("side").children].map(a => el("span", {className: a.className}, ...a.cloneNode(true).childNodes)))]), el("div", {className: "page" + (view === "library" || view === "home" && !big ? " only-rows" : "")}, ...page))
     for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.view === view)
   }
   const tabs = el("div", {className: "tabs", ariaLabel: "Preview"}, ...(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map(v => { const b = el("button", {type: "button", onclick: () => { view = v; draw() }}, VIEWS[v]); b.dataset.view = v; return b }))
@@ -48,7 +50,7 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
 }
 const ownTitles = async () => { await wantHome().catch(() => {}); return oneEach(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode") ?? []) }
 const menuChoices = () => group(
-  option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value || undefined)}, ...[["", "Top"], ["side", "Side"]].map(([value, text]) => el("option", {value, selected: (prefs.nav === "side" ? "side" : "") === value}, text)))),
+  option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value)}, ...[["side", "Side"], ["top", "Top"]].map(([value, text]) => el("option", {value, selected: menuOnTop() === (value === "top")}, text)))),
   option("Side menu", "When the menu is at the side", el("select", {className: "set", onchange: e => setPref("side", e.target.value || undefined)}, ...SIDES.map(([value, text]) => el("option", {value, selected: (prefs.side ?? "") === value}, text)))),
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
   option("Show labels", "Turn off to show only icons", flip("navNames", true)),

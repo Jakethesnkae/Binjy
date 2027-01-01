@@ -6,7 +6,7 @@ const STATES: Record<string, string> = {waiting: "Waiting for approval", coming:
 /** Their Seerr, {} when they have none, or undefined when this Mizly is too old for it. */
 let seerr: {id?: string, name?: string} | undefined
 let knowing = Promise.resolve()
-const knowSeerr = () => knowing = api<{id?: string, name?: string}>("/api/seerr").then(s => { seerr = s }, () => { seerr = undefined })
+const knowSeerr = () => knowing = api<{id?: string, name?: string}>("/api/seerr").then(s => { seerr = s }, () => { seerr = undefined }).then(() => drawSide())
 
 const wishPicture = (w: {title: string, poster: string}) => { const none = () => el("span", {}, w.title); return el("div", {className: "art"}, w.poster ? el("img", {alt: "", loading: "lazy", src: w.poster, onerror: e => (e.target as Element).replaceWith(none())}) : none()) }
 const wishLink = (w: Wish) => `#/request/${w.kind}/${w.id}`

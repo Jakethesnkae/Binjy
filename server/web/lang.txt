@@ -3,6 +3,8 @@ en|es|fr|de|pt|zh|ja|ko|id|ms
 
 # Menus and pages
 Home|Inicio|Accueil|Start|Início|首页|ホーム|홈|Beranda|Utama
+Discover|Descubrir|Découvrir|Entdecken|Descobrir|发现|見つける|둘러보기|Jelajahi|Terokai
+Your stuff|Tus cosas|Vos contenus|Deine Sachen|Suas coisas|我的内容|マイコンテンツ|내 콘텐츠|Milik Anda|Milik anda
 Libraries|Bibliotecas|Bibliothèques|Bibliotheken|Bibliotecas|媒体库|ライブラリ|라이브러리|Pustaka|Pustaka
 Watchlist|Mi lista|Ma liste|Merkliste|Minha lista|待看列表|ウォッチリスト|관심 목록|Tontonan|Tontonan
 Calendar|Calendario|Calendrier|Kalender|Calendário|日历|カレンダー|캘린더|Kalender|Kalendar
