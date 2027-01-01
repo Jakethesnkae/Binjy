@@ -630,3 +630,7 @@ Opens when you point at it|Se abre al señalarlo|S'ouvre quand vous le pointez|�
 Buttons|Botones|Boutons|Schaltflächen|Botões
 Rows on Home|Filas en Inicio|Rangées de l'accueil|Reihen auf der Startseite|Linhas no Início
 Mizly takes too long to answer. Try again|Mizly tarda demasiado en responder. Inténtalo de nuevo|Mizly met trop de temps à répondre. Réessayez|Mizly braucht zu lange für eine Antwort. Versuch es noch einmal|O Mizly está demorando para responder. Tente de novo
+Episodes|Episodios|Épisodes|Folgen|Episódios
+Seasons|Temporadas|Saisons|Staffeln|Temporadas
+Other seasons|Otras temporadas|Autres saisons|Andere Staffeln|Outras temporadas
+This is the last one|Este es el último|C'est le dernier|Das ist die letzte|Este é o último
