@@ -3,21 +3,29 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd) D=$(mktemp -d) H=http://127.0.0.1:8977 A=; mkdir -p "$D"/{bin,keys,known,hub/Mizly/{next,apps},hub/Mizly-desktop/v9.8.7,hub/Mizly-android/v1.2.3}
 ok() { echo "ok  $*"; }; bad() { echo "BAD $*"; cat "$D/said" 2>/dev/null; exit 1; }
 printf '#!/bin/sh\necho 0\n' >"$D/bin/id"; chmod +x "$D/bin/id"; export PATH=$D/bin:$PATH
-# The stand-in for GitHub's proof: it knows what was built from which commit
+# The stand-in for GitHub's own program. It knows what was built from which commit, and hands over the Windows key the way move-key.yml does
 cat >"$D/keys/gh-2.89.0" <<'S'
 #!/bin/bash
+case "$1 $2" in
+  "workflow run") [ "$5" = Mizlytv/Mizly-desktop ] || exit 1; KEY=$(cat ATHOME) CERTIFICATE=${11#certificate=}; echo "${9#id=}" >ATHOME.id; cd "$(dirname ATHOME)"; export KEY CERTIFICATE; bash -e LOCK; exit;;
+  "run list") echo 7; exit;;
+  "run download") mkdir -p "$9" && cp "$(dirname ATHOME)/key.cms" "$9"; exit;;
+esac
 [ "$1 $2" = "attestation verify" ] && [[ " $* " == *" --source-ref refs/heads/main "* ]] || exit 1
 while [ $# -gt 0 ]; do [ "$1" != --source-digest ] || c=$2; [ ! -f "$1" ] || f=$1; shift; done
 grep -qx "$(sha256sum "$f" | cut -d' ' -f1) $c" BUILT
 S
-sed -i "s#BUILT#$D/built#" "$D/keys/gh-2.89.0"; chmod +x "$D/keys/gh-2.89.0"
+sed -n '/      - run: |/,/^        env:/p' "$ROOT/.github/workflows/move-key.yml" | sed '1d;$d;s/^ *//' >"$D/lock"
+sed -i "s#BUILT#$D/built#; s#ATHOME#$D/hub/windows.key#g; s#LOCK#$D/lock#" "$D/keys/gh-2.89.0"; chmod +x "$D/keys/gh-2.89.0"
 openssl genpkey -algorithm ed25519 -out "$D/keys/update.key" 2>/dev/null; openssl genrsa -out "$D/keys/windows.key" 2048 2>/dev/null; echo token >"$D/keys/github-token"
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=t -days 9 -keyout "$D/a" -out "$D/b" 2>/dev/null; cat "$D/a" "$D/b" >"$D/keys/android.key"
 pub() { openssl pkey -in "$D/keys/$1.key" -pubout "${@:2}"; }; sum() { sha256sum | cut -d' ' -f1; }
 pub update >"$D/pub"; pub windows >"$D/wpub"
-sed -e "s#^KEYS=[^ ]* API=[^ ]*#KEYS=$D/keys API=$H#" -e "s#\[update\]=.*#[update]=$(pub update -outform DER | sum)#" -e "s#\[windows\]=.*#[windows]=$(pub windows -outform DER | sum)#" -e "s#\[android\]=.*#[android]=$(openssl x509 -in "$D/b" -outform DER | sum)#" "$ROOT/deploy/mizly-release" >"$D/release"
+sed -e "s#^KEYS=[^ ]* API=[^ ]*#KEYS=$D/keys API=$H#" -e "s# WAIT=5# WAIT=0#" -e "s#\[update\]=.*#[update]=$(pub update -outform DER | sum)#" -e "s#\[windows\]=.*#[windows]=$(pub windows -outform DER | sum)#" -e "s#\[android\]=.*#[android]=$(openssl x509 -in "$D/b" -outform DER | sum)#" "$ROOT/deploy/mizly-release" >"$D/release"
 sed -e "s#^KEY=[^ ]* KNOWN=.*#KEY=$(pub update -outform DER | base64 -w0) KNOWN=$D/known#" -e "s#^REPO=.*#REPO=$D/src FROM=file://$D/hub/Mizly/apps/signed.txt#" "$ROOT/deploy/mizly-update" >"$D/update"
 grep -v '^-----' "$D/keys/update.key" >"$D/k"; mv "$D/k" "$D/keys/update.key" # the way it was pasted into GitHub: without its first and last line
+mv "$D/keys/windows.key" "$D/hub/windows.key" # this one is still on GitHub
+bash "$D/release" setup >"$D/said" 2>&1 && cmp -s "$D/keys/windows.key" "$D/hub/windows.key" && grep -q "All three keys are here" "$D/said" && ! grep -q "PRIVATE" "$D/hub/key.cms" && ok "a key moves over from GitHub, locked" || bad move
 git init -q -b main "$D/src"; git -C "$D/src" config uploadpack.allowAnySHA1InWant true; mkdir "$D/src/deploy"
 printf '[ "$PWD" = "$MIZLY_SOURCE" ]; echo "$MIZLY_COMMIT $(cat what)" >>%s/installed\n' "$D" >"$D/src/install.sh"
 change() { echo "$1" >"$D/src/what"; git -C "$D/src" add -A; git -C "$D/src" -c user.name=t -c user.email=t@example.com commit -qm "$1"; git -C "$D/src" rev-parse HEAD; }

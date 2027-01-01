@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Signs what GitHub built and puts it out. Only on the owner's server, because the keys are nowhere else:
-#   sudo mizly-release setup   once: makes the folder for the keys, and says what belongs in it
+#   sudo mizly-release setup   once: gets ready, and takes over the key that GitHub has
 #   sudo mizly-release         shows what's waiting, asks, signs it and publishes it
 # Whoever gets into the GitHub account can change code there, but no app and no server takes it without these keys. So read what this shows before saying yes.
 set -euo pipefail
@@ -11,7 +11,7 @@ declare -A KNOWN=(
   [windows]=597ced779f9114525625042ac75184b0c0dd04832c2b31d39c80531ef0e3d0e0
   [android]=57f283ee0604ae2db4ee478facbdf12c858692a554b82d0af0666d9d31cc18c7
 )
-GH=$KEYS/gh-2.89.0
+GH=$KEYS/gh-2.89.0 WAIT=5
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
@@ -86,8 +86,23 @@ android() { # a phone or TV only installs an update that has the same signature 
   publish Mizly-android
 }
 
+# GitHub shows a secret to nobody, but its own workflow can read it. That one locks it so that only this server can open it.
+move() { # update, windows or android: gets the key from GitHub if it isn't here yet
+  local repo run id; case $1 in update) repo=Mizly;; windows) repo=Mizly-desktop;; *) repo=Mizly-android;; esac
+  id=$(openssl rand -hex 8); echo "  Getting $1.key from GitHub. That takes a minute"
+  openssl req -x509 -newkey rsa:4096 -nodes -subj /CN=mizly -days 2 -keyout "$WORK/move.key" -out "$WORK/move.pem" 2>/dev/null
+  ( export GH_TOKEN; GH_TOKEN=$(tr -d '[:space:]' <"$KEYS/github-token"); rm -rf "$WORK/moved"
+    "$GH" workflow run move-key.yml -R "$OWNER/$repo" --ref main -f id="$id" -f certificate="$(base64 -w0 "$WORK/move.pem")" || exit 1
+    for _ in $(seq 60); do
+      sleep "$WAIT"; run=$("$GH" run list -R "$OWNER/$repo" --workflow move-key.yml --json databaseId,displayTitle,status -q ".[] | select(.status == \"completed\" and (.displayTitle | endswith(\"$id\"))).databaseId") || continue
+      [ -z "$run" ] || break
+    done
+    [ -n "$run" ] && "$GH" run download "$run" -R "$OWNER/$repo" -n key -D "$WORK/moved" ) >"$WORK/gh" 2>&1 </dev/null \
+    && openssl cms -decrypt -binary -inform DER -in "$WORK/moved/key.cms" -recip "$WORK/move.pem" -inkey "$WORK/move.key" -out "$KEYS/$1.key" 2>/dev/null && [ -s "$KEYS/$1.key" ] && return
+  rm -f "$KEYS/$1.key"; tail -3 "$WORK/gh" | sed 's/^/  /'; echo "  $1.key couldn't be moved from $OWNER/$repo"; return 1
+}
 key() { # update, windows or android: takes the key with or without its first and last line, and checks that it's the one apps know
-  [ -s "$KEYS/$1.key" ] || { echo "  $KEYS/$1.key is missing. See: sudo mizly-release setup"; return 1; }
+  [ -s "$KEYS/$1.key" ] || move "$1" || return 1
   tr -d '\r' <"$KEYS/$1.key" >"$WORK/$1.key"
   grep -q '^-----BEGIN' "$WORK/$1.key" || { { echo "-----BEGIN PRIVATE KEY-----"; tr -d '[:space:]' <"$KEYS/$1.key" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } >"$WORK/$1.key"; }
   local is; if [ "$1" = android ]; then is=$(openssl x509 -in "$WORK/$1.key" -outform DER 2>/dev/null | sum); else is=$(openssl pkey -in "$WORK/$1.key" -pubout -outform DER 2>/dev/null | sum); fi
@@ -105,23 +120,25 @@ tools() {
 
 [ "$(id -u)" = 0 ] || die "run it with sudo"
 umask 077; install -d -m 700 "$KEYS"
-if [ "${1:-}" = setup ]; then cat <<EOF
-Put these in $KEYS, each with: sudo nano $KEYS/<name>
-Nobody else may see them, and they never go into a chat or onto GitHub.
-  update.key     the same that the secret UPDATE_KEY on GitHub has
-  windows.key    the same that the secret WINDOWS_KEY on GitHub has
-  android.key    the same that the secret ANDROID_KEY on GitHub has, with the certificate
-  github-token   from https://github.com/settings/personal-access-tokens/new: for $OWNER, only the projects
-                 Mizly, Mizly-desktop and Mizly-android, with "Contents: Read and write" and "Attestations: Read-only"
-What is there now:
+if [ ! -s "$KEYS/github-token" ]; then cat <<EOF
+
+This needs a token, so that this server may publish for you. Make one at https://github.com/settings/personal-access-tokens/new
+  Resource owner    $OWNER
+  Repositories      only Mizly, Mizly-desktop and Mizly-android
+  Permissions       Contents: Read and write. Actions: Read and write. Attestations: Read-only
+Put it in with this, and never into a chat:
+  sudo nano $KEYS/github-token
+Then run this again.
 EOF
-  chmod 600 "$KEYS"/*.key "$KEYS/github-token" 2>/dev/null || true; tools
-  all=yes; for n in update windows android; do if key $n; then echo "  $n.key is right"; else all=no; fi; done
-  if [ -s "$KEYS/github-token" ]; then echo "  github-token is there"; else echo "  $KEYS/github-token is missing"; all=no; fi
-  [ $all = no ] || printf '\nEverything is here. Keep a copy of the keys somewhere that is not online. Then delete UPDATE_KEY, WINDOWS_KEY and ANDROID_KEY on GitHub.\n'
+  exit 1
+fi
+chmod 600 "$KEYS/github-token"
+if [ "${1:-}" = setup ]; then
+  tools; left=""; for n in update windows android; do if key $n; then chmod 600 "$KEYS/$n.key"; echo "  $n.key is here, and it's the right one"; else left+=" $n"; fi; done
+  [ -z "$left" ] || { printf '\nNot here yet:%s. The ones for windows and android come once their projects have the newest version. Run this again then.\n' "$left"; exit 0; }
+  printf '\nAll three keys are here. Two things are left:\n  1. Copy %s to a USB stick or another place that is not online. Without these keys nobody gets updates any more.\n  2. Delete UPDATE_KEY, WINDOWS_KEY and ANDROID_KEY on GitHub: in each project under Settings, Secrets and variables, Actions.\n' "$KEYS"
   exit 0
 fi
-[ -s "$KEYS/github-token" ] || die "$KEYS/github-token is missing. See: sudo mizly-release setup"
 tools; printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' <"$KEYS/github-token")" >"$WORK/who"
 say "Mizly and its pages"; ! key update || pages
 say "Mizly for Windows, Linux and Mac"; ! key windows || windows

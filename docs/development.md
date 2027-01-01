@@ -55,6 +55,11 @@ sudo chmod 755 /usr/local/sbin/mizly-release
 sudo mizly-release setup
 ```
 
+That asks for a token, and then moves each key over from GitHub: `.github/workflows/move-key.yml` locks it so that only this server can open it. Once it says so, make a copy
+that isn't online, and delete the three secrets on GitHub.
+
+To try a version before everyone gets it, `deploy/mizly-try` puts a second Mizly next to the real one.
+
 What this can't stop: a yes to a bad change, so read the list; the very first install on a server, which trusts GitHub; and a first download of the Windows, Linux
 or Mac app by hand, because those have no certificate that the system knows.
 

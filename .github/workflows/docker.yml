@@ -41,6 +41,10 @@ jobs:
             other() { curl -fsk --resolve metadb.net:443:127.0.0.1 https://metadb.net/ | grep "the other site"; }
             other; curl -si --resolve app.metadb.net:80:127.0.0.1 http://app.metadb.net/x | grep "https://app.metadb.net/x"
             curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/x | tr -d '\r' | grep -x "location: https://app.mizly.org/x"   # the address from before only sends people on
+            # A trial of another version at that address, and everything back to how it was
+            head() { curl -sik --resolve app.metadb.net:443:127.0.0.1 https://app.metadb.net/api/auth/options | sed -n 1p; }
+            sudo cp /opt/metadb/deploy/mizly.conf /tmp/conf; sudo --preserve-env=MIZLY_REPO bash deploy/mizly-try "$GITHUB_SHA"; sleep 2; head | grep 200; other
+            curl -fsk --resolve app.mizly.org:443:127.0.0.1 https://app.mizly.org/api/auth/options; sudo bash deploy/mizly-try stop; sleep 2; head | grep 302; sudo cmp /tmp/conf /opt/metadb/deploy/mizly.conf; sudo test ! -e /home/Mizly-try
             sudo docker rm -f mizly; sudo docker restart metadb-nginx-1; sleep 3; other   # Mizly being off must not take the other site down
           fi
           # The way a real server updates: only to what is signed, here with a made-up key

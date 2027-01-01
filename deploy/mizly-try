@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# A second Mizly to try a new version before everyone gets it, on a server next to MetaDB:
+#   sudo bash mizly-try <commit>   puts that version on app.metadb.net, which otherwise only sends people on to app.mizly.org
+#   sudo bash mizly-try stop       takes it away again, with everything in it
+# It has accounts and settings of its own. The real Mizly goes on as it was, and so does MetaDB: only Mizly's own part of the nginx settings changes.
+set -euo pipefail
+ON=app.metadb.net MAIN=app.mizly.org METADB=/opt/metadb/deploy
+die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || die "run it with sudo"
+cd $METADB 2>/dev/null && [ -s mizly.conf ] || die "this needs Mizly next to MetaDB"
+inside="docker compose exec -T nginx" WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
+exec 9>/run/lock/metadb-update.lock; flock -w 600 9 || die "MetaDB is updating. Try again in a few minutes"
+
+onward="        return 302 https://$MAIN\$request_uri;"
+conf() { # try or stop: what the address does. Written into the same file, because the container holds on to the one it was given
+  awk -v how="$1" -v onward="$onward" '
+    /# trial, from here/ {inside = 1; if (how == "stop") print onward}
+    !inside && how == "try" && $0 == onward {
+      print "        # trial, from here\n        resolver 127.0.0.11 valid=10s ipv6=off;\n        set $mizly http://mizly-try:8000;\n        proxy_pass $mizly;\n        proxy_http_version 1.1;\n        proxy_set_header Host $host;"
+      print "        proxy_set_header X-Forwarded-For $remote_addr;\n        proxy_buffering off;\n        client_max_body_size 20m;\n        proxy_read_timeout 120s;\n        # to here"; next}
+    !inside || how == "try" {print}
+    /# to here/ {inside = 0}' mizly.conf >"$WORK/new"
+  cp mizly.conf "$WORK/old"; cat "$WORK/new" >mizly.conf
+  $inside nginx -t 2>"$WORK/said" || { cat "$WORK/old" >mizly.conf; cat "$WORK/said" >&2; die "nginx didn't accept the settings, so they are as they were"; }
+  $inside nginx -s reload 2>/dev/null
+}
+
+if [ "${1:-}" = stop ]; then
+  conf stop; docker rm -f mizly-try >/dev/null 2>&1 || true; docker rmi mizly-try >/dev/null 2>&1 || true; rm -rf /home/Mizly-try
+  echo "The trial is gone. https://$ON sends people on to $MAIN again"; exit
+fi
+[[ ${1:-} =~ ^[0-9a-f]{40}$ ]] || die "say which commit to try"
+[ "$(grep -cxF "$onward" mizly.conf)" = 1 ] || grep -q "# trial, from here" mizly.conf || die "$ON doesn't send people on to $MAIN here, so it may be in use"
+echo "Building it. That takes a few minutes"
+docker build -q -t mizly-try -f deploy/Dockerfile --build-arg VERSION="$1" "https://github.com/${MIZLY_REPO:-Mizlytv/Mizly}.git#$1" >/dev/null
+install -d -o 1000 -g 1000 /home/Mizly-try; docker rm -f mizly-try >/dev/null 2>&1 || true
+docker run -d --name mizly-try --restart unless-stopped --log-driver local --cap-drop ALL --security-opt no-new-privileges --pids-limit 500 --memory "$(awk '/^MemTotal/ {print int($2 / 4)}' /proc/meminfo)k" \
+  --network metadb_default -e PUBLIC_URL="https://$ON" -e HOMEPAGE= -e TRUST_PROXY=1 -v /home/Mizly-try:/data mizly-try >/dev/null
+for _ in $(seq 30); do docker exec mizly-try wget -qO- http://localhost:8000/api/auth/options >/dev/null 2>&1 && break; sleep 1; done
+docker exec mizly-try wget -qO- http://localhost:8000/api/auth/options >/dev/null 2>&1 || { docker logs --tail 15 mizly-try >&2; docker rm -f mizly-try >/dev/null; die "it didn't start, so nothing was changed"; }
+conf try
+echo "Open https://$ON now and make the owner account: whoever opens it first gets it. To take it away again: sudo bash mizly-try stop"

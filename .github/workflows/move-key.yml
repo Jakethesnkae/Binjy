@@ -1,0 +1,21 @@
+# Hands the key that signs to the owner's server, once. deploy/mizly-release starts this. What comes out can only be opened with a key that never left that server,
+# and GitHub throws it away after a day. Afterwards the secret is deleted here, and then this does nothing any more.
+name: Move the key
+run-name: Move the key ${{inputs.id}}
+on:
+  workflow_dispatch:
+    inputs:
+      id: {required: true}
+      certificate: {description: The public half of the server's key, required: true}
+permissions: {}
+jobs:
+  move:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          [ -n "$KEY" ] || { echo "::error::There is no key here"; exit 1; }
+          base64 -d <<< "$CERTIFICATE" > for.pem
+          printenv KEY | openssl cms -encrypt -binary -aes-256-gcm -outform DER -recip for.pem -keyopt rsa_padding_mode:oaep -out key.cms
+        env: {KEY: "${{secrets.UPDATE_KEY}}", CERTIFICATE: "${{inputs.certificate}}"}
+      - uses: actions/upload-artifact@v7
+        with: {name: key, path: key.cms, retention-days: 1}
