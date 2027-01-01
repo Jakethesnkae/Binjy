@@ -45,4 +45,6 @@ Mizly plays what you already have. It doesn't come with any films.
 
 ## License
 
+Mizly uses Trakt but is not endorsed or certified by Trakt.
+
 [MIT](LICENSE). The libraries in `server/web/lib` have their own licenses next to them.

@@ -856,7 +856,8 @@ async function pickPlex(key: string) {
 }
 
 // ---------- settings
-const bar = (title: string, back: string) => el("div", {className: "titlebar"}, el("a", {href: back, className: "round", ariaLabel: "Back"}, icon("back")), el("h1", {}, title))
+/** Some pages, such as one with a code, open without an address of their own. Going back then has to draw the page again. */
+const bar = (title: string, back: string) => el("div", {className: "titlebar"}, el("a", {href: back, className: "round", ariaLabel: "Back", onclick: () => { if (location.hash === back) void route() }}, icon("back")), el("h1", {}, title))
 const pic = (name: Icon) => el("i", {className: "pic"}, icon(name))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
