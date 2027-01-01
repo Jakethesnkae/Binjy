@@ -59,7 +59,7 @@ def same_film():
     until('and plays for both',lambda:A.evaluate("watching?.item.code==='S1 E2'&&video.currentTime>.5") and B.evaluate("watching?.item.code==='S1 E2'&&video.currentTime>.5"),40)
     A.evaluate("$('close').onclick()");until('lobby again',lambda:A.evaluate('box.hidden') and B.evaluate('box.hidden'))
     A.evaluate("api('/api/search?q=Paper').then(d=>getItem(d.items[0].server,d.items[0].id)).then(i=>together(i))")
-    until("guest hears that they don't have it",lambda:"isn't on any of your servers" in B.inner_text('main'));until('host too',lambda:"Doesn't have it" in A.inner_text('main'));
+    until("guest hears that they don't have it",lambda:"isn't on any of your servers" in B.inner_text('main'));until('host too',lambda:"Doesn't have this title" in A.inner_text('main'));
     A.click('text=Leave');until('guest becomes the host',lambda:'Choose something' in B.inner_text('main'));ok('host is out',A.evaluate('!club&&!hosting'))
     B.click('text=Leave');until('all out',lambda:B.evaluate('!club&&!hosting'))
 

@@ -22,6 +22,7 @@ Mizly plays what you already have. It doesn't come with any films.
 - **The original file.** The apps play it as it is, so your server has less to do.
 - **Straight from your server.** At home, films stay on your own network.
 - **Watch together.** Everyone sees the same second, each from their own server if they like.
+- **Listen along.** Scan a code, and your phone plays the film's sound in your earphones, in your own language, while the TV goes on in another.
 - **Goes on where you stopped,** on any screen. Skip the intro, let the next episode begin, or send the film to the TV.
 - **Downloads** in the phone and computer apps, for when there's no internet.
 - **Works with** Seerr for requests, Sonarr and Radarr for a calendar, and MetaDB, Trakt, Simkl, MDBList and AniList for what you've seen.

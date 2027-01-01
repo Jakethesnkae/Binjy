@@ -70,8 +70,10 @@ type App struct {
 	joins      joins
 	anime      animeList
 	visitors   visitors
-	local      *local    // inside an app: instead of the sign-in service
-	casts      *casts    // inside an app: the TVs at home
+	local      *local   // inside an app: instead of the sign-in service
+	casts      *casts   // inside an app: the TVs at home
+	ears       *listens // phones that listen along, or nil where none can come in
+	all        http.Handler
 	shelf      *shelf    // inside an app: what's downloaded
 	pages      *newPages // inside an app: newer pages than its own. Elsewhere: a copy of them for the apps
 }
@@ -435,7 +437,7 @@ func (a *App) routes() http.Handler {
 	}))
 
 	mux.Handle("GET /api/version", a.member(func(_ http.ResponseWriter, _ *http.Request, u *User) (any, error) {
-		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil, "cast": a.casts != nil}, nil
+		return object{"version": version, "watchlist": u.Kids == 0, "calendar": len(u.arrs) > 0, "downloads": a.shelf != nil, "cast": a.casts != nil, "listen": a.ears != nil}, nil
 	}))
 	mux.Handle("POST /api/clear", a.member(func(w http.ResponseWriter, _ *http.Request, _ *User) (any, error) {
 		w.Header().Set("Clear-Site-Data", `"cache"`)
@@ -461,6 +463,7 @@ func (a *App) routes() http.Handler {
 	a.seerrRoutes(mux)
 	a.downloadRoutes(mux)
 	a.castRoutes(mux)
+	a.earsRoutes(mux)
 	mux.Handle("GET /api/metadb", a.member(a.aboutMetaDB))
 	mux.Handle("POST /api/metadb", a.member(a.connectMetaDB))
 	mux.Handle("POST /api/metadb/code", a.member(a.startMetaDB))
@@ -485,7 +488,7 @@ func (a *App) routes() http.Handler {
 	}
 
 	https := strings.HasPrefix(os.Getenv("PUBLIC_URL"), "https:")
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.all = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
@@ -500,6 +503,7 @@ func (a *App) routes() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+	return a.all
 }
 
 func (a *App) ping(w http.ResponseWriter, r *http.Request) (any, error) {

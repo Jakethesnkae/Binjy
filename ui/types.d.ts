@@ -9,7 +9,7 @@ type Episode = {id: string, season: number | null, episode: number | null, title
 type Item = Card & {overview: string, resume: number, length: number, rated: string, episodes: Episode[], audio: Track[], subs: Track[], year: number, rating?: number, people?: {name: string, role: string, picture?: string, id?: string}[],
   file?: {container: string, video: string, range: string, width: number, height: number, kbps: number, size: number},
   chapters: {title: string, at: number}[], marks: {kind: "intro" | "credits", from: number, to: number}[],
-  scores?: {from: string, value: string}[], trailer?: {id?: string, url?: string}}
+  scores?: {from: string, value: string}[], genres?: string[], by?: string[], trailer?: {id?: string, url?: string}}
 type Library = {id: string, title: string, kind: "movie" | "show", server: string, serverName: string}
 type Shelf = {title: string, serverName: string, items: Card[]}
 type Problem = {server: string, error: string, expired?: ServerType, at?: string, type?: ServerType}
@@ -19,7 +19,7 @@ type Watching = Card & {user: string, device: string, paused: boolean}
 type Prefs = {theme?: string, poster?: number, color?: boolean, featured?: boolean, quality?: number, audio?: string, subs?: string, order?: string[], hidden?: string[], servers?: string[], off?: string[],
   start?: string, keys?: Record<string, string>, arrows?: boolean, stats?: boolean, statsHide?: boolean, skipIntro?: boolean, debug?: boolean, updates?: boolean, groups?: {name: string, ids: string[]}[], wordSize?: number, wordColor?: string, night?: boolean, trailers?: boolean, saver?: boolean, lang?: string, warm?: string, warmth?: number,
   back?: number, ahead?: number, rewind?: number, nextIn?: number, skipCredits?: boolean, sleep?: number, keepSpeed?: boolean, speed?: number, style?: string, welcomed?: boolean,
-  nav?: string, navLook?: string, navNames?: boolean, navOff?: string[], surprise?: boolean, rows?: string, hero?: boolean, again?: number, pauseText?: boolean, wheel?: string}   // nextIn: seconds until the next episode, -1 for never; sleep: minutes
+  nav?: string, navLook?: string, navNames?: boolean, navOff?: string[], surprise?: boolean, rows?: string, hero?: boolean, again?: number, pauseText?: boolean, wheel?: string, names?: boolean, searchTab?: boolean, scene?: string, text?: number}   // nextIn: seconds until the next episode, -1 for never; sleep: minutes
 type User = {id: string, name: string, email: string, role: string, joined?: string, seen?: string | null, servers?: number, kinds?: string | null, local?: boolean, kids?: number}   // kids: up to which age, in a child's profile
 // Hours count from 1970. plays: by how it plays ("how original") by screen ("on tv") and by kind of server ("from plex"). straight: about how many bytes didn't come through Mizly ("direct plex", "home plex").
 type Hour = {at: number, peak: number, carried: number, plays: Record<string, number>, straight: Record<string, number>}
@@ -52,7 +52,7 @@ declare class Hls {
   constructor(options: Record<string, unknown>)
   on(event: string, heard: (event: string, data: {fatal: boolean, type: string, details: string}) => void): void
   loadSource(url: string): void
-  attachMedia(video: HTMLVideoElement): void
+  attachMedia(film: HTMLMediaElement): void
   recoverMediaError(): void
   startLoad(): void
   destroy(): void

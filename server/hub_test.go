@@ -1010,18 +1010,18 @@ func TestMark(t *testing.T) {
 func TestAbout(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/library") {
-			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Genre":[{"tag":"Drama"}],"Director":[{"tag":"Bo"}],"Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
 "Media":[{"container":"mkv","videoCodec":"hevc","width":3840,"height":2160,"bitrate":60000,"Part":[{"id":1,"key":"/k","file":"/secret/film.mkv","size":5000,"Stream":[{"streamType":1,"codec":"hevc","colorTrc":"smpte2084","DOVIProfile":8}]}]}]}]}}`)
 			return
 		}
-		io.WriteString(w, `{"Items":[{"Id":"7","Type":"Movie","Name":"Film","UserData":{"Played":true},"People":[{"Id":"p1","Name":"Ann","Role":"Mia","Type":"Actor","PrimaryImageTag":"x"},{"Id":"p2","Name":"Bo","Type":"Director"}],
+		io.WriteString(w, `{"Items":[{"Id":"7","Type":"Movie","Name":"Film","Genres":["Drama"],"UserData":{"Played":true},"People":[{"Id":"p1","Name":"Ann","Role":"Mia","Type":"Actor","PrimaryImageTag":"x"},{"Id":"p2","Name":"Bo","Type":"Director"}],
 "MediaSources":[{"Id":"7","Path":"/secret/film.mkv","Container":"mkv","Size":5000,"Bitrate":60000000,"MediaStreams":[{"Type":"Video","Codec":"hevc","Width":3840,"Height":2160,"VideoRangeType":"DOVIWithHDR10"}]}]}]}`)
 	}))
 	defer s.Close()
 	for kind, want := range map[string][]string{
-		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`,
+		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`, `"genres":["Drama"],"by":["Bo"]`,
 			`{"name":"Ann","role":"Mia","picture":"https://pictures/ann.jpg"},{"name":"Bo","role":""}`},
-		"jellyfin": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision","width":3840,"height":2160,"kbps":60000,"size":5000}`,
+		"jellyfin": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"genres":["Drama"],"by":["Bo"]`,
 			`{"name":"Ann","role":"Mia","id":"p1"},{"name":"Bo","role":"Director"}`}} {
 		i, err := adapterFor(Connection{Type: kind, URL: s.URL, Token: token, Trusted: true}).Item(t.Context(), "7")
 		got, _ := json.Marshal(i)

@@ -1,8 +1,10 @@
 # A small Jellyfin with made-up films, for party.py and extras.py: den.py PORT NAME SECONDS FILMS FILE [TILE]
+# PIECES names a folder with the film in pieces, one folder for each soundtrack, for whoever wants it small.
 # With TILE, a picture of 5 by 5 smaller ones, it has pictures for every 2 seconds. Sonarr answers on it too.
-import sys,json,re,time
+import os,sys,json,re,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlparse,parse_qs
+PIECES=os.environ.get('PIECES','')
 P,N,L,HAS=int(sys.argv[1]),sys.argv[2],float(sys.argv[3]),sys.argv[4].split(',')
 D=open(sys.argv[5],'rb').read();TILE=open(sys.argv[6],'rb').read() if len(sys.argv)>6 else b''
 ms=[{"Id":"s","Container":"mp4","SupportsDirectPlay":True,"SupportsDirectStream":True,"MediaStreams":[{"Type":"Video","Codec":"h264","Width":640,"Height":360,"Index":0},{"Type":"Audio","Codec":"aac","Index":1,"Language":"eng","DisplayTitle":"English"},{"Type":"Audio","Codec":"aac","Index":2,"Language":"fre","DisplayTitle":"French"},{"Type":"Subtitle","Codec":"subrip","Index":3,"Language":"spa","DisplayTitle":"Spanish"}]}]
@@ -18,7 +20,7 @@ class H(BaseHTTPRequestHandler):
     def j(s,d,c=200):
         b=json.dumps(d).encode();s.send_response(c);s.send_header('Content-Type','application/json');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b)
     def do_GET(s):
-        u=urlparse(s.path);q={k.lower():v[0] for k,v in parse_qs(u.query).items()};p=u.path;n=int(s.headers.get('Content-Length') or 0);s.rfile.read(n)
+        u=urlparse(s.path);q={k.lower():v[0] for k,v in parse_qs(u.query).items()};p=u.path;n=int(s.headers.get('Content-Length') or 0);s.body=s.rfile.read(n)
         if p.endswith('/stream') or p.endswith('/Download'):
             r=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range') or '');a=int(r[1]) if r else 0;b=min(int(r[2]) if r and r[2] else len(D)-1,len(D)-1)
             s.send_response(206 if r else 200);s.send_header('Content-Type','video/mp4');s.send_header('Access-Control-Allow-Origin','*');s.send_header('Accept-Ranges','bytes');s.send_header('Content-Length',str(b-a+1))
@@ -43,7 +45,14 @@ class H(BaseHTTPRequestHandler):
             return s.j([{"title":f"Part {n}","seasonNumber":1,"episodeNumber":n,"airDateUtc":at(d),"hasFile":d==0,"series":{"title":"Lantern Street","tvdbId":900,"images":[]}} for n,d in((4,0),(5,1),(6,9))])
         if '/Images/' in p:return s.j({},404)
         if p.endswith('/Episodes'):return s.j({"Items":eps})
-        if p.endswith('PlaybackInfo'):return s.j({"PlaySessionId":"x","MediaSources":ms})
+        if p.endswith('PlaybackInfo'):
+            w=json.loads(s.body or b'{}')
+            if PIECES and w.get('MaxStreamingBitrate',1e9)<1e6:return s.j({"PlaySessionId":"x","MediaSources":[{**ms[0],"SupportsDirectPlay":False,"SupportsDirectStream":False,"TranscodingUrl":f"/videos/ears/{w.get('AudioStreamIndex') or 1}/main.m3u8?a=1"}]})
+            return s.j({"PlaySessionId":"x","MediaSources":ms})
+        if p.startswith('/videos/ears/') and PIECES:
+            f=os.path.join(PIECES,*p.split('/')[3:5])
+            if not os.path.isfile(f):return s.j({},404)
+            b=open(f,'rb').read();s.send_response(200);s.send_header('Content-Type','application/vnd.apple.mpegurl' if f.endswith('m3u8') else 'video/mp2t');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b);return
         if p.endswith('/Subtitles/3/0/Stream.srt'):
             b='1\n00:00:00,000 --> 00:01:50,000\nDejé la luz encendida para ti.\n'.encode();s.send_response(200);s.send_header('Content-Type','text/plain');s.send_header('Content-Length',str(len(b)));s.end_headers();s.wfile.write(b);return
         if p.endswith('/Similar'):return s.j({"Items":[i for i in films+[show] if i["Id"] not in p]})
