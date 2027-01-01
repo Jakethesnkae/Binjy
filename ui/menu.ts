@@ -63,7 +63,7 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
   const done = (what: Deed) => {
     if (what === "forget" || what === "watched" && resumable()) return a.remove()
     i = {...i, seen: what === "watched", percent: 0}
-    const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots")); old.replaceWith(next)
+    const old = a.querySelector(".art")!, next = draw(i); next.append(...old.querySelectorAll(".dots, .go-now")); old.replaceWith(next)
   }
   const open = () => { clearTimeout(timer); if (!document.querySelector("dialog[open]")) titleMenu(i, {done, resumable: resumable()}) }
   a.addEventListener("contextmenu", e => { e.preventDefault(); open() })
@@ -71,6 +71,10 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
   a.addEventListener("touchstart", () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; open() }, 600) }, {passive: true})
   for (const e of ["touchmove", "touchcancel"]) a.addEventListener(e, () => clearTimeout(timer), {passive: true})
   a.addEventListener("touchend", e => { clearTimeout(timer); if (held) e.preventDefault() })
+  if (!TV && i.kind !== "show") a.querySelector(".art")!.append(el("button", {type: "button", className: "round go-now", tabIndex: -1, ariaLabel: "Play " + i.title, onclick: e => {
+    e.preventDefault(); e.stopPropagation()
+    getItem(i.server, i.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+  }}, icon("play")))
   if (!TV) a.querySelector(".art")!.append(el("button", {type: "button", className: "round dots", tabIndex: -1, ariaLabel: "More for " + i.title, onclick: e => { e.preventDefault(); e.stopPropagation(); open() }}, icon("dots")))
   return a
 }
@@ -92,11 +96,15 @@ function titleTools(i: Item, ...first: Node[]) {
 }
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {
-  const row = (name: string, value: Node | string) => value ? [el("label", {}, el("span", {}, name), value)] : []
+  const row = (name: string, value: Node | string) => value ? [el("label", {className: name.toLowerCase()}, el("span", {}, name), value)] : []
   return el("div", {className: "specs"}, ...row("Video", videoOf(i) && el("b", {}, videoOf(i))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
 }
+/** Directors first, then writers, then who is in it. */
+const CREW = ["Director", "Writer"]
+const inOrder = (people: NonNullable<Item["people"]>) => [...people].sort((a, b) => crewRank(a) - crewRank(b))
+const crewRank = (p: {role: string}) => { const n = CREW.indexOf(p.role); return n < 0 ? CREW.length : n }
 /** Who is in it. */
-const castRow = (i: Item) => i.people?.length ? [el("section", {className: "cast", ariaLabel: "Cast & Crew"}, el("div", {className: "head"}, el("h2", {}, "Cast & Crew")), el("div", {className: "row"}, ...i.people.map(p => {
+const castRow = (i: Item) => i.people?.length ? [el("section", {className: "cast", ariaLabel: "Cast & Crew"}, el("div", {className: "head"}, el("h2", {}, "Cast & Crew")), el("div", {className: "row"}, ...inOrder(i.people).map(p => {
   const face = el("img", {alt: "", loading: "lazy", referrerPolicy: "no-referrer"})
   if (p.id) showPicture(face, i.server, p.id); else if (p.picture) face.src = p.picture
   face.onerror = () => face.replaceWith(avatar(p.name))

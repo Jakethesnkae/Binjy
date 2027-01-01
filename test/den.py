@@ -58,7 +58,8 @@ class H(BaseHTTPRequestHandler):
             w=q.get('searchterm','').lower();a=films+[show]
             if q.get('parentid')=='m':a=films
             if q.get('parentid')=='t':a=[show]
-            return s.j({"Items":[i for i in a if w in i["Name"].lower()] if not int(q.get('startindex','0')) else []})
+            a=[i for i in a if w in i["Name"].lower() and i["Name"].upper()>=q.get('namestartswithorgreater','')]
+            return s.j({"TotalRecordCount":len(a),"Items":a if not int(q.get('startindex','0')) else []})
         s.j({"Items":[]})
     do_POST=do_DELETE=do_GET
 ThreadingHTTPServer(('127.0.0.1',P),H).serve_forever()

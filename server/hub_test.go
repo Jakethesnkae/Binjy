@@ -1010,7 +1010,7 @@ func TestMark(t *testing.T) {
 func TestAbout(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/library") {
-			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Genre":[{"tag":"Drama"}],"Director":[{"tag":"Bo"}],"Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
+			io.WriteString(w, `{"MediaContainer":{"Metadata":[{"type":"movie","ratingKey":"7","title":"Film","year":2009,"viewCount":2,"userRating":9,"duration":600000,"Genre":[{"tag":"Drama"}],"Director":[{"tag":"Cy"}],"Writer":[{"tag":"Di","thumb":"https://pictures/di.jpg"}],"tagline":"Short","Role":[{"tag":"Ann","role":"Mia","thumb":"https://pictures/ann.jpg"},{"tag":"Bo","thumb":"/local"}],
 "Media":[{"container":"mkv","videoCodec":"hevc","width":3840,"height":2160,"bitrate":60000,"Part":[{"id":1,"key":"/k","file":"/secret/film.mkv","size":5000,"Stream":[{"streamType":1,"codec":"hevc","colorTrc":"smpte2084","DOVIProfile":8}]}]}]}]}}`)
 			return
 		}
@@ -1019,7 +1019,7 @@ func TestAbout(t *testing.T) {
 	}))
 	defer s.Close()
 	for kind, want := range map[string][]string{
-		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`, `"genres":["Drama"],"by":["Bo"]`,
+		"plex": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision 8","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"rating":4.5`, `"genres":["Drama"],"by":["Cy"],"wrote":["Di"],"tagline":"Short"`, `{"name":"Cy","role":"Director"},{"name":"Di","role":"Writer","picture":"https://pictures/di.jpg"},{"name":"Ann"`,
 			`{"name":"Ann","role":"Mia","picture":"https://pictures/ann.jpg"},{"name":"Bo","role":""}`},
 		"jellyfin": {`"seen":true`, `"container":"mkv","video":"hevc","range":"Dolby Vision","width":3840,"height":2160,"kbps":60000,"size":5000}`, `"genres":["Drama"],"by":["Bo"]`,
 			`{"name":"Ann","role":"Mia","id":"p1"},{"name":"Bo","role":"Director"}`}} {
@@ -1947,6 +1947,7 @@ func TestHomepage(t *testing.T) {
 func TestLibraryLooks(t *testing.T) {
 	w := newWorld(t)
 	w.plex["/library/sections/1/genre"] = plexBox("Directory", `{"key":"41","title":"Drama"},{"key":"7","title":"Crime"}`)
+	w.plex["/library/sections/1/firstCharacter"] = plexBox("Directory", `{"key":"%23","title":"#","size":3},{"key":"A","title":"A","size":40},{"key":"D","title":"D","size":9}`)
 	w.plex["/library/sections/1/all"] = plexBox("Metadata", `{"type":"movie","ratingKey":"7","title":"Film","addedAt":1700000000,"originallyAvailableAt":"1999-03-31","audienceRating":8.7}`)
 	last := func() url.Values {
 		w.mu.Lock()
@@ -1961,6 +1962,10 @@ func TestLibraryLooks(t *testing.T) {
 		{"server=P&id=1&kind=movie&sort=made-up", "", "sort=titleSort type=1"},
 		{"server=J&id=lib1&kind=show&sort=added&unseen&genre=Drama", "", "Filters=IsUnplayed Genres=Drama IncludeItemTypes=Series SortBy=DateCreated,SortName SortOrder=Descending"},
 		{"server=E&id=lib1&kind=show", "", "IncludeItemTypes=Series SortBy=SortName SortOrder=Ascending"},
+		{"server=P&id=1&kind=movie&from=d&start=60", "", "X-Plex-Container-Start=103 sort=titleSort type=1"},
+		{"server=P&id=1&kind=movie&from=d&sort=rating", "08.70", "X-Plex-Container-Start=0 sort=audienceRating:desc type=1"},
+		{"server=J&id=lib1&kind=movie&from=d", "", "IncludeItemTypes=Movie NameStartsWithOrGreater=D SortBy=SortName SortOrder=Ascending"},
+		{"server=J&id=lib1&kind=movie&from=../", "", "IncludeItemTypes=Movie SortBy=SortName SortOrder=Ascending"},
 	} {
 		var got struct{ Items []Card }
 		w.json("owner", "/api/library?"+x.ask, nil, &got)
@@ -1968,8 +1973,8 @@ func TestLibraryLooks(t *testing.T) {
 			t.Errorf("%s: %+v", x.ask, got.Items)
 		}
 		sent := []string{}
-		for _, name := range []string{"Filters", "Genres", "IncludeItemTypes", "SortBy", "SortOrder", "genre", "sort", "type", "unwatched", "unwatchedLeaves"} {
-			if q := last(); q.Has(name) {
+		for _, name := range []string{"Filters", "Genres", "IncludeItemTypes", "NameStartsWithOrGreater", "SortBy", "SortOrder", "X-Plex-Container-Start", "genre", "sort", "type", "unwatched", "unwatchedLeaves"} {
+			if q := last(); q.Has(name) && (name != "X-Plex-Container-Start" || strings.Contains(x.ask, "from")) {
 				sent = append(sent, name+"="+q.Get(name))
 			}
 		}

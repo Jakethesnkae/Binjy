@@ -117,7 +117,7 @@ function shelf(r: Shelf, many: boolean) {
     round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
   const ends = () => { back.disabled = row.scrollLeft < 5; next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 5 }
   row.onscroll = ends; new ResizeObserver(ends).observe(row)
-  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), from ? el("a", {className: "to-all", href: libraryLink(from)}, name, icon("next")) : name, ...(many && r.serverName ? [el("small", {}, r.serverName)] : []), back, next), row)
+  return el("section", {ariaLabel: r.title}, el("div", {className: "head"}, ...(r.title === "Continue Watching" ? [el("i", {className: "dot"}, icon("play"))] : []), from ? el("a", {className: "to-all", href: libraryLink(from)}, name, icon("next")) : name, ...(many && r.serverName ? [el("small", {}, r.serverName)] : []), ...(from ? [el("a", {className: "explore", href: libraryLink(from)}, "Explore all")] : []), back, next), row)
 }
 function avatar(name: string) {
   const hue = [...name].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 360, 7)
@@ -195,13 +195,14 @@ function about(i: Item) {
   const seasons = new Set(i.episodes.map(e => e.season).filter(Boolean)).size
   const p = facts(i.kind === "episode" ? KIND.episode : i.sub, !!seasons && plural(seasons, "season", "seasons"), i.kind !== "show" && min > 0 && (min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`), i.genres?.length ? i.genres.slice(0, 2).join(", ") : i.kind !== "episode" && KIND[i.kind], several && i.serverName)
   if (i.rated) p.append(el("span", {className: "rated"}, i.rated))
+  for (const t of [i.file && sharpness(i.file.width, i.file.height), i.file?.range]) if (t) p.append(el("span", {className: "spec", translate: false}, t))
   return p
 }
 const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
-const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", i.by.slice(0, 3).join(", "))] : []), ...(stars(i).length ? [el("p", {className: "by"}, "Starring ", stars(i).join(", "))] : []), ...kids)
+const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), ...(i.tagline ? [el("p", {className: "tagline"}, i.tagline)] : []), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
-  const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), words(i, ...kids))
+  const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
   scene(i).then(img => { if (box.isConnected) { if (img) box.prepend(img); tint(img) } })
   return box
 }
@@ -533,12 +534,20 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const ahead = new IntersectionObserver(([e]) => { if (e.isIntersecting && !more.disabled && !more.hidden) load().then(() => { ahead.unobserve(more); if (more.isConnected) ahead.observe(more) }, () => {}) }, {rootMargin: "1500px"})
     ahead.observe(more)
     const [genres] = await Promise.all([genresOf(mine), load()])
-    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail) }
+    // The letters down the side start the list again from there. An older app knows neither those nor how many titles there are.
+    const count = el("span", {className: "many"}), letters = el("nav", {className: "letters", ariaLabel: "Letters", hidden: true}, ..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => el("button", {type: "button", onclick: () => { look.from = l === "#" ? "" : l; again(); scrollTo(0, 0) }}, l)))
+    const tally = async () => {
+      const all = await Promise.all(mine.map(l => api<{count: number}>("/api/count?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind, ...(look.genre && {genre: look.genre}), ...(look.unseen && {unseen: ""})})).then(d => d.count, () => 0)))
+      count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean)
+      for (const b of letters.children) b.toggleAttribute("aria-current", b.textContent === (look.from || "#"))
+    }
+    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail); void tally() }
+    void tally()
     const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
     const tools = genres ? [el("div", {className: "look"}, picker("Sort by", look.sort, [["", "Title (A–Z)"], ["added", "Recently added"], ["released", "Newest first"], ["rating", "Highest rated"]], v => { look.sort = v as Look["sort"] }),
       ...(genres.length ? [picker("Genre", look.genre, [["", "All genres"], ...genres.map((g): [string, string] => [g, g])], v => { look.genre = v })] : []),
       el("label", {}, el("input", {type: "checkbox", role: "switch", checked: look.unseen, onchange: e => { look.unseen = e.target.checked; again() }}), "Unwatched only"),
-      el("button", {type: "button", onclick: () => lucky(mine).then(one => { one ? location.hash = itemLink(one) : toast("You've watched everything in your libraries.") }).catch(fail)}, icon("dice"), "Shuffle"))] : []
+      el("button", {type: "button", onclick: () => lucky(mine).then(one => { one ? location.hash = itemLink(one) : toast("You've watched everything in your libraries.") }).catch(fail)}, icon("dice"), "Shuffle"), count)] : []
     const tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...groups.map(g => {
       const a = el("a", {href: libraryLink(g[0]), className: groups.length < 4 ? "not-top" : ""}, icon(g[0].kind), g[0].title)
       if (g === mine) a.setAttribute("aria-current", "page")
@@ -546,7 +555,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }))
     setTabs(tabs)
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref("poster", +size.value)})
-    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})

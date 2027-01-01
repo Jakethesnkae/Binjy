@@ -366,12 +366,21 @@ func (a *App) routes() http.Handler {
 		if kids != nil {
 			on = kids.Adapter // so the next page still starts after this one
 		}
-		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), Look{q.Get("sort"), short(q.Get("genre"), 100), q.Has("unseen")}, max(0, start), 60)
+		items, err := on.Items(r.Context(), q.Get("id"), q.Get("kind"), looking(q), max(0, start), 60)
 		read := len(items)
 		if kids != nil {
 			items = kids.fit(r.Context(), items)
 		}
 		return object{"items": tag(on, items), "more": read == 60, "next": max(0, start) + read}, err
+	}))
+	mux.Handle("GET /api/count", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+		q := r.URL.Query()
+		on, err := u.all.find(q.Get("server"), q.Get("id"))
+		if err != nil {
+			return nil, err
+		}
+		n, err := on.Count(r.Context(), q.Get("id"), q.Get("kind"), looking(q))
+		return object{"count": n}, err
 	}))
 	mux.Handle("GET /api/more", a.member(a.more))
 	mux.Handle("GET /api/genres", a.member(func(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
@@ -814,4 +823,13 @@ func (a *App) start(ctx context.Context, stop func()) (net.Listener, error) {
 	go a.pages.keepLooking(ctx, 10*time.Minute)
 	log.Print("Mizly on port ", env("PORT", "8000"))
 	return net.Listen("tcp", ":"+env("PORT", "8000"))
+}
+
+// looking reads how somebody wants to see a library.
+func looking(q url.Values) Look {
+	from := strings.ToUpper(q.Get("from"))
+	if len(from) != 1 || from < "A" || from > "Z" {
+		from = ""
+	}
+	return Look{Sort: q.Get("sort"), Genre: short(q.Get("genre"), 100), Unseen: q.Has("unseen"), From: from}
 }

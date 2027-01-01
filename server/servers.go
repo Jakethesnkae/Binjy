@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"net"
 	"net/http"
@@ -206,7 +207,8 @@ type Library struct {
 // Look is how someone wants to see a library: sorted by name with "", or by what is "added", "released" or "rating" with the highest first.
 type Look struct {
 	Sort, Genre string
-	Unseen      bool // only what they haven't watched
+	Unseen      bool   // only what they haven't watched
+	From        string // the first letter, when it's sorted by name
 }
 
 type Row struct {
@@ -275,6 +277,8 @@ type Item struct {
 	Scores   []Score   `json:"scores,omitempty"`
 	Genres   []string  `json:"genres,omitempty"`
 	By       []string  `json:"by,omitempty"` // who directed it
+	Wrote    []string  `json:"wrote,omitempty"`
+	Tagline  string    `json:"tagline,omitempty"`
 	Trailer  *Trailer  `json:"trailer,omitempty"`
 }
 
@@ -392,6 +396,8 @@ type Adapter interface {
 	Libraries(context.Context) ([]Library, error)
 	Rows([]Library) []RowJob
 	Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error)
+	// Count says how many titles Items has in all.
+	Count(ctx context.Context, library, kind string, look Look) (int, error)
 	Genres(ctx context.Context, library, kind string) ([]string, error)
 	Search(context.Context, string) ([]Card, error)
 	More(ctx context.Context, what, of string) ([]Card, error)
@@ -683,7 +689,9 @@ type plexItem struct {
 	ParentIndex, Index                    *int
 	ViewCount, LeafCount, ViewedLeafCount int
 	UserRating                            float64
-	Genre, Director                       []struct{ Tag string }
+	Genre                                 []struct{ Tag string }
+	Director, Writer                      []struct{ Tag, Thumb string }
+	Tagline                               string
 	ChildCount                            json.Number // of a collection
 	Thumb, Composite, PlaylistType        string
 	Subtype                               string // what a collection is of
@@ -752,9 +760,13 @@ type plexMedia struct {
 	}
 }
 
-type plexDirectory struct{ Key, Title, Type string }
+type plexDirectory struct {
+	Key, Title, Type string
+	Size             int // of a first letter
+}
 
 type plexContainer struct {
+	TotalSize int
 	Directory []plexDirectory
 	Metadata  []plexItem
 	Hub       []struct {
@@ -945,7 +957,8 @@ func (p *Plex) recent(ctx context.Context, l Library) ([]Card, error) {
 	return plexCards(c.Metadata), err
 }
 
-func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
+// look makes the question, or none when nothing can match.
+func (p *Plex) look(ctx context.Context, library, kind string, look Look) (url.Values, error) {
 	q := url.Values{"type": {pickKind(kind, "1", "2")}, "sort": {map[string]string{"added": "addedAt:desc", "released": "originallyAvailableAt:desc", "rating": "audienceRating:desc"}[look.Sort]}}
 	if q.Get("sort") == "" {
 		q.Set("sort", "titleSort")
@@ -960,9 +973,39 @@ func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start
 		}
 		at := slices.IndexFunc(all, func(g plexDirectory) bool { return strings.EqualFold(g.Title, look.Genre) })
 		if at < 0 {
-			return []Card{}, nil
+			return nil, nil
 		}
 		q.Set("genre", all[at].Key)
+	}
+	return q, nil
+}
+
+func (p *Plex) Count(ctx context.Context, library, kind string, look Look) (int, error) {
+	q, err := p.look(ctx, library, kind, look)
+	if q == nil {
+		return 0, err
+	}
+	c, err := p.section(ctx, library, q, 0, 0)
+	return c.TotalSize, err
+}
+
+func (p *Plex) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
+	q, err := p.look(ctx, library, kind, look)
+	if q == nil {
+		return []Card{}, err
+	}
+	if look.From != "" && look.Sort == "" { // Plex only says how many titles each letter has
+		letters := maps.Clone(q)
+		letters.Del("sort")
+		c, err := p.get(ctx, "/library/sections/"+library+"/firstCharacter", "mizly", letters)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range c.Directory {
+			if l.Title < look.From {
+				start += l.Size
+			}
+		}
 	}
 	c, err := p.section(ctx, library, q, start, size)
 	out := []Card{}
@@ -1032,18 +1075,27 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 			out.Marks = append(out.Marks, Mark{k.Type, k.StartTimeOffset / 1000, k.EndTimeOffset / 1000})
 		}
 	}
-	for _, r := range m.Role[:min(len(m.Role), 30)] {
-		one := Someone{Name: r.Tag, Role: r.Role}
-		if strings.HasPrefix(r.Thumb, "https://") {
-			one.Picture = r.Thumb
+	add := func(name, role, thumb string) {
+		one := Someone{Name: name, Role: role}
+		if strings.HasPrefix(thumb, "https://") {
+			one.Picture = thumb
 		}
 		out.People = append(out.People, one)
 	}
-	for _, g := range m.Genre {
-		out.Genres = append(out.Genres, g.Tag)
-	}
 	for _, d := range m.Director {
 		out.By = append(out.By, d.Tag)
+		add(d.Tag, "Director", d.Thumb)
+	}
+	for _, w := range m.Writer {
+		out.Wrote = append(out.Wrote, w.Tag)
+		add(w.Tag, "Writer", w.Thumb)
+	}
+	for _, r := range m.Role[:min(len(m.Role), 30)] {
+		add(r.Tag, r.Role, r.Thumb)
+	}
+	out.Tagline = m.Tagline
+	for _, g := range m.Genre {
+		out.Genres = append(out.Genres, g.Tag)
 	}
 	stars := max(0, m.UserRating) / 2
 	out.Rating, out.Scores = &stars, m.scores()
@@ -1384,7 +1436,7 @@ type EmbyFamily struct{ Connection }
 
 type embyItem struct {
 	OfficialRating                 string
-	Genres                         []string
+	Genres, Taglines               []string
 	ID                             string `json:"Id"`
 	Type, Name, SeriesName         string
 	SeriesID                       string `json:"SeriesId"`
@@ -1579,11 +1631,11 @@ func embyCard(i embyItem) Card {
 // sharp names a picture's size. A wide film has few lines, and an old show is narrow, so either will do.
 func sharp(w, h int) string {
 	switch {
-	case w >= 3200 || h >= 1600:
+	case w > 2600 || h > 1500:
 		return "4K"
-	case w >= 1800 || h >= 1000:
+	case w > 1500 || h > 900:
 		return "1080p"
-	case w >= 1200 || h >= 700:
+	case w > 1100 || h > 650:
 		return "720p"
 	case w > 0:
 		return "SD"
@@ -1647,7 +1699,7 @@ func (e *EmbyFamily) Rows(libraries []Library) []RowJob {
 	})...)
 }
 
-func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
+func (e *EmbyFamily) look(library, kind string, look Look, start, size int) url.Values {
 	q := url.Values{"ParentId": {library}, "IncludeItemTypes": {pickKind(kind, "Movie", "Series")}, "Recursive": {"true"}, "Fields": {"ProviderIds,DateCreated,Width,Height"},
 		"SortBy": {"SortName"}, "SortOrder": {"Ascending"}, "StartIndex": {strconv.Itoa(start)}, "Limit": {strconv.Itoa(size)}}
 	if by := map[string]string{"added": "DateCreated", "released": "PremiereDate", "rating": "CommunityRating"}[look.Sort]; by != "" {
@@ -1663,8 +1715,20 @@ func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look,
 	if look.Genre != "" {
 		q.Set("Genres", look.Genre)
 	}
+	if look.From != "" && look.Sort == "" {
+		q.Set("NameStartsWithOrGreater", look.From)
+	}
+	return q
+}
+
+func (e *EmbyFamily) Count(ctx context.Context, library, kind string, look Look) (int, error) {
+	var page struct{ TotalRecordCount int }
+	return page.TotalRecordCount, e.get(ctx, "/Items", e.look(library, kind, look, 0, 1), &page)
+}
+
+func (e *EmbyFamily) Items(ctx context.Context, library, kind string, look Look, start, size int) ([]Card, error) {
 	var page struct{ Items []embyItem }
-	err := e.get(ctx, "/Items", q, &page)
+	err := e.get(ctx, "/Items", e.look(library, kind, look, start, size), &page)
 	out := embyCards(page.Items)
 	for n, i := range page.Items {
 		switch look.Sort {
@@ -1695,7 +1759,7 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	var page struct{ Items []embyItem }
-	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,Genres,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
+	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,Genres,Taglines,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
 		return nil, err
 	}
 	if len(page.Items) == 0 {
@@ -1711,11 +1775,16 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		out.People = append(out.People, one)
 	}
 	for _, p := range i.People {
-		if p.Type == "Director" {
+		switch p.Type {
+		case "Director":
 			out.By = append(out.By, p.Name)
+		case "Writer":
+			out.Wrote = append(out.Wrote, p.Name)
 		}
 	}
-	out.Genres = i.Genres
+	if out.Genres = i.Genres; len(i.Taglines) > 0 {
+		out.Tagline = i.Taglines[0]
+	}
 	if i.CommunityRating > 0 {
 		out.Scores = append(out.Scores, Score{"Viewers", outOfTen(i.CommunityRating)})
 	}
