@@ -618,3 +618,7 @@ Written by |Escrita por |Écrit par |Drehbuch: |Escrito por
 Loading|Cargando|Chargement|Lädt|Carregando
 Turn sideways when playing|Girar al reproducir|Pivoter pendant la lecture|Beim Abspielen quer drehen|Girar ao reproduzir
 The host left, so you're the host now|El anfitrión se fue, así que ahora lo eres tú|L'hôte est parti, c'est maintenant vous l'hôte|Der Gastgeber ist weg, jetzt bist du es|O anfitrião saiu, agora é você
+Animations|Animaciones|Animations|Animationen|Animações
+Less only fades. Automatic does what your device is set to|Menos solo funde. Automático hace lo que diga tu dispositivo|Réduites : seulement des fondus. Automatique suit le réglage de votre appareil|Weniger blendet nur über. Automatisch folgt deinem Gerät|Menos só esmaece. Automático segue o seu aparelho
+Full|Completas|Complètes|Voll|Completas
+Less|Menos|Réduites|Weniger|Menos

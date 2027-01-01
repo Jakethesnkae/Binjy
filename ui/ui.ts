@@ -358,7 +358,7 @@ let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
 const posterSize = () => prefs.poster || (TV ? Math.round(innerWidth * .112) : innerWidth < 700 ? 148 : 168)
 function applyPrefs() {
-  wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout()
+  wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout(); wearMotion()
   dispatchEvent(new Event("liked"))   // for the small Home that shows choices at once
   document.documentElement.style.setProperty("--poster", posterSize() / 16 + "rem")
   store.set("prefs", JSON.stringify(prefs))
@@ -1021,6 +1021,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     ...warmOptions(),
     option("Language", "For menus and buttons", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref("poster", +e.target.value)})),
+    option("Animations", "Less only fades. Automatic does what your device is set to", el("select", {className: "set", onchange: e => setPref("motion", e.target.value || undefined)}, ...MOTIONS.map(([value, text]) => el("option", {value, selected: (prefs.motion ?? "") === value}, text)))),
     option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")),
     option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Shows artwork and a clock after three minutes", onOff("saver"))] : []))),
   async playback() {
@@ -1107,7 +1108,11 @@ function fail(e: unknown) {
   if (away(e)) setTimeout(() => { if (mine === visit) void route() }, 1e4)   // it opens by itself once it can
 }
 const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: roomLink(hosting)}, icon("people"), "Back to your room")) }
-const calm = matchMedia("(prefers-reduced-motion: reduce)")
+const still_ = matchMedia("(prefers-reduced-motion: reduce)"), MOTIONS: [string, string][] = [["", "Automatic"], ["full", "Full"], ["less", "Less"], ["none", "None"]]
+/** Whether nothing should move: what they chose here, or else what they told their device. */
+const calm = {get matches() { return prefs.motion ? prefs.motion === "none" : still_.matches }}
+function wearMotion() { const d = document.documentElement.dataset, to = calm.matches ? "none" : prefs.motion === "less" ? "less" : ""; if (to) d.motion = to; else delete d.motion }
+still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
@@ -1160,7 +1165,7 @@ async function route() {
       scrollTo(0, back ? trail.at(-1)!.y : 0); main.scrollTo(0, 0)
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
-    document.documentElement.dataset.way = name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
+    document.documentElement.dataset.way = prefs.motion === "less" ? "" : name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
     "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
