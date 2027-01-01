@@ -42,6 +42,7 @@ Order matters more than dates. Each step is worth having on its own. Updated Dec
 - [x] Rooms on a Mizly server: chat, reactions, and voting on what to watch
 - [x] Twenty-six themes, ten of them with colored lights, and your own with a code to share
 - [x] Less blue light in the evening
+- [x] Five styles, and steps after the first server to make Mizly your own
 - [x] A screensaver on TVs
 - [x] Menus in Spanish, French, German and Portuguese
 

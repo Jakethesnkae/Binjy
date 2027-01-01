@@ -43,15 +43,27 @@ setInterval(wearWarm, 60000)
 const warmOptions = () => [
   option("Less blue light", OWN ? "Warmer colors for the evening. Films in this app keep theirs" : "Warmer colors for the evening, also over films", el("select", {className: "set", onchange: e => { setPref("warm", e.target.value) }}, ...WARM_WHEN.map(([value, text]) => el("option", {value, selected: (prefs.warm ?? "") === value}, text)))),
   option("How warm", "", el("select", {className: "set", onchange: e => { setPref("warmth", +e.target.value) }}, ...Object.entries(WARMTHS).map(([value, [text]]) => el("option", {value, selected: (prefs.warmth ?? 2) === +value}, text))))]
+// ---------- styles
+const STYLES: Record<string, string> = {soft: "Soft", sharp: "Sharp", bubble: "Bubble", glass: "Glass", lines: "Lines"}
+const wearStyle = () => { const s = prefs.style; s && s !== "soft" && Object.hasOwn(STYLES, s) ? document.documentElement.dataset.style = s : delete document.documentElement.dataset.style }
+function styleList() {
+  const list = el("div", {className: "styles"}), draw = () => list.replaceChildren(...Object.entries(STYLES).map(([id, name]) => { const b = el("button", {type: "button", ariaPressed: String((prefs.style ?? "soft") === id), onclick: () => { setPref("style", id); draw(); list.querySelector<HTMLElement>("[aria-pressed=true]")?.focus() }}, el("i", {ariaHidden: "true"}), name); b.dataset.is = id; return b }))
+  draw()
+  return list
+}
+function themeList() {
+  const list = el("div", {className: "themes"}), draw = () => list.replaceChildren(...Object.entries(THEMES).map(([id, t]) => el("button", {type: "button", ariaPressed: String((themeOf(prefs.theme) ? prefs.theme : "charcoal") === id), onclick: () => { setPref("theme", id); draw(); list.querySelector<HTMLElement>("[aria-pressed=true]")?.focus({preventScroll: true}) }},
+    el("span", {className: "wear", style: `--g:${t.ground};--m:${t.main};--r:${mixed(t.ground, "#000000", .35)};--k:${t.sky ? skyOf({sky: t.sky}) : "none"}`, ariaHidden: "true"}, el("i"), el("i", {}, el("u"), el("u"))), t.name)))
+  return {list, draw}
+}
 SETTINGS.themes = () => {
   const own = OWN_THEME.test(prefs.theme ?? "") ? prefs.theme! : "#12161f,#7cc7ff", [g, m] = own.split(",")
-  const list = el("div", {className: "themes"}), draw = () => list.replaceChildren(...Object.entries(THEMES).map(([id, t]) => el("button", {type: "button", ariaPressed: String((themeOf(prefs.theme) ? prefs.theme : "charcoal") === id), onclick: () => { setPref("theme", id); draw() }},
-    el("span", {className: "wear", style: `--g:${t.ground};--m:${t.main};--r:${mixed(t.ground, "#000000", .35)};--k:${t.sky ? skyOf({sky: t.sky}) : "none"}`, ariaHidden: "true"}, el("i"), el("i", {}, el("u"), el("u"))), t.name)))
+  const {list, draw} = themeList()
   const wear = () => { setPref("theme", ground.value + "," + main_.value); code.input.value = prefs.theme!; draw() }
   const ground = el("input", {type: "color", className: "set", value: g, oninput: wear}), main_ = el("input", {type: "color", className: "set", value: m, oninput: wear})
   const code = field("Theme code", {value: OWN_THEME.test(prefs.theme ?? "") ? prefs.theme : "", placeholder: "#12161f,#7cc7ff", autocapitalize: "none", spellcheck: false, required: false}, "Send this to a friend, or enter the one they sent you")
   draw()
-  return () => show(bar("Themes", "#/settings/appearance"), list, el("h2", {}, "Make your own"), group(option("Background", "Stays dark, because the words are white", ground), option("Buttons and highlights", "", main_)),
+  return () => show(bar("Themes", "#/settings/appearance"), el("h2", {}, "Style"), styleList(), el("h2", {}, "Colors"), list, el("h2", {}, "Make your own"), group(option("Background", "Stays dark, because the words are white", ground), option("Buttons and highlights", "", main_)),
     form([code], "Use this code", async () => { const c = code.input.value.trim().toLowerCase().replace(/\s/g, ""); if (!OWN_THEME.test(c)) throw Error("A theme code looks like #12161f,#7cc7ff"); setPref("theme", c); [ground.value, main_.value] = c.split(","); draw(); toast("Your new theme is on") }))
 }
 applyPrefs()   // the first time, as the last script that it needs is here now

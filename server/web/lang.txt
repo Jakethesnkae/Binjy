@@ -127,6 +127,7 @@ Save|Guardar|Enregistrer|Speichern|Salvar
 Saved|Guardado|Enregistré|Gespeichert|Salvo
 Add|Añadir|Ajouter|Hinzufügen|Adicionar
 Next|Siguiente|Suivant|Weiter|Avançar
+Skip|Saltar|Passer|Überspringen|Pular
 Later|Más tarde|Plus tard|Später|Mais tarde
 Try again|Reintentar|Réessayer|Nochmal versuchen|Tentar de novo
 Try now|Probar ahora|Réessayer maintenant|Jetzt versuchen|Tentar agora
@@ -316,6 +317,31 @@ General|General|Général|Allgemein|Geral
 Appearance|Apariencia|Apparence|Aussehen|Aparência
 Theme, language, poster size, artwork colors|Tema, idioma, tamaño de los pósters, colores|Thème, langue, taille des affiches, couleurs|Design, Sprache, Postergröße, Farben|Tema, idioma, tamanho dos pôsteres, cores
 Theme|Tema|Thème|Design|Tema
+Theme and style|Tema y estilo|Thème et style|Design und Stil|Tema e estilo
+Style|Estilo|Style|Stil|Estilo
+Colors|Colores|Couleurs|Farben|Cores
+Make Mizly yours|Haz tuyo Mizly|Mizly à votre goût|Mizly nach deinem Geschmack|Deixe o Mizly do seu jeito
+You're connected|Ya tienes conexión|Vous êtes connecté|Du bist verbunden|Você está conectado
+You can change all of it later in Settings.|Puedes cambiarlo todo después en Ajustes.|Vous pourrez tout changer plus tard dans les Réglages.|Du kannst alles später in den Einstellungen ändern.|Você pode mudar tudo depois em Configurações.
+Use the default settings|Usar los ajustes normales|Garder les réglages par défaut|Standardeinstellungen nehmen|Usar as configurações padrão
+Goes straight to Home|Va directo al inicio|Va directement à l’accueil|Führt direkt zur Startseite|Vai direto para o início
+Choose my own|Elegir los míos|Choisir les miens|Selbst auswählen|Escolher as minhas
+Colors, style, Home page and how things play|Colores, estilo, inicio y reproducción|Couleurs, style, accueil et lecture|Farben, Stil, Startseite und Wiedergabe|Cores, estilo, início e reprodução
+Colors, style, Home and watching, one step at a time|Colores, estilo, inicio y reproducción, paso a paso|Couleurs, style, accueil et lecture, étape par étape|Farben, Stil, Startseite und Wiedergabe, Schritt für Schritt|Cores, estilo, início e reprodução, passo a passo
+Pick your colors|Elige tus colores|Choisissez vos couleurs|Wähle deine Farben|Escolha suas cores
+The whole app changes as you choose.|Toda la app cambia mientras eliges.|Toute l’app change pendant que vous choisissez.|Die ganze App ändert sich beim Auswählen.|O app inteiro muda enquanto você escolhe.
+Pick a style|Elige un estilo|Choisissez un style|Wähle einen Stil|Escolha um estilo
+The shape of buttons, cards and menus.|La forma de botones, tarjetas y menús.|La forme des boutons, des cartes et des menus.|Die Form von Knöpfen, Karten und Menüs.|O formato dos botões, cartões e menus.
+Your Home page|Tu página de inicio|Votre page d’accueil|Deine Startseite|Sua página inicial
+What you see first.|Lo que ves primero.|Ce que vous voyez d’abord.|Was du zuerst siehst.|O que você vê primeiro.
+While you watch|Mientras ves algo|Pendant que vous regardez|Beim Schauen|Enquanto você assiste
+Your usual languages, and what Mizly may skip.|Tus idiomas habituales y lo que Mizly puede saltar.|Vos langues habituelles, et ce que Mizly peut passer.|Deine üblichen Sprachen und was Mizly überspringen darf.|Seus idiomas de costume e o que o Mizly pode pular.
+Start watching|Empezar a ver|Commencer à regarder|Loslegen|Começar a assistir
+Soft|Suave|Doux|Weich|Suave
+Sharp|Recto|Net|Kantig|Reto
+Bubble|Burbuja|Bulle|Rund|Bolha
+Glass|Cristal|Verre|Glas|Vidro
+Lines|Líneas|Lignes|Linien|Linhas
 Less blue light|Menos luz azul|Moins de lumière bleue|Weniger blaues Licht|Menos luz azul
 Warmer colors for the evening, also over films|Colores más cálidos para la noche, también sobre las películas|Des couleurs plus chaudes pour le soir, aussi sur les films|Wärmere Farben für den Abend, auch über Filmen|Cores mais quentes para a noite, também sobre os filmes
 Warmer colors for the evening. Films in this app keep theirs|Colores más cálidos para la noche. Las películas en esta app mantienen los suyos|Des couleurs plus chaudes pour le soir. Les films dans cette app gardent les leurs|Wärmere Farben für den Abend. Filme behalten in dieser App ihre eigenen|Cores mais quentes para a noite. Os filmes neste app mantêm as deles

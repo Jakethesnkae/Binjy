@@ -76,7 +76,7 @@ async function quickConnect(address: string) {
   show(bar(`Connect to ${name}`, "#/connect/jellyfin"), el("div", {className: "lobby typed"}, el("p", {}, "Open Jellyfin where you're signed in already, tap your picture, then Quick Connect, and enter"), el("p", {className: "code"}, code.replace(/^(...)(...)$/, "$1 $2")), says))
   const look = async () => {
     if (!says.isConnected) return
-    try { if ((await api<{approved?: boolean}>("/api/connect/quick/" + key)).approved !== false) { forgetHome(); if (says.isConnected) location.hash = "#/"; return } }
+    try { if ((await api<{approved?: boolean}>("/api/connect/quick/" + key)).approved !== false) { forgetHome(); if (says.isConnected) arrive(); return } }
     catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("a", {href: "#/connect/jellyfin", className: "main"}, "Start again")) }
     setTimeout(look, 2000)
   }
