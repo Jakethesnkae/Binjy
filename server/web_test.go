@@ -5,6 +5,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -43,5 +45,36 @@ func TestWebsite(t *testing.T) {
 	}
 	if none := get("/../main.go", "", ""); none.StatusCode != 404 {
 		t.Errorf("a file that isn't there got %d", none.StatusCode)
+	}
+}
+
+// Every text is there in every language, with the same numbers and names in it.
+func TestLanguages(t *testing.T) {
+	raw, err := os.ReadFile("web/lang.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holes, columns, seen := regexp.MustCompile(`\{\d?\}`), 0, map[string]bool{}
+	for line := range strings.Lines(string(raw)) {
+		line = strings.TrimSuffix(line, "\n")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		words := strings.Split(line, "|")
+		if columns == 0 {
+			columns = len(words)
+		}
+		if len(words) != columns || seen[words[0]] {
+			t.Errorf("%d languages instead of %d, or twice: %q", len(words), columns, words[0])
+		}
+		seen[words[0]] = true
+		for n, w := range words {
+			if strings.TrimSpace(w) == "" || len(holes.FindAllString(w, -1)) != strings.Count(words[0], "{}") {
+				t.Errorf("language %d of %q: %q", n+1, words[0], w)
+			}
+		}
+	}
+	if columns < 10 || len(seen) < 600 {
+		t.Error(columns, len(seen))
 	}
 }

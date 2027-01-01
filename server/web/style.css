@@ -267,7 +267,7 @@ main>.titlebar+.yours{margin:0;padding-top:.5rem}
 #story{max-width:46rem;margin-bottom:.8rem;padding:0 9px;color:#e8e8e8;font-size:clamp(.95rem,1.4vw,1.15rem);line-height:1.5;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}#story[hidden]{display:none}@media(max-height:480px){#story{-webkit-line-clamp:2}}
 #player:has(#story:not([hidden])) .over{background:linear-gradient(rgb(0 0 0/.65),rgb(0 0 0/.25) 26% 45%,rgb(0 0 0/.9))}
 /* The other small pages: a title, a library and a film that's paused. */
-.look{display:grid;gap:.4rem}.look .tabs{margin:0;padding:4px 0;justify-content:center}.look .tabs button{min-height:38px;padding:0 1rem;font-size:.9rem}.look-like small{display:block;margin-top:.35em;font-size:clamp(.55rem,.85vw,.75rem);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.look{display:grid;gap:.4rem}.look .tabs{margin:0;padding:4px 0;justify-content:safe center}.look .tabs button{min-height:38px;padding:0 1rem;font-size:.9rem}.look-like small{display:block;margin-top:.35em;font-size:clamp(.55rem,.85vw,.75rem);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .look-like p{display:grid;gap:6px;margin:0}.look-like p i{height:5px;width:62%;border-radius:5px;background:rgb(255 255 255/.26)}.look-like p i:last-child{width:40%}[data-view=title]>.page>img{height:82%}[data-scene=soft] [data-view=title]>.page>img{filter:blur(12px) saturate(1.3)}
 [data-view=player]{background:#000}[data-view=player]>.page{inset:0!important}[data-view=player]>.page::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,rgb(0 0 0/.85))}[data-view=player]>.page>:not(img){z-index:1}[data-view=player]>.page>img{height:100%;-webkit-mask:none;mask:none}[data-view=player] .line{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--main) 38%,rgb(255 255 255/.3) 38%)}[data-view=player] .acts{align-items:center}[data-view=player] svg{width:22px;height:22px;fill:currentColor}[data-view=player] b{font-size:clamp(.8rem,1.3vw,1.1rem)}
 [data-view=player][data-shape=off]>.page>img{top:13%;height:74%}[data-view=player][data-shape=stretch]>.page>img{top:13%;height:74%;transform:scaleY(1.36)}
@@ -389,3 +389,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 [data-tv] .labels{margin-left:0;gap:.4rem 1.2rem}[data-tv] .labelled{width:max-content;min-width:64px;white-space:nowrap}
 /* Or its hidden switch makes the page wider than a phone. */
 .strips label{position:relative}
+@media(max-width:699px){:root:lang(ja) #side a{font-size:.58rem;letter-spacing:-.05em;white-space:nowrap}:root:lang(ja) main h1{font-size:1.55rem}}

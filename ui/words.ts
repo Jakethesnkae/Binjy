@@ -1,6 +1,6 @@
 // Menus in other languages. The pages are written in English, and lang.txt has each text in the others. What comes onto the page in English is exchanged before anyone sees it,
 // so no other part of the page has to know about it. Names of titles, servers and people stay as they are.
-const TONGUES: Record<string, string> = {en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português"}
+const TONGUES: Record<string, string> = {en: "English", es: "Español", fr: "Français", de: "Deutsch", pt: "Português", zh: "中文", ja: "日本語", ko: "한국어", id: "Bahasa Indonesia", ms: "Bahasa Melayu"}
 const tongue = () => prefs.lang && TONGUES[prefs.lang] ? prefs.lang : TONGUES[navigator.language.slice(0, 2)] ? navigator.language.slice(0, 2) : "en"
 let exact = new Map<string, string>(), loose: [RegExp, string, number][] = [], speaking = "en"
 const theirs = new Set<string>()   // texts that came from a server, such as a film called Home
@@ -50,11 +50,11 @@ async function speak() {
   if (to === speaking) return
   if (to === "en" || speaking !== "en") return location.reload()
   const brought = (window as {mizlyWords?: string}).mizlyWords   // apps on TVs bring them along
-  const lines = (brought ?? await (await fetch("/lang.txt")).text()).split("\n"), at = lines[0]?.split("|").indexOf(to) ?? -1
+  const lines = (brought ?? await (await fetch("/lang.txt")).text()).split("\n").filter(l => l && !l.startsWith("#")), at = lines[0]?.split("|").indexOf(to) ?? -1
   if (at < 1) return
   exact = new Map(); loose = []
   for (const line of lines.slice(1)) {
-    const all = line.split("|"), [from] = all, words = all[at]
+    const all = line.split("|"), from = all[0].trim(), words = all[at]
     if (!from || !words) continue
     if (!from.includes("{}")) exact.set(from, words)
     else loose.push([new RegExp("^" + from.split("{}").map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("(.*?)") + "$", "s"), words, from.replaceAll("{}", "").length])
