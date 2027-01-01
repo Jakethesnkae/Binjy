@@ -37,7 +37,7 @@ device: no accounts, only reachable from that device, and only by the app that s
 What it keeps, such as sign-ins to media servers, is locked with the key in `MIZLY_KEY`.
 
 Every push also makes the pages for the apps ([Releases, "For the apps"](https://github.com/Mizlytv/Mizly/releases/tag/apps)). They wait as a draft until the owner signs them (below),
-and the apps check that with `updateKey` in `server/pages.go`. app.mizly.org keeps a copy at `/apps/pages.bin`. An app asks there first and then GitHub, once an hour,
+and the apps check that with `updateKey` in `server/pages.go`. app.mizly.org keeps a copy at `/apps/pages-2.bin`. An app asks there first and then GitHub, once an hour,
 and uses newer pages from its next start, or at once when somebody presses **Restart**. If they don't open twice in a row, it goes back to its own.
 Raise `level` in `server/pages.go` when pages start to need something new from this program: older apps then keep the pages they have.
 
@@ -55,7 +55,9 @@ sudo chmod 755 /usr/local/sbin/mizly-release
 sudo mizly-release setup
 ```
 
-That asks for a token, and then moves each key over from GitHub: `.github/workflows/move-key.yml` locks it so that only this server can open it. Once it says so, make a copy
+`new.key` was made on that server (`openssl genpkey -algorithm ed25519`) and is what current apps and servers trust. Only its public half is in this project. `update.key` is for apps from before 2027.
+
+The setup asks for a token, and then moves the older keys over from GitHub: `.github/workflows/move-key.yml` locks it so that only this server can open it. Once it says so, make a copy
 that isn't online, and delete the three secrets on GitHub.
 
 To try a version before everyone gets it, `deploy/mizly-try` puts a second Mizly next to the real one.
