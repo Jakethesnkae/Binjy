@@ -142,6 +142,14 @@ alone() {
   nginx -t && systemctl enable nginx && systemctl reload-or-restart nginx
   [ "${MIZLY_CERT:-1}" != 0 ] || return 0
   for site in $SITES $HOMEPAGE; do certbot --nginx --redirect -n --agree-tos --register-unsafely-without-email --keep-until-expiring -d "$site"; done
+  # Certbot doesn't turn on HTTP/2, with which a browser asks for everything at once. This way of writing it works in every nginx.
+  for site in $SITES $HOMEPAGE; do
+    local file=/etc/nginx/conf.d/$site.conf
+    grep -qE 'listen .*443 ssl( |;)' "$file" 2>/dev/null && ! grep -q http2 "$file" || continue
+    cp "$file" /tmp/mizly.before && sed -i -E 's/(listen [^;#]*443 ssl)/\1 http2/' "$file"
+    nginx -t 2>/dev/null || { cp /tmp/mizly.before "$file"; say "$site stays on HTTP/1.1, because this nginx doesn't take HTTP/2"; }
+  done
+  nginx -t && systemctl reload nginx
 }
 
 main() {
