@@ -26,7 +26,7 @@ start_mizly() { # with extra options for docker run
 run_mizly() { # an image, and options. Waits until it answers
   local image=$1; shift
   docker rm -f mizly >/dev/null 2>&1 || true
-  docker run -d --name mizly --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" "$image" >/dev/null || return 1
+  docker run -d --name mizly --restart unless-stopped --log-driver local --cap-drop ALL --security-opt no-new-privileges --pids-limit 1000 --memory "$(awk '/^MemTotal/ {print int($2 * 3 / 4)}' /proc/meminfo)k" -p 127.0.0.1:8842:8000 -e PUBLIC_URL="https://${SITES%% *}" -e HOMEPAGE="$HOMEPAGE" -e TRUST_PROXY=1 -e VIDEO_MBPS="${MIZLY_VIDEO_MBPS:-}" -v $FOLDER:/data "$@" "$image" >/dev/null || return 1
   for _ in $(seq 30); do curl -fs localhost:8842/api/auth/options >/dev/null && return; sleep 1; done
   return 1
 }
