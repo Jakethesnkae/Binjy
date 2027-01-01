@@ -226,7 +226,7 @@ function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) { onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
   if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
