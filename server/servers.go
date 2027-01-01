@@ -403,7 +403,7 @@ type Adapter interface {
 	Search(context.Context, string) ([]Card, error)
 	More(ctx context.Context, what, of string) ([]Card, error)
 	Item(context.Context, string) (*Item, error)
-	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork.
+	// Picture sizes: "" is a poster, "wide" fills the screen, "card" is a small wide one, "still" is an episode's own picture, "logo" the title as artwork. With a 2 behind it, it is sharper: for phones and large screens.
 	Picture(id, size string) string
 	Play(ctx context.Context, w Want) (*Play, error)
 	// Pass signs a request in through its address, for a browser that goes to the server itself.
@@ -1191,18 +1191,25 @@ func (p *Plex) Item(ctx context.Context, id string) (*Item, error) {
 }
 
 func (p *Plex) Picture(id, size string) string {
-	width, height, art := "300", "450", "thumb"
+	size, twice := strings.CutSuffix(size, "2")
+	width, height, art := 300, 450, "thumb"
 	switch size {
 	case "wide":
-		width, height, art = "1280", "720", "art"
+		width, height, art = 1280, 720, "art"
+		if twice {
+			width, height, twice = 1920, 1080, false
+		}
 	case "card":
-		width, height, art = "480", "270", "art"
+		width, height, art = 480, 270, "art"
 	case "still":
-		width, height = "480", "270"
+		width, height = 480, 270
 	case "logo":
-		width, height, art = "640", "260", "clearLogo"
+		width, height, art = 640, 260, "clearLogo"
 	}
-	q := url.Values{"width": {width}, "height": {height}, "minSize": {"1"}, "upscale": {"1"}, "url": {plexThumb(id, art)}}
+	if twice {
+		width, height = 2*width, 2*height
+	}
+	q := url.Values{"width": {strconv.Itoa(width)}, "height": {strconv.Itoa(height)}, "minSize": {"1"}, "upscale": {"1"}, "url": {plexThumb(id, art)}}
 	if size == "logo" {
 		q.Set("format", "png") // keeps it see-through
 		q.Set("minSize", "0")
@@ -1958,6 +1965,14 @@ func (e *EmbyFamily) chapters(ctx context.Context, out *Item, i embyItem) {
 func (e *EmbyFamily) Picture(id, size string) string {
 	path := "/Items/" + id + "/Images/"
 	switch size {
+	case "2":
+		return path + "Primary?maxWidth=600&quality=85"
+	case "wide2":
+		return path + "Backdrop?maxWidth=1920&quality=80"
+	case "card2":
+		return path + "Backdrop?maxWidth=960&quality=80"
+	case "still2":
+		return path + "Primary?maxWidth=960&quality=80"
 	case "wide":
 		return path + "Backdrop?maxWidth=1280&quality=80"
 	case "card":

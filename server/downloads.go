@@ -924,7 +924,7 @@ func (a *App) downloadPicture(w http.ResponseWriter, r *http.Request, u *User) (
 
 func (s *shelf) picture(w http.ResponseWriter, d *download, size string) error {
 	name := "poster"
-	if size != "" {
+	if strings.TrimSuffix(size, "2") != "" {
 		name = "wide"
 	}
 	raw, err := os.ReadFile(s.path(d, name))
