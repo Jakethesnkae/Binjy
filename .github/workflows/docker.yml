@@ -12,7 +12,7 @@ jobs:
     strategy: {fail-fast: false, matrix: {where: [alone, beside]}}
     steps:
       - uses: actions/checkout@v7
-      - run: bash -e test/restore.sh
+      - run: sudo bash -e test/restore.sh
       - run: |
           sudo apt-get install -qy apksigner >/dev/null
           bash test/release.sh
