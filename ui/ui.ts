@@ -30,9 +30,16 @@ const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
 /** Whether something is only gone for now: the internet, Mizly or the media server. Goes by the words too, because apps get new pages before a new program. */
 const away = (e: unknown) => e instanceof Failure ? e.status! > 501 && /^(Couldn't reach|It took too long|The server answered HTTP 5|Something went wrong)/.test(e.message) : e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
 let helpHome = () => Promise.resolve()   // set by mpv.ts
+const STALE = 6e5, PATIENCE = 75e3
+/** A question without an answer fails at some point, so the page can say so and ask again. What someone asked to be done may take long. */
+function inTime(question: boolean, answer: Promise<Response>) {
+  if (!question) return answer
+  let wait: number | undefined
+  return Promise.race([answer, new Promise<never>((_, no) => { wait = setTimeout(() => no(failure("Mizly takes too long to answer. Try again", 504)), PATIENCE) })]).finally(() => clearTimeout(wait))
+}
 async function api<T = unknown>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
   if (!/^\/api\/(auth|prefs|devices)/.test(path)) await helpHome()
-  const asked = performance.now(), r = await fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})})   // with a cache, browsers make a second request for the same thing wait for the first
+  const asked = performance.now(), r = await inTime(!body, fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})}))   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
   const d = await r.json().catch(() => null)
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
@@ -1182,4 +1189,17 @@ async function route() {
 
 let drawn = 0   // pages so far. The first one has nothing to fade from and would only show later, and a very long one takes too long to copy
 addEventListener("hashchange", route)
+// Home is never from hours ago: back after a while, it looks again, and someone who scrolled stays where they are.
+let leftAt = 0
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) { leftAt = Date.now(); return }
+  if (!leftAt || Date.now() - leftAt < STALE || document.body.dataset.page !== "" || !document.body.classList.contains("in") || !$("player").hidden || document.querySelector("dialog[open]")) return
+  const mine = visit, was = store.get("home")
+  try {
+    const now = await freshHome(), paint = store.get("home") !== was && await homePage(now)
+    if (!paint || mine !== visit || !$("player").hidden) return
+    const y = scrollY, on = (document.activeElement as HTMLAnchorElement).hash
+    paint(); mark(); scrollTo(0, y); if (on) [...main.querySelectorAll("a")].find(a => a.hash === on)?.focus({preventScroll: true})
+  } catch {}   // it stays as it was, and the next visit says what's wrong
+})
 addEventListener("DOMContentLoaded", () => { if (!location.hash && prefs.start && !location.search) history.replaceState(null, "", "#/" + prefs.start); void Promise.race([speak().catch(() => {}), new Promise(ok => setTimeout(ok, 1500))]).then(() => route()) })
