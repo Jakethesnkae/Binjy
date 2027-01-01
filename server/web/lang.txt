@@ -600,3 +600,9 @@ Open {}|Abrir {}|Ouvrir {}|{} öffnen|Abrir {}
 On this computer|En este ordenador|Sur cet ordinateur|Auf diesem Computer|Neste computador
 Shows your friends what you're watching|Muestra a tus amigos de allí qué título estás viendo|Montre à vos amis là-bas quel titre vous regardez|Zeigt deinen Freunden dort, welchen Titel du gerade schaust|Mostra aos seus amigos de lá qual título você está vendo
 Or scan this with your phone, or type these letters at plex.tv/link|O escanéalo con el teléfono, o escribe estas letras en plex.tv/link|Ou scannez ceci avec votre téléphone, ou tapez ces lettres sur plex.tv/link|Oder scanne das mit dem Handy, oder gib diese Buchstaben auf plex.tv/link ein|Ou leia isto com o celular, ou digite estas letras em plex.tv/link
+For You|Para ti|Pour vous|Für dich|Para você
+Customize Home|Personalizar Inicio|Personnaliser l'accueil|Startseite anpassen|Personalizar o Início
+Top rated in {}|Lo mejor de {}|Les mieux notés dans {}|Bestbewertet in {}|Mais bem avaliados em {}
+Because you're watching {}|Porque ves {}|Parce que vous regardez {}|Weil du {} schaust|Porque você está vendo {}
+Nothing to suggest yet.|Aún no hay sugerencias.|Rien à suggérer pour l'instant.|Noch keine Vorschläge.|Nada para sugerir ainda.
+Nothing is playing on your other devices|No se reproduce nada en tus otros dispositivos|Rien n'est en lecture sur vos autres appareils|Auf deinen anderen Geräten läuft nichts|Nada está tocando nos seus outros aparelhos
