@@ -14,18 +14,19 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
+const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : LANDS)].find(n => n.checkVisibility())   // one that's there but hidden can't have the remote
 const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
-const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) [...main.querySelectorAll<HTMLElement>(LANDS)].find(n => n.checkVisibility())?.focus() }   // one that's there but hidden can't have the remote
+const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) starts()?.focus() }
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
   if (from === document.body) return within === document ? land() : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
   const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = prefs.nav !== "side"
   if (rail(from) && (onTop ? y < 0 : x < 0)) return
-  if (onTop && rail(from) && y > 0 && within === document) return [...main.querySelectorAll<HTMLElement>(LANDS)].find(n => n.checkVisibility())?.focus()
+  if (onTop && rail(from) && y > 0 && within === document) return starts()?.focus()
   let best: HTMLElement | undefined, least = Infinity
   for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select, summary")) {
-    if (n === from || n === seek || n.id === "brand" || n.disabled || !n.checkVisibility()) continue
+    if (n === from || n === seek || n.id === "brand" || n.disabled || !n.checkVisibility() || front.isConnected && n.closest("main .head")) continue
     const b = n.getBoundingClientRect()
     const along = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom
     const aside = x ? Math.max(0, b.top - a.bottom, a.top - b.bottom) : Math.max(0, b.left - a.right, a.left - b.right)
@@ -33,9 +34,10 @@ function steer([x, y]: Way) {
     const far = (rail(n) ? 1e5 : 0) + along + aside * 2 + (x ? Math.abs(b.top - a.top) : Math.abs(b.left - a.left)) / 10
     if (far < least) { least = far; best = n }
   }
-  if (!best) { if (y) scrollBy({top: y * innerHeight / 2, behavior: "smooth"}); return }
+  if (!best) { if (y && !front.isConnected) scrollBy({top: y * innerHeight / 2, behavior: "smooth"}); return }
   if (onTop && rail(best) && !rail(from)) best = document.querySelector<HTMLElement>("#side [aria-current]") ?? best   // into the menu where they are
   best.focus({preventScroll: true})
+  if (front.isConnected && best.closest("main section")) return settle(best)
   if (rail(best)) { if (onTop) scrollTo({top: 0, behavior: calm.matches ? "auto" : "smooth"}) } else best.scrollIntoView({block: "center", inline: "center", behavior: calm.matches ? "auto" : "smooth"})
 }
 

@@ -111,7 +111,7 @@ const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card",
 const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
 const grid = (items: Card[], server?: boolean) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
 function shelf(r: Shelf, many: boolean) {
-  const from = home?.libraries.find(l => r.title === "Recently Added in " + l.title && (!r.serverName || l.serverName === r.serverName)), name = el("h2", {}, r.title)
+  const from = !TV && home?.libraries.find(l => r.title === "Recently Added in " + l.title && (!r.serverName || l.serverName === r.serverName)), name = el("h2", {}, r.title)
   const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" || prefs.rows === "wide" ? wideCard(i) : card(i)))
   const [back, next] = ([["back", "Scroll back", -1], ["next", "Scroll forward", 1]] as const).map(([name, label, way]) =>
     round(name, label, () => row.scrollBy({left: way * row.clientWidth * .8, behavior: "smooth"})))
@@ -204,7 +204,7 @@ function about(i: Item) {
 }
 const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
 const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), ...(i.tagline ? [el("p", {className: "tagline"}, i.tagline)] : []), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by stars"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
   const at = i.server + "/" + i.poster
@@ -356,7 +356,7 @@ const alone = () => !!me?.local
 const isAdmin = () => !alone() && (me?.role === "owner" || me?.role === "admin")
 let prefs: Prefs = {}
 try { prefs = JSON.parse(store.get("prefs")!) ?? {} } catch {}   // what this browser saw last, until the account's own arrive
-const posterSize = () => prefs.poster || (innerWidth < 700 ? 148 : 168)
+const posterSize = () => prefs.poster || (TV ? Math.round(innerWidth * .112) : innerWidth < 700 ? 148 : 168)
 function applyPrefs() {
   wearTheme(prefs.theme); wearWarm(); wearStyle(); wearLayout()
   dispatchEvent(new Event("liked"))   // for the small Home that shows choices at once
@@ -428,10 +428,10 @@ async function freshHome(): Promise<Kept> {
   return now
 }
 async function homePage({page, top}: Kept) {
-  const hero = prefs.hero !== false && page.rows.length && await featured(page.rows[0].items.slice(0, 6), top)   // the page still works without it
+  const hero = prefs.hero !== false && page.rows.length && (TV ? front : await featured(page.rows[0].items.slice(0, 6), top))   // the page still works without it
   const many = new Set(page.rows.map(r => r.serverName)).size > 1, here = await keptShelf(), first = page.rows[0]?.title === "Continue Watching" ? 1 : 0
   return () => {
-    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(page.rows.length && !me?.kids ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(page.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
     if (!page.servers && alone()) {
       frame(false)
       const others = [el("div", {className: "others"})]
