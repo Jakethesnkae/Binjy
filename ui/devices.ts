@@ -86,6 +86,11 @@ video.addEventListener("seeked", () => { told = ""; say() })
 whileOpen(() => say(0))
 
 // ---------- doing what another screen asks
+/** What to play here of what played there. This screen may take another file of the title, where the same languages have other numbers. */
+function sourceOn(i: Item, s: Playing): Source {
+  const same = (mine: Track[], theirs: [string, string][], id: string | null) => id && (mine.find(t => t.id === id) ?? mine.find(t => t.label.slice(0, 60) === theirs.find(([x]) => x === id)?.[1]))?.id || null
+  return {server: s.server, id: s.id, audio: same(i.audio, s.sounds, s.audio), sub: same(i.subs, s.texts, s.sub), ...(i.version && {file: i.version})}
+}
 async function obey(o: Order) {
   if (o.do === "open") {
     const start = async () => {
@@ -93,7 +98,7 @@ async function obey(o: Order) {
       if (room) location.hash = "#/item/" + s.server + "/" + encodeURIComponent(s.id)
       topSheet()?.close()
       together_ = s.group; leading = false; setSpeed(s.rate)
-      await openPlayer(titleOf(i), {server: s.server, id: s.id, audio: s.audio, sub: s.sub}, s.at, i).catch(playerFail)
+      await openPlayer(titleOf(i), sourceOn(i, s), s.at, i).catch(playerFail)
       if (s.paused) video.pause(); else setTimeout(() => { if (video.paused && together_ === s.group && video.readyState > 2) toast("Press play to start here") }, 1500)   // some browsers want a click first
     }
     if (SCREEN !== "phone" && SCREEN !== "tablet") return start()
@@ -230,7 +235,7 @@ const group_ = (...rows: Node[]) => el("div", {className: "group"}, ...rows)
 async function obeyHere(s: Playing) {
   const i = await getItem(s.server, s.id)
   together_ = ""; leading = false; setSpeed(s.rate)
-  await openPlayer(titleOf(i), {server: s.server, id: s.id, audio: s.audio, sub: s.sub}, s.at, i)
+  await openPlayer(titleOf(i), sourceOn(i, s), s.at, i)
 }
 $("control").onclick = () => openRemote()
 $("devices").onclick = () => mayCast ? castMenu() : devicesMenu()

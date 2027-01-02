@@ -25,7 +25,7 @@ async function chooseDownload(items: Item[], title: string, done: () => unknown)
   const {free} = await allKept(), says = el("p", {role: "status"})
   const start = async (kbps: number) => {
     says.className = ""; says.textContent = "Adding…"
-    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast(holds() ? "It downloads once you're on Wi-Fi" : "Downloading. Find it under Settings, Downloads"); done() }
+    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, file: i.version, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast(holds() ? "It downloads once you're on Wi-Fi" : "Downloading. Find it under Settings, Downloads"); done() }
     catch (e) { says.className = "bad"; says.textContent = reason(e); done() }
   }
   const smaller = ([[8000, "1080p"], [4000, "720p"], [1500, "480p"]] as const).filter(([kbps]) => !plex && items.some(i => (i.file?.kbps ?? 0) > kbps * 1.2))

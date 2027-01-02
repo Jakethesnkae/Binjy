@@ -28,7 +28,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 async function castTo(tv: Cast) {
   const now = playingNow()
   if (!now) return
-  await api("/api/cast/play", {tv: tv.id, server: now.server, id: now.id, at: now.at, audio: now.audio ?? "", sub: now.sub ?? "", quality: now.quality})
+  await api("/api/cast/play", {tv: tv.id, server: now.server, id: now.id, file: watching?.source.file, at: now.at, audio: now.audio ?? "", sub: now.sub ?? "", quality: now.quality})
   closePlayer(); await heedCasts(); openRemote(tv.id)
 }
 function castMenu() {

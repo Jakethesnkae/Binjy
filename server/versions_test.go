@@ -72,3 +72,17 @@ func TestHomeLibraries(t *testing.T) {
 		}
 	}
 }
+
+// A download is of the file that was chosen.
+func TestDownloadVersion(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"7","type":"movie","Media":[{"Part":[{"key":"/a.mkv"}]},{"Part":[{"key":"/b.mkv"}]}]}]}}`))
+	}))
+	defer server.Close()
+	for kind, want := range map[string]string{"plex": "/b.mkv?download=1", "jellyfin": "/Items/1/Download", "emby": "/Items/7/Download?mediaSourceId=1"} {
+		on := adapterFor(Connection{ID: "x", Type: kind, URL: server.URL, Token: "t", UserID: "u", Trusted: true, Own: true})
+		if got, err := on.Original(aboutFile(context.Background(), "1"), "7"); err != nil || got != server.URL+want {
+			t.Errorf("%s: %s %v", kind, got, err)
+		}
+	}
+}

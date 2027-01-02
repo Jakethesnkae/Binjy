@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -41,6 +42,7 @@ type download struct {
 	Have       int64  `json:"have"`
 	Size       int64  `json:"size"`
 	File       string `json:"file"`
+	Version    string `json:"version,omitempty"` // which of several files of the title it is
 	// Inside is where each track is within the file, counted from 1 for each kind. Beside are subtitles that are files of their own.
 	Inside map[string]int        `json:"inside"`
 	Beside map[string]besideFile `json:"beside"`
@@ -512,7 +514,7 @@ func (a *App) load(ctx context.Context, d *download) error {
 	if d.Kbps > 0 {
 		return s.loadSmaller(ctx, on, d)
 	}
-	address, err := on.Original(ctx, d.Item.ID)
+	address, err := on.Original(aboutFile(ctx, d.Version), d.Item.ID)
 	if err != nil {
 		return err
 	}
@@ -644,7 +646,7 @@ func (s *shelf) over(d *download, f *os.File, why string) error {
 
 // loadSmaller has the media server convert it, and puts the pieces it makes behind each other. That can't go on later, so it starts over when the app was closed.
 func (s *shelf) loadSmaller(ctx context.Context, on Adapter, d *download) error {
-	play, err := on.Play(ctx, Want{User: d.User, ID: d.Item.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Kbps, Device: "mizly-download~" + rand.Text() + ".web"})
+	play, err := on.Play(ctx, Want{User: d.User, ID: d.Item.ID, File: d.Version, Audio: d.Audio, Sub: d.Sub, Kbps: d.Kbps, Device: "mizly-download~" + rand.Text() + ".web"})
 	if err != nil {
 		return err
 	}
@@ -728,6 +730,8 @@ func (p *Plex) Original(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	file, _ := ctx.Value(fileKey{}).(string)
+	m.Media, _ = inFront(m.Media, func(n int, _ plexMedia) bool { return strconv.Itoa(n) == file })
 	if len(m.Media) == 0 || len(m.Media[0].Part) == 0 {
 		return "", userError("The server found nothing playable")
 	}
@@ -745,7 +749,13 @@ func (e *EmbyFamily) MayDownload(ctx context.Context) (bool, error) {
 	return me.Policy.EnableContentDownloading == nil || *me.Policy.EnableContentDownloading, err
 }
 
-func (e *EmbyFamily) Original(_ context.Context, id string) (string, error) {
+func (e *EmbyFamily) Original(ctx context.Context, id string) (string, error) {
+	if file, _ := ctx.Value(fileKey{}).(string); file != "" {
+		if e.Type == "emby" {
+			return e.URL + "/Items/" + id + "/Download?mediaSourceId=" + url.QueryEscape(file), nil
+		}
+		id = url.PathEscape(file) // there each file is also a title of its own
+	}
 	return e.URL + "/Items/" + id + "/Download", nil
 }
 
@@ -767,20 +777,20 @@ func (a *App) mayDownload(_ http.ResponseWriter, r *http.Request, u *User) (any,
 
 func (a *App) startDownload(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	var d struct {
-		Server, ID, Audio, Sub string
-		Kbps                   int
+		Server, ID, Audio, Sub, File string
+		Kbps                         int
 	}
 	if err := read(w, r, &d); err != nil {
 		return nil, err
 	}
-	on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+	on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub, d.File)
 	if err != nil || d.ID == "" {
 		return nil, errBadID
 	}
 	if d.Kbps != 0 && (d.Kbps < 500 || d.Kbps > 40000) {
 		return nil, errBadID
 	}
-	key, err := a.addDownload(r.Context(), u, on, d.ID, d.Kbps, d.Audio, d.Sub, false)
+	key, err := a.addDownload(aboutFile(r.Context(), d.File), u, on, d.ID, d.Kbps, d.Audio, d.Sub, false)
 	if err != nil {
 		return nil, err
 	}
@@ -804,7 +814,9 @@ func (a *App) addDownload(ctx context.Context, u *User, on Adapter, id string, k
 		return "", userError("Choose a movie or an episode")
 	}
 	i.Server, i.ServerName = on.Conn().ID, on.Conn().Name
-	one := &download{Key: fmt.Sprintf("%012x", time.Now().UnixMilli()) + strings.ToLower(rand.Text()[:8]), User: u.ID, Server: i.Server, ServerName: i.ServerName, Item: i, Rated: i.rated, Kbps: kbps, State: "waiting", Size: i.File.Size, Auto: auto,
+	version := i.Version
+	i.Versions, i.Version = nil, "" // here there's only this one
+	one := &download{Version: version, Key: fmt.Sprintf("%012x", time.Now().UnixMilli()) + strings.ToLower(rand.Text()[:8]), User: u.ID, Server: i.Server, ServerName: i.ServerName, Item: i, Rated: i.rated, Kbps: kbps, State: "waiting", Size: i.File.Size, Auto: auto,
 		Inside: map[string]int{}, Beside: map[string]besideFile{}}
 	if i.Kind == "episode" && one.Rated == "" {
 		shows := map[string]string{i.Poster: ""}
