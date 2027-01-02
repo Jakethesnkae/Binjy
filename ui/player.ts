@@ -430,7 +430,8 @@ const skip = (s: number) => aimed(s) || seekTo((room ? roomPlace() : video.curre
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
   // iPhones only let the video itself go full screen.
-  return box.requestFullscreen ? box.requestFullscreen().catch(() => {}) : video.webkitEnterFullscreen?.()
+  if (box.requestFullscreen) return box.requestFullscreen().catch(() => {})
+  try { video.webkitEnterFullscreen?.() } catch {}   // it refuses until the film has come
 }
 const SKIPS = [5, 10, 15, 30, 60]
 function goBack() { skip(-skipsBack()) }

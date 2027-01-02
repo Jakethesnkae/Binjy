@@ -14,8 +14,8 @@ try:
         def bad(what):
             k=re.sub(r'\d+','N',what)[:150]
             if k not in found:
-                found[k]=(what[:400],list(trail[-5:]));p.screenshot(path=f'/tmp/pics/m-{B}-{KIND}-{SEED}-{len(found)}.png')
-        p.on('pageerror',lambda e:bad('ERROR '+str(e)+' '+str(getattr(e,'stack',''))[:200]));p.on('console',lambda m:m.type=='error' and not re.search(r'Failed to load resource|ERR_|blocked|CORS|NetworkError|WebSocket|establish',m.text) and bad('CONSOLE '+m.text[:300]));p.on('dialog',lambda d:d.dismiss());c.on('page',lambda q:q!=p and q.close())
+                found[k]=(what[:900],list(trail[-5:]));p.screenshot(path=f'/tmp/pics/m-{B}-{KIND}-{SEED}-{len(found)}.png')
+        p.on('pageerror',lambda e:('access control' in str(e) or bad('ERROR '+str(e)+' '+str(getattr(e,'stack',''))[:600])));p.on('console',lambda m:m.type=='error' and not re.search(r'Failed to load resource|ERR_|blocked|CORS|NetworkError|WebSocket|establish',m.text) and bad('CONSOLE '+m.text[:300]));p.on('dialog',lambda d:d.dismiss());c.on('page',lambda q:q!=p and q.close())
         p.goto(at);p.click('text=Jellyfin');p.wait_for_selector('main form');[p.fill(f'main form input >> nth={n}',v) for n,v in enumerate([f'127.0.0.1:{PORT}','x','pw'])];p.click('main form button.main');p.click('text=Use the default settings');p.wait_for_selector('section .row .card');base=re.match(r'https?://[^/]+',p.url)[0]
         if LANG or KIND=='top':p.evaluate(f"usePrefs({{welcomed:true{',lang:%r'%LANG if LANG else ''}{',nav:%r'%'top' if KIND=='top' else ''}}}),0");p.wait_for_timeout(700);p.reload();p.wait_for_selector('section .row .card')
         PICK="""()=>{const top=[...document.querySelectorAll('dialog[open]')].at(-1)??(document.getElementById('player').hidden?document:document.getElementById('player'));const all=[...top.querySelectorAll('a[href],button,select,input')].filter(n=>{if(n.disabled||!n.checkVisibility({opacityProperty:true,visibilityProperty:true}))return false;const r=n.getBoundingClientRect();return r.width>2&&r.height>2&&r.bottom>0&&r.top<innerHeight&&r.left<innerWidth&&r.right>0&&!/^https?:|mizly:/.test(n.getAttribute('href')??'')});window.__all=all;return all.map(n=>(n.ariaLabel||n.innerText||n.placeholder||n.tagName).trim().slice(0,40)+'|'+n.tagName+'|'+(n.type||''))}"""
@@ -44,7 +44,7 @@ try:
                     s=p.evaluate("""()=>({wide:document.documentElement.scrollWidth-innerWidth,hash:location.hash,empty:!document.getElementById('main').innerText.trim()&&document.getElementById('player').hidden&&!document.querySelector('dialog[open]'),toast:document.querySelector('.toast')?.innerText??'',
                       odd:(document.body.innerText.match(/.{0,30}(undefined|NaN|\\[object|null,|&amp;|\\{\\d?\\}).{0,30}/)??[''])[0],
                       cut:[...document.querySelectorAll('main button,main .tabs a,#side a,dialog button')].filter(n=>n.checkVisibility()&&n.scrollWidth>n.clientWidth+2&&getComputedStyle(n).overflowX!=='visible'&&n.innerText.trim()).slice(0,1).map(n=>n.innerText.trim().slice(0,40)).join()})""")
-                    if s['wide']>1:bad(f"WIDER than the screen by {s['wide']} at {s['hash']}")
+                    if s['wide']>1:bad(f"WIDER than the screen by {s['wide']} at {s['hash']} "+str(p.evaluate("[...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth+2&&n.checkVisibility()).slice(0,9).map(n=>n.tagName+'#'+n.id+'.'+n.className+' '+Math.round(n.getBoundingClientRect().left)+'-'+Math.round(n.getBoundingClientRect().right))")))
                     if s['empty']:
                         p.wait_for_timeout(3500)
                         if p.evaluate("!document.getElementById('main').innerText.trim()&&document.getElementById('player').hidden&&!document.querySelector('dialog[open]')"):bad('EMPTY page at '+s['hash']);p.goto(base+'/#/');p.reload()

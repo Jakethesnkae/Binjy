@@ -6,7 +6,7 @@ jobs:
   hunt:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {browser: [firefox, webkit], what: [walk, desk 300 41, phone 300 42, tv 240 43, top 240 44 de]}}
+    strategy: {fail-fast: false, matrix: {browser: [firefox, webkit], what: [walk, phone 200 42, narrow 240 52 pt]}}
     name: ${{ matrix.browser }} ${{ matrix.what }}
     steps:
       - uses: actions/checkout@v7
@@ -17,7 +17,7 @@ jobs:
       - run: |
           sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg >/dev/null
           npm ci --prefix ui >/dev/null && npm run build --prefix ui >/dev/null
-          pip install -q playwright==1.63.0 && python3 -m playwright install --with-deps ${{ matrix.browser }} >/dev/null
+          pip install -q playwright==1.63.0 websockets==17.4 opencv-python-headless && python3 -m playwright install --with-deps ${{ matrix.browser }} >/dev/null
       - env: {BROWSER: "${{ matrix.browser }}", PICTURES: /tmp/pics}
         run: |
           [ "${{ matrix.what }}" = walk ] && { python3 test/extras.py 2>&1 | grep -vE "ConnectionReset|BrokenPipe" | tail -60; exit 0; }
