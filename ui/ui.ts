@@ -387,7 +387,7 @@ function line({lead, title, sub, href, onclick, trail}: {lead?: Node, title: str
   const inside = [...(lead ? [lead] : []), el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), ...(trail ? [trail] : []), ...(href || onclick ? [icon("next")] : [])]
   return href ? el("a", {href, ...(href.startsWith("http") && {target: "_blank", rel: "noopener"})}, ...inside) : onclick ? el("button", {type: "button", onclick}, ...inside) : el("div", {}, ...inside)
 }
-const badge = (kind: ServerType) => el("i", {className: "badge"}, KINDS[kind][0][0])
+const badge = (kind: ServerType) => el("i", {className: "badge of-" + kind}, KINDS[kind][0][0])
 function paper(title: string, ...kids: Kid[]) {
   const box: HTMLDialogElement = el("dialog", {ariaLabel: title}, el("div", {className: "head"}, el("h2", {}, title), round("close", "Close", () => box.close())), ...kids)
   box.onclick = e => { if (e.target === box) box.close() }
@@ -556,6 +556,12 @@ async function homePage({page: all, top}: Kept) {
       frame(false)
       const others = [el("div", {className: "others"})]
       profiles().then(p => others[0].replaceChildren(...othersHere(p)), () => {})
+      if (TV) {   // wide, and with something to read from the couch
+        document.body.classList.add("welcomes")
+        return show(el("div", {className: "first wide"}, el("h1", {}, "Welcome to Mizly"), el("p", {}, "All your media servers in one place"),
+          el("div", {}, group(...(Object.entries(KINDS) as [ServerType, [string, string]][]).map(([k, [title, sub]]) => line({lead: badge(k), title, sub, href: "#/connect/" + k}))), ...others),
+          el("div", {}, el("div", {className: "hint"}, el("i", {}, icon("phone")), el("b", {}, "Use your phone"), el("p", {}, "Plex only needs a code that you approve on your phone. There's nothing to type here.")), nearby())))
+      }
       const [plex, ...rest] = (Object.keys(KINDS) as ServerType[]).map(k => el("a", {href: "#/connect/" + k, className: k === "plex" ? "main" : "plain"}, badge(k), k === "plex" ? "Continue with Plex" : KINDS[k][0]))
       return show(el("div", {className: "gate first"}, logo(), el("h1", {}, "Mizly"), el("p", {}, "All your media servers in one place"), nearby(), plex, el("small", {}, "or connect"), ...rest, ...others))
     }
@@ -1018,7 +1024,8 @@ async function startPlex(want?: {page: string, address?: string}, letters = TV) 
   if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
   const says = el("p", {role: "status", className: "waits"}, "Mizly continues automatically once you approve"), back = bar("Connect to Plex", "#/" + (want?.page ?? "connect")), again = () => void startPlex(want, true).catch(x => toast(reason(x)))
   const letters_ = typed && el("p", {className: "code", translate: false, ariaLabel: [...typed.code].join(" ")}, typed.code.toUpperCase())
-  if (typed && !opens) show(back, el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {}, el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), letters_!, says)))
+  if (TV) document.body.dataset.page = "connect"   // also when it comes from the first screen
+  if (typed && !opens) show(back, el("div", {className: "lobby typed scan"}, el("div", {}, el("p", {}, "Type these letters at plex.tv/link"), letters_!, says), el("figure", {}, qrCode(signIn), el("figcaption", {}, "Or scan this with your phone"))))
   else if (typed) show(back, el("div", {className: "lobby typed"}, el("p", {}, "Type these letters at plex.tv/link"), letters_!, el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Open plex.tv/link"),
     ...(page ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "plain"}, "Sign in with Plex")] : []), says))
   else {

@@ -14,7 +14,7 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
-const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility())   // one that's there but hidden can't have the remote
+const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility() && !(document.body.dataset.page === "connect" && n.closest(".titlebar") && main.querySelector(".group a")))   // one that's there but hidden can't have the remote
 const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
 const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) starts()?.focus() }
 
