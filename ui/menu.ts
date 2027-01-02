@@ -13,7 +13,13 @@ async function tellServers(i: Card, what: Deed, stars = 0) {
 }
 const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved", save: "On your watchlist", unsave: "Removed from your watchlist"}
 /** Does it and says so. Gives whether it worked. */
-const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { toast(DONE[what]); return true }, e => { toast(reason(e)); return false })
+const AGAIN: Partial<Record<Deed, Deed>> = {watched: "unwatched", unwatched: "watched", save: "unsave", unsave: "save"}
+/** Takes it back, for who pressed the wrong one. */
+const undone = (i: Card, what: Deed) => tellServers(i, what).then(() => {
+  const here = [...main.querySelectorAll<HTMLElement>(".card")].filter(a => cardOf.get(a)?.id === i.id)
+  here.forEach(heardNews); if (!here.length && document.body.dataset.page !== "item" || what === "save" || what === "unsave") void route()   // it's not on this page anymore
+}, e => toast(reason(e)))
+const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { const back = AGAIN[what]; toast(DONE[what], back && (() => undone(i, back))); return true }, e => { toast(reason(e)); return false })
 const rating = (n: number) => `${n} of 5 stars`
 
 /** The menu for a title. `done` hears what changed. On the title's own page (`whole`), playing it has buttons already. */
@@ -114,10 +120,17 @@ function titleTools(i: Item, ...first: Node[]) {
   dress(); stars()
   return {row: el("div", {className: "labels"}, ...first, ...trailerTool(i), ...(i.kind === "show" ? followTool(i) : keepTool(i)), ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
 }
+/** The files of a title, when there's more than one to choose from. */
+function files(i: Item) {
+  const all = i.versions ?? [], now = i.version ?? all[0]?.id
+  if (all.length < 2) return
+  const says = all.map(v => [v.name, !v.name?.includes("" + v.height) && sharpness(v.width, v.height), v.kbps && `${Math.max(1, Math.round(v.kbps / 1000))} Mbps`].filter(Boolean).join("  "))
+  return el("select", {ariaLabel: "Video", onchange: e => chooseFile(i, e.target.value)}, ...all.map((v, n) => el("option", {value: v.id, selected: v.id === now}, says[n])))
+}
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {
   const row = (name: string, value: Node | string) => value ? [el("label", {className: name.toLowerCase()}, el("span", {}, name), value)] : []
-  return el("div", {className: "specs"}, ...row("Video", videoOf(i) && el("b", {}, videoOf(i))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
+  return el("div", {className: "specs"}, ...row("Video", files(i) ?? (videoOf(i) && el("b", {}, videoOf(i)))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
 }
 /** Directors first, then writers, then who is in it. */
 const CREW = ["Director", "Writer"]

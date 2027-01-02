@@ -271,7 +271,7 @@ function about(i: Item) {
 }
 const stars = (i: Item) => (i.people ?? []).filter(p => !i.by?.includes(p.name) && !/^(director|writer|producer|composer|creator)$/i.test(p.role)).slice(0, 3).map(p => p.name)
 const words = (i: Item, ...kids: Kid[]) => el("div", {className: "words"}, titled(i), ...(i.tagline ? [el("p", {className: "tagline"}, i.tagline)] : []), about(i), ...(i.scores?.length ? [el("p", {className: "facts scores", ariaLabel: "Ratings"}, ...i.scores.map(s => el("span", {title: s.from}, el("b", {}, s.value), " " + (innerWidth < 700 && SHORT[s.from] || s.from))))] : []),
-  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by who"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
+  ...(i.overview || i.code ? [el("p", {className: "about"}, el("span", {}, ...(i.code ? [el("b", {}, [i.code.replace(" ", ", "), i.sub].filter(Boolean).join("  ")), "  "] : []), prefs.spoilers && i.kind === "episode" && !i.seen ? "Hidden until you've watched it" : i.overview))] : []), ...(i.by?.length ? [el("p", {className: "by"}, "Directed by ", el("b", {}, i.by.slice(0, 3).join(", ")))] : []), ...(i.wrote?.length ? [el("p", {className: "by wrote"}, "Written by ", el("b", {}, i.wrote.slice(0, 3).join(", ")))] : []), ...(stars(i).length ? [el("p", {className: "by who"}, "Starring ", el("b", {}, stars(i).join(", ")))] : []), ...kids)
 function hero(i: Item, ...kids: Kid[]) {
   const box = el("section", {className: "hero"}, el("button", {type: "button", className: "leave", ariaLabel: "Back", onclick: () => { if (drawn > 1) history.back(); else location.hash = "#/" }}, icon("back")), ...(i.kind === "episode" ? [] : [showPicture(el("img", {className: "beside", alt: ""}), i.server, i.poster)]), words(i, ...kids))
   const at = i.server + "/" + i.poster
@@ -335,7 +335,7 @@ function rememberTracks(i: Item, now: Partial<Tracks>) {
 }
 function usualTracks(i: Item): Tracks {
   const mine = i.kind === "episode" ? chosen()[i.title.toLowerCase()] : undefined, again = (all: Track[], t?: Chosen["sub"]) => t && (all.find(x => x.label === t.label) ?? all.find(x => x.lang === t.lang))
-  return {audio: (i.audio.length > 1 && (again(i.audio, mine?.audio) ?? preferred(i.audio, prefs.audio))?.id) || null, sub: mine?.sub === null ? null : (again(i.subs, mine?.sub) ?? preferred(i.subs, prefs.subs))?.id ?? null}
+  return {audio: (i.audio.length > 1 && (again(i.audio, mine?.audio) ?? preferred(i.audio, prefs.audio))?.id) || null, sub: mine?.sub === null ? null : (again(i.subs, mine?.sub) ?? preferred(i.subs, prefs.subs))?.id ?? null, ...(i.version && {file: i.version})}
 }
 const titleOf = (i: Item) => [i.title, i.code, i.sub].filter(Boolean).join("  ")
 function controls(i: Item, chooseTracks?: boolean) {
@@ -345,7 +345,7 @@ function controls(i: Item, chooseTracks?: boolean) {
     return el("select", {ariaLabel: label}, ...(none ? [el("option", {value: ""}, "Off")] : []), ...tracks.map(t => el("option", {value: t.id, selected: t === chosen}, t.label)))
   }
   const audio = pick("Audio", i.audio, usually.audio), sub = pick("Subtitles", i.subs, usually.sub, true)
-  const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null})
+  const choice = () => ({server: i.server, id: i.id, audio: audio.value || null, sub: sub.value || null, ...(i.version && {file: i.version})})
   const title = titleOf(i)
   if (chooseTracks) {
     const page = visit, soon = () => setTimeout(() => { if (page === visit && $("player").hidden) prepare(choice(), early(at)) }, 250)
@@ -354,7 +354,7 @@ function controls(i: Item, chooseTracks?: boolean) {
     audio.onchange = sub.onchange = e => { rememberTracks(i, e.target === audio ? {audio: audio.value} : {sub: sub.value || null}); usual() ? soon() : unprepare() }
     if (usual()) soon()
   }
-  const play = el("button", {className: "main"}), again = round("again", "Restart")
+  const play = el("button", {className: "main"}), again = round("again", "Restart"), ends = el("small", {className: "ends"})   // when it would, if it started now
   let at = 0
   const stopped = (where: number) => {
     at = Math.floor(where)
@@ -362,6 +362,7 @@ function controls(i: Item, chooseTracks?: boolean) {
     play.ariaLabel = partly ? `Resume, ${time}` : null
     play.replaceChildren(icon("play"), ...(partly ? [el("i", {className: "mini"}, el("i", {style: `width:${at / i.length * 100}%`})), time] : ["Play"]))
     again.hidden = !chooseTracks || !at
+    ends.textContent = i.length ? `Ends ${new Date(Date.now() + (i.length - (partly ? at : 0)) * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}` : ""
   }
   stopped(i.resume)
   if (chooseTracks) copiesOf(i).then(all => { const far = Math.max(0, ...all.filter(c => sameLength(c, i)).map(c => c.resume)); if (far > at && $("player").hidden) stopped(far) })   // they may have watched on there
@@ -378,7 +379,7 @@ function controls(i: Item, chooseTracks?: boolean) {
   const {row, dress} = titleTools(i, ...(me?.kids ? [] : [party]))
   onWatched = (id, where) => { if (id === i.id) stopped(where) }
   onMarked = (id, seen) => { if (id === i.id) { i.seen = seen; dress(); stopped(0) } }
-  return [el("div", {className: "acts"}, play, again), row, specs(i, audio, sub)]
+  return [el("div", {className: "acts"}, play, again, ends), row, specs(i, audio, sub)]
 }
 
 // ---------- lists and sheets, for everything that isn't watching
@@ -461,12 +462,12 @@ function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
   clearTimeout(saving)
   saving = setTimeout(() => savePrefs().catch(e => toast("Couldn't save: " + reason(e))), 400)
 }
-function toast(text: string) {
+function toast(text: string, undo?: () => unknown) {
   note("shown", text)
   document.querySelector(".toast")?.remove()
-  const t = el("p", {className: "toast", role: "alert"}, text)
+  const t = el("p", {className: "toast", role: "alert"}, text, ...(undo ? [el("button", {type: "button", onclick: () => { t.remove(); undo() }}, "Undo")] : []))
   const shown = document.fullscreenElement ?? document.body   // in full screen, nothing outside of it shows
-  shown.append(t); setTimeout(() => t.remove(), 5000)
+  shown.append(t); setTimeout(() => t.remove(), undo ? 8000 : 5000)
 }
 const libraryKey = (l: Library) => l.server + "/" + l.id
 // A person's libraries in their own order, the highest server's first. Ones they haven't placed yet come after that server's others.
@@ -533,12 +534,26 @@ async function askHome() {
 const isOn = ({server}: {server: string}) => !prefs.off?.includes(server)
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 /** The kind, where it's known, lets a show's episodes come sooner. */
-const itemAt = (server: string, id: string, kind?: string) => "/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}), getItem = (server: string, id: string, kind?: string) => api<Item>(itemAt(server, id, kind))
-const soonItem = (server: string, id: string, kind?: string, most?: number) => soon<Item>(itemAt(server, id, kind), most)   // for what starts to play, only from seconds ago: it has to know where they stopped
+const itemAt = (server: string, id: string, kind?: string) => "/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}), getItem = (server: string, id: string, kind?: string) => api<Item>(itemAt(server, id, kind)).then(rightFile)
+const soonItem = (server: string, id: string, kind?: string, most?: number) => soon<Item>(itemAt(server, id, kind), most).then(rightFile)   // for what starts to play, only from seconds ago: it has to know where they stopped
+// A title can have several files, such as in 4K and in 1080p. Which one somebody chose stays on this device, because a phone and a TV need different ones.
+const filesChosen = (): Record<string, string> => { try { return JSON.parse(store.get("files")!) ?? {} } catch { return {} } }
+/** How wide a picture this screen can show. A TV app knows that, and a page on a TV doesn't: it draws smaller than the film. */
+const panel = () => (window as {mizlyPanel?: number}).mizlyPanel ?? (TV ? Infinity : Math.max(screen.width, screen.height) * (devicePixelRatio || 1))
+function fileFor(i: Item) {
+  const all = i.versions ?? [], mine = filesChosen()[keyOf(i)]
+  if (all.some(v => v.id === mine)) return mine
+  // 4K on a smaller screen only takes longer to start, and many browsers can't show it at all.
+  const fits = all.filter(v => v.width <= Math.max(1920, panel()))
+  return all[0]?.width > Math.max(1920, panel()) && fits.length ? fits.reduce((a, b) => b.width > a.width ? b : a).id : all[0]?.id
+}
+/** What a server says is about its first file. If it's another one that plays, its languages and subtitles count. */
+const rightFile = (i: Item): Item | Promise<Item> => { const file = fileFor(i); return !file || file === (i.version ?? i.versions![0].id) ? i : soon<Item>(itemAt(i.server, i.id) + "&" + new URLSearchParams({file}), 15e3).catch(() => i) }
+function chooseFile(i: Item, file: string) { const {[keyOf(i)]: _, ...rest} = filesChosen(); store.set("files", JSON.stringify(Object.fromEntries([...Object.entries(rest).slice(-300), [keyOf(i), file]]))); outOfDate(); void route() }
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
 let usedAt = 0   // when somebody last did something
-for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { usedAt = performance.now() }, {passive: true})
+for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { usedAt = performance.now() }, {capture: true, passive: true})   // also what the player keeps for itself
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
 async function freshHome(): Promise<Kept> {
   await loadHome()
@@ -570,6 +585,9 @@ async function homePage({page: all, top}: Kept) {
   }
 }
 // ---------- search
+const searched = (): string[] => { try { return JSON.parse(store.get("searched")!) ?? [] } catch { return [] } }
+/** Only what led somewhere, so half a word never comes back. */
+main.addEventListener("click", e => { const q = main.querySelector<HTMLInputElement>(".find input")?.value.trim(); if (q && (e.target as Element).closest("a.card")) store.set("searched", JSON.stringify([q, ...searched().filter(o => o.toLowerCase() !== q.toLowerCase())].slice(0, 8))) })
 /** Looks on every server at once and tells after each answer, so a slow server never holds up the others. Titles from Home come first of all. */
 async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], errors: Problem[], done: boolean) => void) {
   const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
@@ -646,7 +664,7 @@ async function titlePage(server: string, id: string, season?: string, kind?: str
     for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.n === String(n))
     list.replaceChildren(...(seasons.get(n) ?? []).map(e => {
       const as: Card = {...i, server: e.server, id: e.id, kind: "episode", code: e.season == null || e.episode == null ? "" : `S${e.season} E${e.episode}`, sub: e.title, seen: e.seen, percent: e.percent ?? 0, also: undefined}, still = (c: Card) => { e.seen = c.seen; e.percent = c.percent; dressSeason(); return art(c, "still", e.id) }
-      return el("li", {}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
+      return el("li", {className: e.seen || e.percent ? "" : "new"}, withMenu(el("a", {href: itemLink(e)}, still(as), el("span", {}, el("small", {}, e.episode == null ? "" : `Episode ${e.episode}`), el("b", {}, e.title))), as, still))
     }))
     dressSeason()
   }
@@ -734,6 +752,10 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all.whole, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
+    const recent = () => {
+      const all = searched(), go = (q: string) => el("button", {type: "button", translate: false, onclick: () => { box.value = q; void look() }}, icon("search"), q)
+      return all.length ? [el("div", {className: "tabs recent", ariaLabel: "Recent searches"}, ...all.map(go), el("button", {type: "button", onclick: () => { store.set("searched", ""); void look() }}, "Clear"))] : []
+    }
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
     let last: AbortController | undefined, wait: number | undefined
     const look = async () => {
@@ -741,12 +763,14 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
       rename("#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
-      if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
+      if (!q) { const before = recent(); found.replaceChildren(...before); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...before, ...popular); return }
       try {
         let have: Card[] = []
         const servers = searchAll(q, mine.signal, (items, errors, done) => { have = items; found.replaceChildren(...troubles(errors), ...(items.length ? [grid(items, true)] : done && errors.length ? [] : [el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")])) })
-        const more = wishesFor(q, mine.signal, servers.then(() => have, () => have))
+        const more = wishesFor(q, mine.signal, servers.then(() => have, () => have)), person = q.includes(" ") ? lead("person", {name: q}).then(d => oneEach(d.items.filter(isOn)), () => []) : Promise.resolve([])   // a whole name can be somebody's
         await servers
+        const withThem = await person
+        if (!mine.signal.aborted && withThem.length) { if (!have.length) found.querySelector(":scope > p:not([class])")?.remove(); found.append(el("h2", {}, `With ${q}`), grid(withThem)); have = [...have, ...withThem] }
         const wanted = await more
         if (mine.signal.aborted || !wanted.length) return
         if (!have.length) found.querySelector(":scope > p:not([class])")?.remove()   // "Nothing found"
@@ -1163,6 +1187,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       ...wordOptions(),
       option("Skip intros automatically", "When your server has intro markers. Not in Watch together", flip("skipIntro")),
       option("Skip credits automatically", "Jumps to the next scene or episode", flip("skipCredits")),
+      option("Ask if you're still watching", "Before the next episode, when nobody touched anything for 2 hours", flip("stillThere", true)),
       option("Next episode", "How long the countdown lasts", number("nextIn", 10, [[0, "Immediately"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Don't play automatically"]])),
       ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : [])),
       drop("More options", "Skip times, rewinding, sleep timer and picture", group(

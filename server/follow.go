@@ -92,9 +92,20 @@ func (a *App) followShow(w http.ResponseWriter, r *http.Request, u *User) (any, 
 }
 
 // checkFollows looks for new episodes of what this person follows. A server that doesn't answer is asked again the next time.
-func (a *App) checkFollows(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+func (a *App) checkFollows(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	var d struct{ Watched bool } // the others that were watched here go too
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
 	s := a.shelf
 	s.mu.Lock()
+	if d.Watched {
+		for _, d := range slices.Clone(s.all) {
+			if d.User == u.ID && d.At != nil && d.At.At > d.At.Length*.9 && s.old(d) {
+				s.drop(d)
+			}
+		}
+	}
 	mine := slices.DeleteFunc(slices.Clone(s.follows), func(f *follow) bool { return f.User != u.ID })
 	s.mu.Unlock()
 	added := 0
@@ -125,8 +136,7 @@ func (a *App) checkFollows(_ http.ResponseWriter, r *http.Request, u *User) (any
 			if e.Seen {
 				s.mu.Lock()
 				for _, d := range slices.Clone(s.all) {
-					// A day later, in case they stopped just before the end and want to see it.
-					if d.Auto && d.User == u.ID && d.Server == f.Server && d.Item.ID == e.ID && d.State == "done" && !d.Unsent && time.Since(changedAt(s.path(d, "about.json"))) > 24*time.Hour {
+					if d.Auto && d.User == u.ID && d.Server == f.Server && d.Item.ID == e.ID && s.old(d) {
 						s.drop(d)
 					}
 				}
@@ -151,10 +161,8 @@ func (a *App) checkFollows(_ http.ResponseWriter, r *http.Request, u *User) (any
 	return object{"added": added}, nil
 }
 
-func changedAt(name string) time.Time {
-	about, err := os.Stat(name)
-	if err != nil {
-		return time.Now()
-	}
-	return about.ModTime()
+// old says whether a watched one can go: a day later, in case they stopped just before the end and want to see it.
+func (s *shelf) old(d *download) bool {
+	about, err := os.Stat(s.path(d, "about.json"))
+	return err == nil && d.State == "done" && !d.Unsent && d.Key != s.now && time.Since(about.ModTime()) > 24*time.Hour
 }

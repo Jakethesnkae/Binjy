@@ -6,8 +6,15 @@ const IOS = / iOS$/.test(navigator.userAgent)
 const allKept = async (): Promise<Keeping> => mayKeep && !TV ? api<Keeping>("/api/downloads").catch(() => ({items: []})) : {items: []}
 const gigabytes = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(n / 1e6)) + " MB"
 const share_ = (d: Kept_) => d.size ? Math.min(99, Math.floor(d.have / d.size * 100)) : 0
-const howFar = (d: Kept_) => d.state === "done" ? gigabytes(d.have) : d.state === "failed" ? d.why : d.state === "loading" ? `${share_(d)}% of ${gigabytes(d.size)}` : d.why ? `Waiting: ${d.why}` : "Waiting"
+const howFar = (d: Kept_) => d.state === "done" ? gigabytes(d.have) : d.state === "failed" ? d.why : d.state === "loading" ? `${share_(d)}% of ${gigabytes(d.size)}` : holds() ? "Waiting for Wi-Fi" : d.why ? `Waiting: ${d.why}` : "Waiting"
 const keptPicture = (d: Kept_) => el("div", {className: "tiny"}, el("div", {className: "art"}, el("img", {alt: "", src: `/api/downloads/${d.key}/picture`, onerror: e => (e.target as Element).replaceWith(el("span", {}, d.item.title))})))
+
+// Only some can tell mobile data from Wi-Fi: an Android phone does, an iPhone and a computer don't.
+const net = (navigator as {connection?: EventTarget & {type?: string}}).connection
+/** Whether downloads wait, because this is mobile data. */
+const holds = () => net?.type === "cellular" && !store.get("anyNet")
+const sayNet = () => { if (mayKeep && !TV && me && !me.kids && net?.type) api("/api/downloads/hold", {hold: holds()}).catch(() => {}) }
+net?.addEventListener("change", sayNet)
 
 /** Asks how good it should be, and starts. */
 async function chooseDownload(items: Item[], title: string, done: () => unknown) {
@@ -18,12 +25,11 @@ async function chooseDownload(items: Item[], title: string, done: () => unknown)
   const {free} = await allKept(), says = el("p", {role: "status"})
   const start = async (kbps: number) => {
     says.className = ""; says.textContent = "Adding…"
-    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast("Downloading. Find it under Settings, Downloads"); done() }
+    try { for (const i of items) { const {audio, sub} = usualTracks(i); await api("/api/downloads", {server: i.server, id: i.id, kbps, audio: kbps ? audio ?? "" : "", sub: kbps ? sub ?? "" : ""}) }; box.close(); toast(holds() ? "It downloads once you're on Wi-Fi" : "Downloading. Find it under Settings, Downloads"); done() }
     catch (e) { says.className = "bad"; says.textContent = reason(e); done() }
   }
   const smaller = ([[8000, "1080p"], [4000, "720p"], [1500, "480p"]] as const).filter(([kbps]) => !plex && items.some(i => (i.file?.kbps ?? 0) > kbps * 1.2))
-  const cellular = (navigator as {connection?: {type?: string}}).connection?.type === "cellular"
-  const box: HTMLDialogElement = sheet("Download " + title, ...(cellular ? [el("p", {className: "bad"}, "You're on mobile data, and this can use a lot of it.")] : []),
+  const box: HTMLDialogElement = sheet("Download " + title, ...(net?.type === "cellular" && !holds() ? [el("p", {className: "bad"}, "You're on mobile data, and this can use a lot of it.")] : []),
     group(line({title: "Original", sub: [about(0), "with every language and subtitle"].filter(Boolean).join(", "), onclick: () => start(0)}), ...smaller.map(([kbps, name]) => line({title: name, sub: about(kbps) + ", with your usual language", onclick: () => start(kbps)}))),
     el("p", {}, [free !== undefined && `${gigabytes(free)} free on this device.`, IOS && "Keep Mizly open until it's done: an iPhone stops it in the background."].filter(Boolean).join(" ")), says)
 }
@@ -82,8 +88,8 @@ function followTool(i: Item) {
   return [b]
 }
 /** Looks for them now and then, for as long as Mizly is open. */
-const lookForEpisodes = () => { if (mayKeep && !TV && me && !me.kids && (navigator as {connection?: {type?: string}}).connection?.type !== "cellular") api("/api/downloads/check", {}).catch(() => {}) }
-setTimeout(lookForEpisodes, 20000); setInterval(lookForEpisodes, 30 * 6e4)
+const lookForEpisodes = () => { if (mayKeep && !TV && me && !me.kids && net?.type !== "cellular") api("/api/downloads/check", {watched: !!store.get("dropWatched")}).catch(() => {}) }
+setTimeout(sayNet, 1500); setTimeout(lookForEpisodes, 20000); setInterval(lookForEpisodes, 30 * 6e4)
 
 /** On Home: what's here, also when no server can be reached. */
 const keptShelf = async () => { const items = (await allKept()).items.filter(d => d.state === "done").map(d => d.item).reverse(); return items.length ? [{title: "On this device", serverName: "", items}] : [] }
@@ -109,5 +115,8 @@ SETTINGS.downloads = async () => {
   }
   await draw()
   const {follows = []} = await allKept(), by = el("div", {}, el("h2", {}, "New episodes download automatically"), group(...follows.map(f => line({lead: pic("load"), title: f.title, href: itemLink(f)}))))
-  return () => show(bar("Downloads", "#/settings"), free, list, ...(follows.length ? [by] : []))
+  const set = (on: boolean, change: (on: boolean) => unknown) => el("input", {type: "checkbox", role: "switch", checked: on, onchange: e => { change(e.target.checked); void draw() }})
+  const choices = group(...(net?.type ? [option("Download only on Wi-Fi", "Downloads wait while you're on mobile data", set(!store.get("anyNet"), on => { store.set("anyNet", on ? "" : "1"); sayNet() }))] : []),
+    option("Remove watched downloads", "A day after you've watched them on this device", set(!!store.get("dropWatched"), on => store.set("dropWatched", on ? "1" : ""))))
+  return () => show(bar("Downloads", "#/settings"), free, list, ...(follows.length ? [by] : []), choices)
 }

@@ -116,7 +116,7 @@ async function nextCopy(i: Item, source: Source, at: number) {
     if (gaveUp.has(keyOf(c))) continue
     toast(`${i.serverName} couldn't play this, so it comes from ${c.serverName}`)
     staySmall = mini
-    openPlayer(titleOf(c), {server: c.server, id: c.id, audio: like(i.audio, source.audio, c.audio), sub: like(i.subs, source.sub, c.subs)}, at, c).then(() => { if (!room) video.play().catch(() => {}) }).catch(playerFail)
+    openPlayer(titleOf(c), {server: c.server, id: c.id, audio: like(i.audio, source.audio, c.audio), sub: like(i.subs, source.sub, c.subs), ...(c.version && {file: c.version})}, at, c).then(() => { if (!room) video.play().catch(() => {}) }).catch(playerFail)
     return true
   }
   return mine !== session

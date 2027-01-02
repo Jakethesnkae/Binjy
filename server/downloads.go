@@ -61,6 +61,7 @@ type shelf struct {
 	wake   chan struct{}
 	stop   context.CancelFunc // ends the one that's loading
 	now    string             // which that is
+	held   bool               // nothing loads, because this is mobile data. The page knows that, and says it each time it opens
 	// The shows whose new episodes come by themselves.
 	follows []*follow
 }
@@ -352,6 +353,9 @@ func (a *App) keepLoading(ctx context.Context) {
 				continue
 			}
 			left++
+			if s.held {
+				continue
+			}
 			if until := away[d.Server].until; until.After(time.Now()) {
 				if until.Before(soon) {
 					soon = until
@@ -362,6 +366,9 @@ func (a *App) keepLoading(ctx context.Context) {
 		}
 		if at < 0 {
 			s.now = ""
+			if s.held {
+				left = 0 // Android needn't keep the app going for it
+			}
 			s.mu.Unlock()
 			working(left)
 			select {
@@ -906,6 +913,24 @@ func (a *App) dropDownload(w http.ResponseWriter, r *http.Request, u *User) (any
 	return object{}, nil
 }
 
+// holdDownloads stops them all for now, or lets them go on.
+func (a *App) holdDownloads(w http.ResponseWriter, r *http.Request, _ *User) (any, error) {
+	var d struct{ Hold bool }
+	if err := read(w, r, &d); err != nil {
+		return nil, err
+	}
+	s := a.shelf
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if d.Hold != s.held {
+		if s.held = d.Hold; s.held && s.stop != nil {
+			s.stop()
+		}
+		s.nudge()
+	}
+	return object{}, nil
+}
+
 func (a *App) retryDownload(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	var d struct{ Key string }
 	if err := read(w, r, &d); err != nil {
@@ -960,6 +985,7 @@ func (a *App) downloadRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/downloads/follow", a.member(a.followShow))
 	mux.Handle("POST /api/downloads/check", a.member(a.checkFollows))
 	mux.Handle("POST /api/downloads/drop", a.member(a.dropDownload))
+	mux.Handle("POST /api/downloads/hold", a.member(a.holdDownloads))
 	mux.Handle("POST /api/downloads/retry", a.member(a.retryDownload))
 	mux.Handle("GET /api/downloads/{key}/picture", a.member(a.downloadPicture))
 }

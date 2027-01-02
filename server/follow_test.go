@@ -73,7 +73,12 @@ func TestFollow(t *testing.T) {
 	}
 	many.Store(3)
 	call(200, "/api/downloads/check", object{})
+	call(200, "/api/downloads/hold", object{"hold": true})
 	go a.keepLoading(t.Context())
+	if time.Sleep(200 * time.Millisecond); have() != "e3 waiting true, 1" {
+		t.Error("it should wait for Wi-Fi: " + have())
+	}
+	call(200, "/api/downloads/hold", object{"hold": false})
 	for range 200 {
 		if have() == "e3 done true, 1" {
 			break
@@ -101,6 +106,26 @@ func TestFollow(t *testing.T) {
 	}
 	if again := openShelf(strings.TrimSuffix(a.shelf.folder, "downloads")); len(again.follows) != 1 || again.follows[0].Title != "Show" || len(again.follows[0].Known) != 3 {
 		t.Errorf("%+v", again.follows)
+	}
+	// One that somebody asked for only goes when they want that
+	call(200, "/api/downloads", object{"server": den, "id": "e1"})
+	for range 200 {
+		if have() == "e1 done false, 1" {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	a.shelf.mu.Lock()
+	one := a.shelf.all[0]
+	one.At = &Place{At: 95, Length: 100}
+	a.shelf.keep(one)
+	a.shelf.mu.Unlock()
+	os.Chtimes(a.shelf.path(one, "about.json"), time.Time{}, time.Now().Add(-25*time.Hour))
+	if call(200, "/api/downloads/check", object{}); have() != "e1 done false, 1" {
+		t.Error("it should stay: " + have())
+	}
+	if call(200, "/api/downloads/check", object{"watched": true}); have() != "1" {
+		t.Error("it should have gone: " + have())
 	}
 	call(200, "/api/downloads/follow", object{"server": den, "id": "s1", "on": false})
 	many.Store(4)
