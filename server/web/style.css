@@ -445,6 +445,6 @@ main.told .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1}main.to
 .ends{margin-left:.5rem;color:var(--dim);font-size:.95rem}.ends:empty{display:none}
 [data-spoilers] .eps .new .art img{filter:blur(16px)}[data-spoilers] .eps .new .art{overflow:hidden}
 :root:not([data-tv]) body[data-page=item] .specs .video:has(select){display:inline-flex}
-.toast:has(button){display:flex;align-items:center;gap:.4rem;width:max-content}.toast button{min-height:34px;margin:-.3rem -.5rem -.3rem .6rem;padding:0 .9rem;color:inherit;background:color-mix(in srgb,currentColor 14%,transparent)}.recent{flex-wrap:wrap;margin-bottom:1.4rem}.recent svg{width:16px;height:16px}
+.toast:has(button){display:flex;align-items:center;gap:.4rem;width:max-content}.toast button{min-height:34px;margin:-.3rem -.5rem -.3rem .6rem;padding:0 .9rem;color:inherit;background:rgb(128 128 128/.25)}.recent{flex-wrap:wrap;margin-bottom:1.4rem}.recent svg{width:16px;height:16px}
 @media(min-width:900px) and (max-width:1150px){:root:not([data-tv]) .ends{display:none}}
 img.none{visibility:hidden}
