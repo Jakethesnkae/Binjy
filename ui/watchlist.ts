@@ -15,8 +15,8 @@ function saveTool(i: Item) {
 pages.watchlist = async () => {
   const back = backFromPlex("watchlist")
   if (back?.key) await api("/api/watchlist/plex", {key: back.key}).then(() => toast("Your Plex watchlist is connected"), e => toast(reason(e)))
-  const [d] = await Promise.all([api<{items: Card[], missing: Later[], errors: Problem[], plex: boolean, account: string, favorites: boolean}>("/api/watchlist"), wantHome().catch(() => {})])   // Home knows which server goes first
-  d.items = d.items.filter(isOn)
+  const [got] = await Promise.all([soon<{items: Card[], missing: Later[], errors: Problem[], plex: boolean, account: string, favorites: boolean}>("/api/watchlist"), wantHome().catch(() => {})])   // Home knows which server goes first
+  const d = {...got, items: got.items.filter(isOn)}
   const missing = (l: Later) => el("a", {className: "card", href: "#/watchlist", onclick: e => {
     e.preventDefault()
     const box = sheet(l.title, facts(KIND[l.kind], l.year), group(line({lead: pic("search"), title: "Search for it", sub: seerr?.id ? "Or request it" : "", href: "#/search/" + encodeURIComponent(l.title)})),

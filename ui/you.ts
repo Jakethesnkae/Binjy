@@ -15,11 +15,14 @@ pages.foryou = async () => {
   await wantHome()
   const sets = sameName(myLibraries()), begun = [...new Map((home!.rows.find(r => r.title === "Continue Watching")?.items ?? []).map(i => [i.poster, i])).values()].slice(0, 3)
   const best = async (title: string, libraries: Library[], genre = "") => { const b = readLibraries(libraries, {sort: "rating", genre, unseen: true}); await b.read(); return {title, serverName: "", items: b.out.filter(i => !i.seen).slice(0, 24)} }
-  const some = sets[Math.floor(Math.random() * sets.length)], genres = some ? await genresOf(some).catch(() => null) ?? [] : [], genre = genres[Math.floor(Math.random() * genres.length)]
+  const some = sets[Math.floor(Math.random() * sets.length)], byLuck = async () => {   // a row of a genre, which has to be known first
+    const genres = some ? await genresOf(some).catch(() => null) ?? [] : [], genre = genres[Math.floor(Math.random() * genres.length)]
+    return genre ? best(genre, some, genre) : null
+  }
   const rows = await Promise.all([
     ...sets.slice(0, 3).map(s => best(`Top rated in ${s[0].title}`, s)),
     ...begun.map(i => lead("like", {server: i.server, id: i.kind === "episode" ? i.poster : i.id}).then(({items}) => ({title: `Because you're watching ${i.title}`, serverName: "", items: oneEach(items.filter(isOn))}))),
-    ...(genre ? [best(genre, some)] : [])].map(p => p.catch(() => null)))
+    byLuck()].map(p => p.catch(() => null)))
   const full = rows.filter((r): r is Shelf => !!r?.items.length)
   return () => show(TV && prefs.hero !== false && full.length ? front : el("div", {className: "head"}, el("h1", {}, "For You")), ...(full.length ? full.map(r => shelf(r, false)) : [el("p", {className: "lead"}, "Nothing to suggest yet.")]))
 }

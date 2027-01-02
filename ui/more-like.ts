@@ -1,6 +1,6 @@
 // What leads on from a title: others like it, what else someone is in, and the collections and playlists of the media servers.
 type Lead = {items: Card[], errors: Problem[]}
-const lead = (what: string, more: Record<string, string> = {}) => api<Lead>("/api/more?" + new URLSearchParams({what, ...more}))
+const lead = (what: string, more: Record<string, string> = {}) => soon<Lead>("/api/more?" + new URLSearchParams({what, ...more}))
 const personLink = (name: string) => "#/person/" + encodeURIComponent(name)
 
 /** A row at the end of a title's page. It comes later, because some servers think long about it. */

@@ -1821,6 +1821,18 @@ func (e *EmbyFamily) Search(ctx context.Context, text string) ([]Card, error) {
 }
 
 func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
+	// Together with the film, because a server far away takes its time for each question.
+	parts := sync.OnceValue(func() []Mark { return e.parts(ctx, id) })
+	show := sync.OnceValues(func() (struct{ Items []embyItem }, error) {
+		var page struct{ Items []embyItem }
+		err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page)
+		return page, err
+	})
+	if ctx.Value(showKey{}) != nil {
+		go show()
+	} else if e.Type == "jellyfin" {
+		go parts()
+	}
 	var page struct{ Items []embyItem }
 	if err := e.get(ctx, "/Items", url.Values{"Ids": {id}, "Fields": {"Overview,MediaSources,MediaStreams,Chapters,ProviderIds,People,Genres,Taglines,RemoteTrailers,LocalTrailerCount,OfficialRating,CommunityRating,CriticRating"}}, &page); err != nil {
 		return nil, err
@@ -1856,14 +1868,14 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 	}
 	var wait sync.WaitGroup // all at once, because each is a question of its own
 	wait.Go(func() { out.Trailer = e.trailer(ctx, i) })
-	wait.Go(func() { e.chapters(ctx, out, i) })
+	wait.Go(func() { e.chapters(out, i, parts) })
 	defer wait.Wait()
 	if out.Kind == "show" {
-		page.Items = nil
-		if err := e.get(ctx, "/Shows/"+id+"/Episodes", url.Values{}, &page); err != nil {
+		all, err := show()
+		if err != nil {
 			return nil, err
 		}
-		for _, x := range page.Items {
+		for _, x := range all.Items {
 			out.Episodes = append(out.Episodes, Episode{x.ID, x.ParentIndexNumber, x.IndexNumber, x.Name, x.SeasonID, x.UserData.Played, percent(x.UserData.PlayedPercentage, 100)})
 		}
 		return out, nil
@@ -1928,7 +1940,7 @@ func (e *EmbyFamily) trailer(ctx context.Context, i embyItem) *Trailer {
 }
 
 // chapters fills in the chapters and the parts to skip. Emby mixes the two; Jellyfin 10.10 and newer keeps the parts apart.
-func (e *EmbyFamily) chapters(ctx context.Context, out *Item, i embyItem) {
+func (e *EmbyFamily) chapters(out *Item, i embyItem, parts func() []Mark) {
 	from := -1.
 	for _, c := range i.Chapters {
 		at := c.StartPositionTicks / 1e7
@@ -1945,9 +1957,12 @@ func (e *EmbyFamily) chapters(ctx context.Context, out *Item, i embyItem) {
 			out.Chapters = append(out.Chapters, Chapter{c.Name, at})
 		}
 	}
-	if e.Type != "jellyfin" || out.Kind == "show" {
-		return
+	if e.Type == "jellyfin" && out.Kind != "show" {
+		out.Marks = append(out.Marks, parts()...)
 	}
+}
+
+func (e *EmbyFamily) parts(ctx context.Context, id string) (out []Mark) {
 	var parts struct {
 		Items []struct {
 			Type                 string
@@ -1956,14 +1971,15 @@ func (e *EmbyFamily) chapters(ctx context.Context, out *Item, i embyItem) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	if e.get(ctx, "/MediaSegments/"+out.ID, url.Values{}, &parts) != nil {
+	if e.get(ctx, "/MediaSegments/"+id, url.Values{}, &parts) != nil {
 		return // older servers don't have them
 	}
 	for _, p := range parts.Items {
 		if kind := map[string]string{"Intro": "intro", "Outro": "credits"}[p.Type]; kind != "" {
-			out.Marks = append(out.Marks, Mark{kind, p.StartTicks / 1e7, p.EndTicks / 1e7})
+			out = append(out, Mark{kind, p.StartTicks / 1e7, p.EndTicks / 1e7})
 		}
 	}
+	return
 }
 
 func (e *EmbyFamily) Picture(id, size string) string {

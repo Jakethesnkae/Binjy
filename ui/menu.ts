@@ -78,7 +78,7 @@ function withMenu(a: HTMLElement, i: Card, draw: (i: Card) => HTMLElement) {
   a.addEventListener("touchend", e => { clearTimeout(timer); if (held) e.preventDefault() })
   if (!TV && i.kind !== "show") a.querySelector(".art")!.append(el("button", {type: "button", className: "round go-now", tabIndex: -1, ariaLabel: "Play " + i.title, onclick: e => {
     e.preventDefault(); e.stopPropagation()
-    getItem(i.server, i.id).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
+    soonItem(i.server, i.id, i.kind, 15e3).then(x => openPlayer(titleOf(x), {server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume), x)).catch(playerFail)
   }}, icon("play")))
   if (!TV) a.querySelector(".art")!.append(el("button", {type: "button", className: "round dots", tabIndex: -1, ariaLabel: "More for " + i.title, onclick: e => { e.preventDefault(); e.stopPropagation(); open() }}, icon("dots")))
   return a
