@@ -77,7 +77,8 @@ if (OWN) {
     defaultPlaybackRate: {get: () => s.usual, set(to: number) { s.usual = to }},
     volume: {get: () => s.volume, set(to: number) { s.volume = Math.max(0, Math.min(1, to)); OWN.set("volume", s.volume); say("volumechange") }},
     muted: {get: () => s.muted, set(to: boolean) { s.muted = to; OWN.set("mute", to); say("volumechange") }},
-    play: {value() { if (EXO && document.hidden) return Promise.reject(new DOMException("The app is in the background", "AbortError")); if (!s.src) return Promise.reject(new DOMException("Nothing to play", "NotSupportedError")); if (s.ended) this.currentTime = 0; if (s.paused) { s.at = performance.now(); s.paused = false; OWN.set("pause", false); say("play"); if (s.ready >= 3) say("playing") } return Promise.resolve() }},
+    // At the end it starts over, also after a skip to that end, which the player doesn't tell a second time.
+    play: {value() { if (EXO && document.hidden) return Promise.reject(new DOMException("The app is in the background", "AbortError")); if (!s.src) return Promise.reject(new DOMException("Nothing to play", "NotSupportedError")); if (s.ended || info["eof-reached"] && s.time > s.length - .5) this.currentTime = 0; if (s.paused) { s.at = performance.now(); s.paused = false; OWN.set("pause", false); say("play"); if (s.ready >= 3) say("playing") } return Promise.resolve() }},
     pause: {value() { if (s.paused) return; s.time = now(); s.paused = true; OWN.set("pause", true); say("pause") }},
     // The page lets go of a video by emptying it.
     load: {value() { if (s.src) OWN.stop(); Object.assign(s, {src: "", time: 0, length: NaN, paused: true, ready: 0, seeking: false, ended: false, error: null, loaded: 0}); say("emptied") }},

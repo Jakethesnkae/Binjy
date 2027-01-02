@@ -264,6 +264,7 @@ try:
         page.evaluate("async()=>{home??=await api('/api/home');await "+start+"}");page.wait_for_timeout(2500);ok('Discord hears nothing unless someone wants it',page.evaluate('shown.length')==0);page.evaluate('closePlayer()')
         page.check('main label:has-text("Discord") input');page.evaluate("async()=>{await "+start+"}")
         until('Discord hears what plays',lambda:page.evaluate("shown.length&&shown[0].id==='123456789012345678'&&shown[0].title.length>1&&Math.round((shown[0].end-shown[0].start)/1000)===120&&!JSON.stringify(shown).includes('127.0.0.1')"))
+        ok('at the end, play starts over',page.evaluate("(()=>{tell({name:'eof-reached',data:true});video.currentTime=video.duration;tell({name:'ready'});video.play();return video.currentTime})()")<1)
         page.evaluate('closePlayer()');until('and when it ends',lambda:page.evaluate("shown.at(-1)===null"));page.close()
         page=b.new_context(viewport={'width':1280,'height':720},locale='es-ES').new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);page.wait_for_selector('section .row .card')
         until('the menus are Spanish',lambda:page.inner_text('#side').split('\n')[0]=='Inicio' and page.locator('section[aria-label="Añadido hace poco en Movies"]').count()==1);picture('spanish');page.click('section[aria-label="Añadido hace poco en Movies"] .card >> nth=0');page.wait_for_selector('.cast');until('and a title page',lambda:'Reparto y equipo' in page.inner_text('main') and 'Harbor Lights' in page.inner_text('h1'))
