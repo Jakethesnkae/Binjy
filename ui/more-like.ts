@@ -40,15 +40,16 @@ function setCard(kind: SetKind, s: OneSet) {
   const img: HTMLImageElement = el("img", {alt: "", loading: "lazy", src: picture(s.of[0].server, s.of[0].poster), onerror: () => img.replaceWith(el("span", {}, s.title))})
   return el("a", {className: "card", href: setLink(kind, s)}, el("div", {className: "art"}, img), el("b", {}, s.title), facts(s.sub))
 }
+const someOf = new Set<SetKind>()   // what there was last time, so its tab doesn't come and go while the servers answer
 /** Puts them behind the libraries, once it's known that there are any. */
 function setTabs(tabs: HTMLElement, now?: SetKind) {
-  for (const kind of ["collection", "playlist"] as const) setsOf(kind).then(all => {
-    if (!all.length) return
+  for (const kind of ["collection", "playlist"] as const) {
     const a = el("a", {href: "#/sets/" + kind}, icon(kind === "collection" ? "library" : "log"), SETS[kind])
     if (kind === now) a.setAttribute("aria-current", "page")
-    const after = kind === "collection" && tabs.querySelector("[href='#/sets/playlist']")
-    after ? after.before(a) : tabs.append(a)
-  })
+    const place = () => { const after = kind === "collection" && tabs.querySelector("[href='#/sets/playlist']"); after ? after.before(a) : tabs.append(a) }
+    if (someOf.has(kind)) place()
+    setsOf(kind).then(all => { if (!all.length) { someOf.delete(kind); a.remove() } else { someOf.add(kind); if (!a.isConnected && a.parentNode !== tabs) place() } })
+  }
 }
 pages.sets = async which => {
   const kind: SetKind = which === "playlist" ? which : "collection"
