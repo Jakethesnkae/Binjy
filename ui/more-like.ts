@@ -73,7 +73,7 @@ async function quickConnect(address: string) {
   const there = await HOME?.who(address).catch(() => null)
   const {key, code, name} = await api<{key: string, code: string, name: string}>("/api/connect/quick", {address, home: there?.id})
   const says = el("p", {role: "status"}, "Waiting for approval…")
-  show(bar(`Connect to ${name}`, "#/connect/jellyfin"), el("div", {className: "lobby typed"}, el("p", {}, "In Jellyfin on a device where you're signed in, tap your profile picture, then Quick Connect, and enter"), el("p", {className: "code"}, code.replace(/^(...)(...)$/, "$1 $2")), says))
+  show(bar(`Connect to ${name}`, "#/connect/jellyfin"), el("div", {className: "lobby typed"}, el("p", {}, "In Jellyfin on a device where you're signed in, tap your profile picture, then Quick Connect, and enter"), el("p", {className: "code"}, code.replace(/^(...)(...)$/, "$1 $2")), ...(OPENS ? [opensAt(`${/^https?:/i.test(address) ? "" : "http://"}${address.trim().replace(/\/+$/, "")}/web/#/quickconnect?code=${code}`, "Open Jellyfin")] : []), says))
   const look = async () => {
     if (!says.isConnected) return
     try { if ((await api<{approved?: boolean}>("/api/connect/quick/" + key)).approved !== false) { forgetHome(); if (says.isConnected) arrive(); return } }

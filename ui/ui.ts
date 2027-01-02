@@ -949,6 +949,8 @@ function connectForm(kind: ServerType, at = "") {
   }
   if (at) who.input.focus()
 }
+/** Whether a link opens outside the app. Older apps would show it over this page. */
+const OPENS = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent)
 /** Signs in with Plex, to add its servers or for one of Mizly's own pages, which finds what it left and the key under "plex-for". */
 async function startPlex(want?: {page: string, address?: string}, letters = TV) {
   // Where there's a browser, Plex's own sign-in page opens at once, and a long code is already in its address. A TV has none, so there it's a square to scan, and four letters to type at plex.tv/link.
@@ -958,17 +960,17 @@ async function startPlex(want?: {page: string, address?: string}, letters = TV) 
       .then(r => r.ok ? r.json() as Promise<{id: number, code: string}> : null).catch(() => null)
     return mine || !strong ? api<{key: string, client: string, code: string}>("/api/connect/plex", mine ? {id: mine.id, code: mine.code} : {}) : null
   }
-  const opens = !APP || !TV && / MizlyApp\/\S+\+out/.test(navigator.userAgent), browser = !APP && !DESKTOP   // older apps would show Plex's page over this one
+  const opens = OPENS, browser = !APP && !DESKTOP   // older apps would show Plex's page over this one
   const page = await ask(true), typed = letters || !page || !opens ? await ask(false) : null, keys = [page, typed].flatMap(p => p ? [p.key] : [])
   // A browser comes back by itself. From an app Plex opens elsewhere, and this page stays.
   const signIn = page ? "https://app.plex.tv/auth#?" + new URLSearchParams({clientID: page.client, code: page.code, "context[device][product]": "Mizly", ...(browser && !typed && {forwardUrl: `${location.origin}/?plex=${page.key}`})}) : "https://plex.tv/link"
   want ? sessionStorage.setItem("plex-for", JSON.stringify(want)) : sessionStorage.removeItem("plex-for")
   if (want) history.pushState(null, "", "/#/connect/plex")   // so Back leads to the page that asked
   const says = el("p", {role: "status", className: "waits"}, "Mizly continues automatically once you approve"), back = bar("Connect to Plex", "#/" + (want?.page ?? "connect")), again = () => void startPlex(want, true).catch(x => toast(reason(x)))
-  if (typed) show(back, el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {},
-    ...(opens ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Sign in with Plex")] : []),
-    el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), el("p", {className: "code", translate: false, ariaLabel: [...typed.code].join(" ")}, typed.code.toUpperCase()),
-    ...(opens && page ? [el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "plain"}, icon("link"), "Open plex.tv/link")] : []), says)))
+  const letters_ = typed && el("p", {className: "code", translate: false, ariaLabel: [...typed.code].join(" ")}, typed.code.toUpperCase())
+  if (typed && !opens) show(back, el("div", {className: "lobby typed scan"}, qrCode(signIn), el("div", {}, el("p", {}, "Or scan this with your phone, or type these letters at plex.tv/link"), letters_!, says)))
+  else if (typed) show(back, el("div", {className: "lobby typed"}, el("p", {}, "Type these letters at plex.tv/link"), letters_!, el("a", {href: "https://plex.tv/link", target: "_blank", rel: "noopener", className: "main"}, icon("link"), "Open plex.tv/link"),
+    ...(page ? [el("a", {href: signIn, target: "_blank", rel: "noopener", className: "plain"}, "Sign in with Plex")] : []), says))
   else {
     show(back, el("div", {className: "lobby typed"}, el("h2", {}, "Sign in on Plex's page"), el("p", {}, "It opens in your browser. Approve Mizly there, then come back."),
       el("a", {href: signIn, className: "main"}, icon("link"), "Open Plex again"), el("button", {type: "button", className: "plain", onclick: again}, icon("keys"), "Use a code instead"), says))
@@ -1033,6 +1035,7 @@ const bar = (title: string, back: string) => el("div", {className: "titlebar"}, 
 const pic = (name: Icon) => el("i", {className: "pic"}, icon(name))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const option = (title: string, sub: string, control: Node) => el("label", {}, el("span", {}, el("b", {}, title), ...(sub ? [el("small", {}, sub)] : [])), control)
+const drop = (title: string, sub: string, ...kids: Kid[]) => el("details", {className: "drop"}, el("summary", {}, el("span", {}, el("b", {}, title), el("small", {}, sub)), icon("next")), ...kids)
 /** Stretching works only where the page itself shows the film. The choice stays on this device, because a phone and a TV have different shapes. */
 const shapeOption = () => option("Picture", "On this device", el("select", {className: "set", onchange: e => shapeTo(e.target.value)}, ...[["on", "Fill"], ["off", "Fit"], ...(OWN ? [] : [["stretch", "Stretch"]])].map(([value, text]) => el("option", {value, selected: (store.get("borderless") ?? "on") === value}, text))))
 const number = (name: "back" | "ahead" | "rewind" | "again" | "nextIn" | "sleep", usual: number, choices: [number, string][]) => el("select", {className: "set", onchange: e => setPref(name, +e.target.value)}, ...choices.map(([value, text]) => el("option", {value, selected: (prefs[name] ?? usual) === value}, text)))
@@ -1072,8 +1075,8 @@ async function sections(): Promise<Kid[]> {
   const [servers] = await Promise.all([api<{connections: Server[]}>("/api/connections"), knowSeerr()]), here = alone() ? await profiles().catch(() => null) : null   // an older app has none
   const hidden = home ? home.libraries.length - myLibraries().length : 0
   return [...expired(home?.errors ?? []),
-    group(line({lead: pic("settings"), title: "General", sub: "Start page", href: "#/settings/general"}),
-      line({lead: pic("look"), title: "Appearance", sub: "Theme, language, poster size, artwork colors", href: "#/settings/appearance"}),
+    group(line({lead: pic("settings"), title: "General", sub: "Start page and language", href: "#/settings/general"}),
+      line({lead: pic("look"), title: "Appearance", sub: "Theme, menu, Home page and text size", href: "#/settings/appearance"}),
       line({lead: pic("video"), title: "Video playback", sub: "Quality, audio and subtitle language", href: "#/settings/playback"}),
       line({lead: pic("library"), title: "Libraries", sub: hidden ? plural(hidden, "library hidden", "libraries hidden") : "Reorder and hide", href: "#/settings/libraries"}),
       ...(mayKeep && !TV ? [line({lead: pic("download"), title: "Downloads", sub: "Movies and episodes saved on this device", href: "#/settings/downloads"})] : [])),
@@ -1091,30 +1094,33 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
     line({title: "Menu", sub: "Position, style and buttons", href: "#/settings/buttons"}), line({title: "Home page", sub: "Banner, rows and posters", href: "#/settings/home"}), line({title: "Titles and text", sub: "Text size and title pages", href: "#/settings/titles"}),
     line({title: "Customize Mizly", sub: "Colors, style, Home and playback, step by step", href: "#/welcome"}),
     ...warmOptions(),
-    option("Language", "For menus and buttons", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
-    option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref(sized("poster"), +e.target.value)})),
     option("Animations", "Less only fades. Automatic does what your device is set to", el("select", {className: "set", onchange: e => setPref("motion", e.target.value || undefined)}, ...MOTIONS.map(([value, text]) => el("option", {value, selected: (prefs.motion ?? "") === value}, text)))),
     option("Colors from artwork", "Matches the background to each title's artwork", onOff("color")),
-    option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]), ...(TV ? [option("Screensaver", "Shows artwork and a clock after three minutes", onOff("saver"))] : []))),
+    ...(TV ? [option("Screensaver", "Shows artwork and a clock after three minutes", onOff("saver"))] : []))),
   async playback() {
     const home = await homeOption()
     return () => show(bar("Video playback", "#/settings"), group(
-    option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
-    option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
-    option("Subtitles", "Used when available", choose("subs", [["", "Server default"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
-    ...(APP && OWN && !TV ? [option("Turn sideways when playing", "", flip("sideways", true))] : []), shapeOption(), option("Show description when paused", "What the movie or episode is about", flip("pauseText")), ...wordOptions(), ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : []), ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []), ...home), ...ownSettings(),
-      el("h2", {}, "Skipping"), group(
+      option("Quality", "Original starts fastest at home. High is 1080p at 8 Mbps, Medium 720p at 4, Low 480p at 1.5.", choose("quality", QUALITY)),
+      option("Audio language", "Used when available", choose("audio", [["", "Server default"], ...Object.entries(LANGUAGES)])),
+      option("Subtitles", "Used when available", choose("subs", [["", "Server default"], ["off", "Off"], ...Object.entries(LANGUAGES)])),
+      ...wordOptions(),
+      option("Skip intros automatically", "When your server has intro markers. Not in Watch together", flip("skipIntro")),
+      option("Skip credits automatically", "Jumps to the next scene or episode", flip("skipCredits")),
+      option("Next episode", "How long the countdown lasts", number("nextIn", 10, [[0, "Immediately"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Don't play automatically"]])),
+      ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : [])),
+      drop("More options", "Skip times, rewinding, sleep timer and picture", group(
         option("Back", "For the button, the arrow key and double tap", number("back", 10, SKIPS.map(n => [n, `${n} seconds`]))),
         option("Forward", "For the button and the arrow key. Double tap skips 10 seconds unless you change this", number("ahead", 30, SKIPS.map(n => [n, `${n} seconds`]))),
         ...(matchMedia("(any-pointer: fine)").matches && !TV ? [option("Mouse wheel", "Over the player", el("select", {className: "set", onchange: e => setPref("wheel", e.target.value || undefined)}, ...[["", "Does nothing"], ["volume", "Changes the volume"], ["skip", "Skips back and forward"]].map(([value, text]) => el("option", {value, selected: (prefs.wheel ?? "") === value}, text))))] : []),
-        option("Skip intros automatically", "When your server has intro markers. Not in Watch together", flip("skipIntro")),
-        option("Skip credits automatically", "Jumps to the next scene or episode", flip("skipCredits"))),
-      el("h2", {}, "Playback"), group(
         option("Rewind on resume", "", number("rewind", 0, [[0, "Off"], ...[3, 5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`])])),
         option("Rewind after pausing", "When you press play again", number("again", 0, [[0, "Off"], ...[1, 2, 3, 5, 10].map((n): [number, string] => [n, n === 1 ? "1 second" : `${n} seconds`])])),
-        option("Next episode", "How long the countdown lasts", number("nextIn", 10, [[0, "Immediately"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Don't play automatically"]])),
         option("Remember playback speed", "Use the same speed for the next title", flip("keepSpeed")),
-        option("Automatic sleep timer", "Starts whenever you play something", number("sleep", 0, [[0, "Off"], ...SLEEPS.map((n): [number, string] => [n, `In ${n} minutes`])]))))
+        option("Automatic sleep timer", "Starts whenever you play something", number("sleep", 0, [[0, "Off"], ...SLEEPS.map((n): [number, string] => [n, `In ${n} minutes`])])),
+        shapeOption(),
+        ...(APP && OWN && !TV ? [option("Turn sideways when playing", "", flip("sideways", true))] : []),
+        option("Show description when paused", "What the movie or episode is about", flip("pauseText")),
+        ...(OWN?.rate ? [option("Match the TV's refresh rate", "Smoother motion. The screen may go black briefly when playback starts", el("input", {type: "checkbox", role: "switch", checked: store.get("rate") === "on", onchange: e => store.set("rate", e.target.checked ? "on" : "off")}))] : []),
+        ...home)), ...ownSettings())
   },
   async libraries() {
     await wantHome()
@@ -1125,7 +1131,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${l.title}`, checked: !hidden().includes(libraryKey(l)), onchange: e => setPref("hidden", [...hidden().filter(k => k !== libraryKey(l)), ...(e.target.checked ? [] : [libraryKey(l)])])})})),
       keys => setPref("order", servers.flatMap(s => s === server ? keys : of(s).map(libraryKey))))
     return () => show(bar("Libraries", "#/settings"), el("p", {className: "lead"}, servers.length ? "Hidden libraries don't appear in Libraries or on Home. Search still finds their titles." : "Add a server first."),
-      ...(servers.length > 1 ? servers.map(s => el("details", {className: "drop"}, el("summary", {}, el("span", {}, el("b", {}, names.get(s)!), el("small", {}, plural(of(s).length, "library", "libraries"))), icon("next")), list(s))) : servers.map(list)))
+      ...(servers.length > 1 ? servers.map(s => drop(names.get(s)!, plural(of(s).length, "library", "libraries"), list(s))) : servers.map(list)))
   },
   async servers() {
     const [servers, team] = await Promise.all([api<{connections: Server[]}>("/api/connections"), isAdmin() && me!.role === "owner" ? api<Team>("/api/people") : null])
@@ -1188,7 +1194,7 @@ still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  const all = [...$("side").querySelectorAll("a")], top = all.filter(a => /on-top|in-wide/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part)")], top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
   for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false

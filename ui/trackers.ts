@@ -31,14 +31,18 @@ async function joinTracker(t: Tracker) {
   }
   const top = bar(`Connect to ${name}`, "#/settings/services"), onlyKey = (...why: Kid[]) => show(top, el("div", {className: "meet"}, ...why, ...withKey()))
   if (!t.code) return onlyKey()
+  // The site opens at once, with the code in its address. Browsers only allow that right at the click, so the tab comes first. A TV shows a square to scan instead.
+  const fills = (to: {url: string, link?: string}) => !!to.link && to.link !== to.url || ["trakt", "simkl"].includes(t.type), tab = !APP && !DESKTOP && fills({url: ""}) ? open("", "_blank") : null
   let got: {key: string, code: string, url: string, link?: string}
-  try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
+  try { got = await api(t.type === "metadb" ? at + "/code" : `${at}/${t.type}/code`, {}) } catch (e) { tab?.close(); if (!key) throw e; return onlyKey(el("p", {className: "bad", role: "alert"}, reason(e))) }
   // Trakt and Simkl fill in a code that's in the address. For the others the button copies it.
-  const link = got.link && got.link !== got.url ? got.link : ["trakt", "simkl"].includes(t.type) ? `${got.url}/${got.code}` : got.url
+  const link = got.link && got.link !== got.url ? got.link : fills(got) ? `${got.url}/${got.code}` : got.url
   const copy = () => { if (link === got.url) navigator.clipboard?.writeText(got.code).then(() => toast("Code copied. Paste it there"), () => {}) }
-  const says = el("p", {role: "status", className: "waits"}, "Mizly continues automatically once you approve")
-  show(top, el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
-    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code), ...(TV ? [] : [Object.assign(opensAt(link, `Open ${name}`), {onclick: copy})]), says)),
+  const says = el("p", {role: "status", className: "waits"}, "Mizly continues automatically once you approve"), shown = el("p", {className: "code", translate: false, ariaLabel: [...got.code].join(" ")}, got.code)
+  if (fills(got) && !TV) { if (tab) { tab.opener = null; tab.location.href = link } else if (OPENS && (APP || DESKTOP)) location.href = link }
+  show(top, TV ? el("div", {className: "lobby typed scan"}, qrCode(link), el("div", {}, el("p", {}, "Scan this with your phone, or open the address on any device and enter the code"),
+    el("b", {translate: false}, got.url.replace(/^https?:\/\/(www\.)?/, "")), shown, says))
+    : el("div", {className: "lobby typed"}, el("p", {}, fills(got) ? "It opens in your browser. Approve Mizly there, then come back." : "The button copies this code. Paste it on the page that opens."), shown, Object.assign(opensAt(link, `Open ${name}`), {onclick: copy}), says),
     ...(key ? [el("details", {className: "other"}, el("summary", {}, "Use a key instead"), ...withKey())] : []))
   for (const until = Date.now() + 14 * 60e3; Date.now() < until;) {
     await new Promise(ok => setTimeout(ok, 5000))

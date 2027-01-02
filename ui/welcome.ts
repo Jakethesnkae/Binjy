@@ -65,15 +65,14 @@ const homeChoices = () => group(
   option("Featured banner", "Large featured titles at the top of Home", flip("hero", true)),
   option("Rows", "Continue Watching always uses wide images", el("select", {className: "set", onchange: e => setPref("rows", e.target.value || undefined)}, ...[["", "Posters"], ["wide", "Wide images"]].map(([value, text]) => el("option", {value, selected: (prefs.rows ?? "") === value}, text)))),
   option("Poster size", "", el("input", {type: "range", min: 90, max: 240, value: posterSize(), oninput: e => setPref(sized("poster"), +e.target.value)})),
-  namesChoice(), labelsChoice(), option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]),
-  option("Start page", "Shown when you open Mizly", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))))
+  namesChoice(), labelsChoice(), option("Rotate featured titles automatically", "The banner on Home", onOff("featured")), ...(TV ? [] : [option("Play trailers in the banner", "Muted, when your server has one", onOff("trailers"))]))
 /** The rows on Home by name, in their own order and with the ones they don't want. */
 const ownRows = <T extends {title: string}>(rows: T[], all?: boolean) => inTurn(rows, r => r.title, prefs.rowOrder ?? []).filter(r => all || !prefs.rowsOff?.includes(r.title))
 const rowChoices = () => ordered(() => ownRows(home?.rows ?? [], true).map(({title}) => ({key: title, title, trail:
   el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${title}`, checked: !prefs.rowsOff?.includes(title), onchange: e => setPref("rowsOff", [...(prefs.rowsOff ?? []).filter(t => t !== title), ...(e.target.checked ? [] : [title])])})})), keys => setPref("rowOrder", keys))
 const textChoice = () => option("Text size", "Doesn't change subtitles", el("select", {className: "set", onchange: e => setPref(sized("text"), +e.target.value)}, ...([[90, "Smaller"], [100, "Normal"], [110, "Larger"], [120, "Largest"]] as const).map(([value, text]) => el("option", {value, selected: (size_("text") ?? 100) === value}, text))))
 const namesChoice = () => option("Titles under posters", "", flip("names", true)), labelsChoice = () => option("Quality on posters", "Such as 4K, in the corner", flip("labels", true))
-const titleChoices = () => group(textChoice(), namesChoice(),
+const titleChoices = () => group(textChoice(),
   option("Title page background", "", el("select", {className: "set", onchange: e => setPref("scene", e.target.value || undefined)}, ...[["", "Large"], ["soft", "Soft"], ["none", "None"]].map(([value, text]) => el("option", {value, selected: (prefs.scene ?? "") === value}, text)))))
 SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title"); return () => show(bar("Titles and text", "#/settings/appearance"), el("div", {className: "yours"}, look, titleChoices())) }
 SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, el("div", {}, menuChoices(), el("h2", {}, "Buttons"), menuButtons()))) }
