@@ -415,3 +415,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 .signs{max-width:42rem}.signs h2{margin:1.4rem 0 .8rem}.to-sign{display:grid;gap:.35rem;margin:0 0 .8rem;padding:1.1rem 1.2rem;border-radius:calc(20px*var(--round));background:var(--s1)}.to-sign small{color:var(--dim)}.to-sign p{margin:.3rem 0 0;white-space:pre-line;color:#cfcfcf}.to-sign .acts{align-items:center;gap:1.1rem}.to-sign a{color:inherit}
 .yours h2{margin:1.9rem 0 .8rem}
 #side,.sections,.strips,.labels,button,summary{-webkit-user-select:none;user-select:none}
+@media(min-width:700px){[data-side=open] #side .mizly span{line-height:1.5}:is([data-sky],[data-nav-look])[data-side=open] #side.out{background:var(--ground)!important}}   /* names have to be read, whatever lies below */
