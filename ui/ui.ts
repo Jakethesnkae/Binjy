@@ -1215,9 +1215,9 @@ const fold = (wait: number) => { clearTimeout(folding); folding = setTimeout(() 
 for (const [what, wait] of [["pointerenter", 90], ["pointerleave", 140], ["focusin", 0], ["focusout", 0]] as const) $("side").addEventListener(what, () => fold(wait))
 $("side").addEventListener("click", e => { if (e.detail) picked = true, fold(0) })   // not a key
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
-async function lookForNewer() {
+async function lookForNewer(wait = 1e4) {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
-  if (!newer) return void setTimeout(lookForNewer, 6e4)
+  if (!newer) return void setTimeout(lookForNewer, wait, 6e4)   // the first ones come seconds after the start
   const bar: HTMLElement = el("div", {className: "newer", role: "status"}, el("span", {}, "New version ready"),
     el("button", {type: "button", className: "main", onclick: () => api("/api/renew", {}).then(() => location.reload(), e => toast(reason(e)))}, "Restart"), round("close", "Later", () => bar.remove()))
   document.body.append(bar)

@@ -301,7 +301,7 @@ func (a *App) openHere(ctx context.Context, folder, key string) (err error) {
 		return err
 	}
 	a.pages = newPagesIn(folder, strings.Fields(env("MIZLY_PAGES", cloudPages+" "+githubPages))...)
-	go a.pages.keepLooking(ctx, time.Hour)
+	go a.pages.keepLooking(ctx, 10*time.Minute)
 	if a.shelf = openShelf(folder); a.shelf != nil {
 		go a.keepLoading(ctx)
 	}
