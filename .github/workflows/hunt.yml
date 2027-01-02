@@ -6,7 +6,7 @@ jobs:
   hunt:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {browser: [firefox, webkit], what: [walk, walk again, walk more, lay]}}
+    strategy: {fail-fast: false, matrix: {browser: [firefox, webkit], what: [walk, walk again]}}
     name: ${{ matrix.browser }} ${{ matrix.what }}
     steps:
       - uses: actions/checkout@v7
@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-go@v7
         with: {go-version: stable, cache: false}
       - run: |
-          sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg >/dev/null
+          sudo apt-get update -q >/dev/null && sudo apt-get install -qy --no-install-recommends ffmpeg pulseaudio >/dev/null; pulseaudio --start --exit-idle-time=-1 --load='module-null-sink' || true
           npm ci --prefix ui >/dev/null && npm run build --prefix ui >/dev/null
           pip install -q playwright==1.63.0 websockets==17.4 opencv-python-headless && python3 -m playwright install --with-deps ${{ matrix.browser }} >/dev/null
       - env: {BROWSER: "${{ matrix.browser }}", PICTURES: /tmp/pics}

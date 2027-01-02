@@ -28,7 +28,7 @@ try:
     app=bg(T+'/mizly',env={**os.environ,'MIZLY_LOCAL':'1','DATA_DIR':T+'/data','MIZLY_PAGES':'http://127.0.0.1:9/'},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
     at=app.stdout.readline().split()[1];base=re.match(r'https?://[^/]+',at)[0]
     with sync_playwright() as w:
-        kind=os.environ.get('BROWSER','chromium');b=getattr(w,kind).launch(**({'executable_path':os.environ.get('CHROME') or shutil.which('google-chrome')} if kind=='chromium' else {}))
+        kind=os.environ.get('BROWSER','chromium');b=getattr(w,kind).launch(**({'executable_path':os.environ.get('CHROME') or shutil.which('google-chrome')} if kind=='chromium' else {'firefox_user_prefs':{'media.autoplay.default':0,'media.autoplay.blocking_policy':0}} if kind=='firefox' else {}))
         def fresh(**k):
             global page
             page=b.new_context(viewport={'width':1280,'height':720},**k).new_page();page.set_default_timeout(12000);page.on('pageerror',lambda e:print('   PAGE ERROR',e));page.goto(at);return page
@@ -150,7 +150,7 @@ try:
         js("MENUS.subs()");page.click('.pop button:has-text("Subtitle timing")');page.click('.pop button:has-text("0.1 s later")');page.click('.pop button:has-text("0.1 s later")')
         until('subtitles come later',lambda:js("late.sub===.2&&above.pen.timeOffset===-.2&&box.lastElementChild.querySelector('h2').textContent==='Subtitle timing: 0.2 s later'"));ok('the same button again',js("document.activeElement.textContent.includes('0.1 s later')"),js("document.activeElement.textContent"));picture('subtitle-timing')
         page.click('.pop button:has-text("Default")');ok('and back',js("late.sub===0&&Math.abs(above.pen.timeOffset)===0"));js("box.lastElementChild.close()")
-        js('setNight(true)');until('night mode',lambda:js("!!sound&&sound.ctx.state==='running'&&!video.paused&&video.currentTime>.5&&new URL(video.src).origin===location.origin"),20);ok('the second language stays',js("watching.source.second==='3'&&!!above"));js('setNight(false)');js("$('close').click()")
+        js('setNight(true)');page.wait_for_timeout(1500);print('   night',js("JSON.stringify([!!sound,sound?.ctx.state,video.paused,video.currentTime,video.src,video.error?.message])"));until('night mode',lambda:js("!!sound&&sound.ctx.state==='running'&&!video.paused&&video.currentTime>.5&&new URL(video.src).origin===location.origin"),20);ok('the second language stays',js("watching.source.second==='3'&&!!above"));js('setNight(false)');js("$('close').click()")
         # A room on a Mizly server: talking, faces, and voting on what to watch
         anna=page;page.goto(base+'/#/');page.wait_for_selector('section .row .card');room=js("getItem(home.rows[0].items[0].server,'Df1').then(async i=>{const made=await api('/api/room/new',roomPick(i));setHosting({...made,name:'Anna',server:i.server,id:i.id,show:null});location.hash='#/room/'+made.room;return made.room})")
         page.wait_for_selector('.lobby');ben=fresh();page.goto(base+'/#/room/'+room);page.wait_for_selector('form.gate input');page.fill('form.gate input','Ben');page.click('form.gate button.main');page.wait_for_selector('.talk')
