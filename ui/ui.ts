@@ -1209,10 +1209,11 @@ let passing: {skipTransition(): void} | null = null
 const turnPage = (paint: () => unknown) => { const mine = visit, t = passing = document.startViewTransition(() => { if (mine === visit) paint() }); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (passing === t) passing = null }) }
 // What opens on top of the page while that changes would lie below the menu until it has changed.
 addEventListener("beforetoggle", () => passing?.skipTransition(), true)
-/** The menu that folds: open while somebody points at it or goes through it with the keyboard. A page that changes takes the pointer away for a moment, which doesn't count. */
-let folding: number | undefined
-const fold = (wait: number) => { clearTimeout(folding); folding = setTimeout(() => { if (passing) return fold(60); $("side").classList.toggle("out", $("side").matches(":hover") || !!$("side").querySelector(":focus-visible")) }, wait) }
-for (const [what, wait] of [["pointerenter", 40], ["pointerleave", 140], ["focusin", 0], ["focusout", 0]] as const) $("side").addEventListener(what, () => fold(wait))
+/** The menu that folds: open while somebody points at it or goes through it with the keyboard. A page that changes takes the pointer away for a moment, which doesn't count. Once they picked something it closes, and stays so until they come back to it. */
+let folding: number | undefined, picked = false
+const fold = (wait: number) => { clearTimeout(folding); folding = setTimeout(() => { if (passing) return fold(60); const over = $("side").matches(":hover"); picked &&= over; $("side").classList.toggle("out", over && !picked || !!$("side").querySelector(":focus-visible")) }, wait) }
+for (const [what, wait] of [["pointerenter", 90], ["pointerleave", 140], ["focusin", 0], ["focusout", 0]] as const) $("side").addEventListener(what, () => fold(wait))
+$("side").addEventListener("click", e => { if (e.detail) picked = true, fold(0) })   // not a key
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
 async function lookForNewer() {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
