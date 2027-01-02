@@ -746,6 +746,18 @@ func (e *EmbyFamily) Original(_ context.Context, id string) (string, error) {
 
 var plainName = regexp.MustCompile(`^[a-z0-9]{1,5}$`)
 
+// mayDownload tells before someone chooses a quality. "refused" says why not.
+func (a *App) mayDownload(_ http.ResponseWriter, r *http.Request, u *User) (any, error) {
+	on, err := u.all.find(r.FormValue("server"))
+	if err != nil {
+		return nil, errBadID
+	}
+	if may, err := on.MayDownload(r.Context()); err != nil || may {
+		return object{}, err
+	}
+	return object{"refused": errRefused.Error()}, nil
+}
+
 func (a *App) startDownload(w http.ResponseWriter, r *http.Request, u *User) (any, error) {
 	var d struct {
 		Server, ID, Audio, Sub string
@@ -944,6 +956,7 @@ func (a *App) downloadRoutes(mux *http.ServeMux) {
 	}
 	mux.Handle("GET /api/downloads", a.member(a.downloads))
 	mux.Handle("POST /api/downloads", a.member(a.startDownload))
+	mux.Handle("GET /api/downloads/may", a.member(a.mayDownload))
 	mux.Handle("POST /api/downloads/follow", a.member(a.followShow))
 	mux.Handle("POST /api/downloads/check", a.member(a.checkFollows))
 	mux.Handle("POST /api/downloads/drop", a.member(a.dropDownload))

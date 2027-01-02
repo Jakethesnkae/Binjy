@@ -561,6 +561,7 @@ async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], e
   }
   bar.prepend(icon("search"))
   field.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 180) }
+  addEventListener("hashchange", () => { if (!location.hash.startsWith("#/search") && document.activeElement !== field) field.value = "" })   // the next search starts empty
   field.onfocus = () => { if (field.value.trim() && list.hidden) look() }
   bar.onsubmit = e => { e.preventDefault(); const q = field.value.trim(); field.blur(); all(q) }   // empty: what others like, if there's Seerr
   bar.addEventListener("focusout", e => { if (!bar.contains(e.relatedTarget as Node | null)) close() })

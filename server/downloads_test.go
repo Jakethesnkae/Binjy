@@ -116,10 +116,16 @@ func TestDownloads(t *testing.T) {
 	}
 
 	refuse = true
+	if got := call(200, "/api/downloads/may?server="+den, nil); !strings.Contains(got, "doesn't let you download") {
+		t.Error("it doesn't say so first:", got)
+	}
 	if got := call(400, "/api/downloads", object{"server": den, "id": "f1"}); !strings.Contains(got, "doesn't let you download") {
 		t.Error(got)
 	}
 	refuse, breaks = false, 2
+	if got := call(200, "/api/downloads/may?server="+den, nil); strings.Contains(got, "refused") {
+		t.Error(got)
+	}
 	call(200, "/api/downloads", object{"server": den, "id": "f1"})
 	call(200, "/api/downloads", object{"server": den, "id": "f1"}) // twice is once
 	l := until("done")

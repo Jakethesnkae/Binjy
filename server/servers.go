@@ -1872,7 +1872,7 @@ func (e *EmbyFamily) Item(ctx context.Context, id string) (*Item, error) {
 		source := i.MediaSources[0]
 		is := func(d *int, n int) bool { return d != nil && *d == n }
 		for _, t := range source.MediaStreams {
-			track := Track{ID: strconv.Itoa(t.Index), Label: t.DisplayTitle, Lang: t.Language, codec: t.Codec, Also: t.Type == "Subtitle" && slices.Contains(textCodecs, t.Codec)}
+			track := Track{ID: strconv.Itoa(t.Index), Label: plainLabel(t.DisplayTitle), Lang: t.Language, codec: t.Codec, Also: t.Type == "Subtitle" && slices.Contains(textCodecs, t.Codec)}
 			if t.Type == "Subtitle" && t.IsExternal {
 				track.From = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.%s", id, source.ID, t.Index, map[string]string{"ass": "ass", "ssa": "ass", "vtt": "vtt", "webvtt": "vtt"}[t.Codec])
 				if strings.HasSuffix(track.From, ".") {
@@ -2136,4 +2136,15 @@ func (e *EmbyFamily) Playing(ctx context.Context) ([]Watching, error) {
 		}
 	}
 	return out, err
+}
+
+// leftover is the name that a program gave a track when it wrote the file.
+var leftover = regexp.MustCompile(`(?i)^(isomedia file|(sound|video|subtitle) ?handler|gpac (iso|mpeg)|core media (audio|video)|mainconcept|apple (sound|video) media handler|l-smash)`)
+
+// plainLabel leaves that name out. Jellyfin and Emby put it in front: "IsoMedia File Produced by Google - AAC - Stereo".
+func plainLabel(label string) string {
+	if name, rest, more := strings.Cut(label, " - "); more && leftover.MatchString(name) {
+		return rest
+	}
+	return label
 }

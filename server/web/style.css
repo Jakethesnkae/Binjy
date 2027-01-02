@@ -25,7 +25,7 @@ input:not([type=range],[type=checkbox]){width:100%;min-height:52px;padding:0 1.1
 label{display:grid;gap:.4rem;font-weight:500}label small{font-weight:400}
 
 /* Tabs along the bottom on a phone, a slim rail at the side on anything wider. */
-#side{position:fixed;z-index:3;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:6px 6px max(6px,var(--low));background:color-mix(in srgb,var(--ground) 84%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);view-transition-name:side}
+#side{position:fixed;z-index:3;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:6px 6px max(6px,var(--low));background:color-mix(in srgb,var(--ground) 84%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6)}
 #side a{display:grid;justify-items:center;align-content:center;gap:4px;min-height:54px;border-radius:calc(18px*var(--round));color:#9c9c9c;font-size:.72rem;font-weight:500;line-height:1.1;text-align:center;transition:background .2s,color .2s}
 #side a[aria-current]{color:#fff}#side a[aria-current] svg{fill:rgb(255 255 255/.25)}
 main{padding:var(--top) var(--pad) 6.5rem}
@@ -158,17 +158,14 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
 #seats{display:flex}#seats .avatar{width:36px;height:36px;font-size:.95rem;box-shadow:0 0 0 2px #000}#seats .avatar+.avatar{margin-left:-10px}#seats .avatar:nth-child(n+5){display:none}#player #share{min-height:44px}
 
 .hero h1{transition:opacity .25s}.hero h1.coming{opacity:0}
-@media(min-width:700px){#brand{view-transition-name:brand}#far{view-transition-name:far}#you{view-transition-name:you}}   /* or the menu, which has a name too, lies on top of them while the page changes */
 ::view-transition-old(root){animation:none}::view-transition-new(root){animation:page .16s ease-out both;mix-blend-mode:normal}@keyframes page{from{opacity:0}}
-/* What stays on the screen stays as it is. Otherwise a menu that closes meanwhile is stretched from one width to the other, with everything in it. */
-::view-transition-group(side),::view-transition-group(find),::view-transition-group(brand),::view-transition-group(far),::view-transition-group(you),::view-transition-new(side),::view-transition-new(find),::view-transition-new(brand),::view-transition-new(far),::view-transition-new(you){animation:none;mix-blend-mode:normal}::view-transition-old(side),::view-transition-old(find),::view-transition-old(brand),::view-transition-old(far),::view-transition-old(you){display:none}
 @media(hover:hover){button:hover{background:rgb(255 255 255/.22)}.main:hover{background:var(--main);filter:brightness(.88)}.danger:hover{background:rgb(255 179 138/.12)}#side a:hover{color:#fff}.titlebar .round:hover{background:var(--s2)}.eps a:hover{background:rgb(255 255 255/.09)}.group>a:hover,.group>button:hover,.tabs>:hover{background:var(--s2)}.tabs [aria-pressed=true]:hover,.tabs [aria-current]:hover{background:var(--main)}.pager button:hover{background:none}.art img{transition:scale .35s,opacity .3s}.card:hover .art img{scale:1.05}:is(.card,.eps a):hover .dots{display:inline-flex}.dots:hover{background:#000}.labelled:hover{background:none}.labelled:not(.on):hover i{background:rgb(255 255 255/.24)}}
 @media(min-width:700px){
  .roombar,#control{bottom:24px}body:has(.roombar) #control{bottom:92px}
  :root{--pad:36px;--top:40px;--side:96px;--shade:linear-gradient(90deg,color-mix(in srgb,var(--ground) 74%,transparent),color-mix(in srgb,var(--ground) 38%,transparent) 16%,color-mix(in srgb,var(--ground) 30%,transparent) 44%,transparent 70%),linear-gradient(transparent 45%,color-mix(in srgb,var(--ground) 40%,transparent))}[data-side=wide]{--side:248px}body.in{padding-left:var(--side)}
  /* Search on top of every page. The pages start below it; pictures behind a title still go all the way up. */
  :root:not([data-tv]) body.in:not([data-page=search]){--top:92px}:root:not([data-tv]) body.in:not([data-page=search]) #find{display:block}
- #find{position:fixed;z-index:4;top:18px;left:calc(var(--side) + var(--pad));width:min(30rem,calc(100vw - var(--side) - 2*var(--pad)));view-transition-name:find}
+ #find{position:fixed;z-index:4;top:18px;left:calc(var(--side) + var(--pad));width:min(30rem,calc(100vw - var(--side) - 2*var(--pad)))}
  :root:not([data-tv]) body.in:not([data-page=search])::after{content:"";position:fixed;z-index:3;inset:0 0 auto var(--side);height:88px;background:linear-gradient(var(--ground) 76%,transparent);opacity:0;pointer-events:none;animation:covers linear both;animation-timeline:scroll(root);animation-range:8px 60px}   /* so what's scrolled up doesn't show through or above the field. Not a part of the field: that would stretch it over the whole page while the page changes */
  @keyframes covers{to{opacity:1}}
  #find>svg{position:absolute;z-index:1;left:17px;top:13px;color:#d0d0d0;pointer-events:none}#find input:not([type=range]){min-height:48px;padding-left:50px;border-radius:calc(99px*var(--round));background:color-mix(in srgb,var(--ground) 55%,transparent);box-shadow:inset 0 0 0 1px rgb(255 255 255/.14);-webkit-backdrop-filter:blur(20px) saturate(1.5);backdrop-filter:blur(20px) saturate(1.5)}#find input::placeholder{color:#c4c4c4}#find input:focus{background:color-mix(in srgb,var(--ground),#fff 10%);outline:0;box-shadow:inset 0 0 0 2px #fff}
@@ -364,6 +361,7 @@ main{padding-bottom:calc(7.5rem + var(--low))}section>.head h2{font-size:1.38rem
 .still{animation:none!important;transition:none!important}.tools em{display:none;font-style:normal;font-weight:560}
 @media(max-width:699px){
 .grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--poster)*.7),45%),1fr));gap:1.3rem 10px}.grid .card b{font-size:.88rem}
+#side{view-transition-name:side}   /* the pages slide below it. On anything wider they only fade, and a menu that stands apart is stretched when it closes meanwhile */
 [data-way=in]::view-transition-new(root){animation:come .3s cubic-bezier(.2,.8,.2,1) both}[data-way=in]::view-transition-old(root){animation:dim .3s both}
 [data-way=back]::view-transition-old(root){z-index:1;animation:leave .24s cubic-bezier(.4,0,.8,.4) both}[data-way=back]::view-transition-new(root){animation:none}
 @keyframes come{from{translate:100%}}@keyframes dim{to{translate:-12%;filter:brightness(.5)}}@keyframes leave{to{translate:100%}}
@@ -420,3 +418,5 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 #side,.sections,.strips,.labels,button,summary{-webkit-user-select:none;user-select:none}
 @media(min-width:700px){[data-side=open] #side .mizly span{line-height:1.5}:is([data-sky],[data-nav-look])[data-side=open] #side.out{background:var(--ground)!important}}   /* names have to be read, whatever lies below */
 @media(min-width:700px){.group input.set[type=text]{font-size:.95rem}}
+/* The menu on top in a small window or on a phone held sideways: between Mizly's name and the search button, and the poster size is in Settings. */
+@media(min-width:700px) and (max-width:999px){[data-nav=top]:not([data-tv]) #side{justify-content:safe center;gap:2px;padding:0 11.6rem 0 9rem}[data-nav=top]:not([data-tv]) #side a:not([href="#/search"]){padding:0 .8rem}[data-nav=top] .named-on-top input[type=range]{display:none}}
