@@ -8,7 +8,7 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<HTMLElem
 const show = (...kids: Kid[]) => {
   // As classes, because a rule with :has() about the whole page is worked out again with every press of a remote.
   const told = kids.some(k => k instanceof Element && k.className === "front")
-  main.classList.toggle("told", told); document.body.classList.toggle("telling", told); main.classList.remove("sided")
+  main.classList.toggle("told", told); document.documentElement.toggleAttribute("data-telling", told); main.classList.remove("sided")
   main.replaceChildren(...kids)
 }
 const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
@@ -512,7 +512,7 @@ async function loadMe() {
   const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
     const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
     const shown = list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name)))
-    const {side} = document.documentElement.dataset, parts = !me!.kids && !!side; $("side").classList.toggle("parts", parts); document.body.classList.toggle("parted", parts)
+    const {side} = document.documentElement.dataset, parts = !me!.kids && !!side; $("side").classList.toggle("parts", parts); document.documentElement.toggleAttribute("data-parted", parts)
     if (parts) $("side").replaceChildren(...inParts(shown, groups, side === "open"))
     else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
@@ -590,9 +590,10 @@ async function homePage({page: all, top}: Kept) {
   }
 }
 // ---------- search
-const searched = (): string[] => { try { return JSON.parse(store.get("searched")!) ?? [] } catch { return [] } }
+const mySearches = () => "searched " + (me?.id ?? "")   // each profile has its own
+const searched = (): string[] => { try { return JSON.parse(store.get(mySearches())!) ?? [] } catch { return [] } }
 /** Only what led somewhere, so half a word never comes back. */
-main.addEventListener("click", e => { const q = main.querySelector<HTMLInputElement>(".find input")?.value.trim(); if (q && (e.target as Element).closest("a.card")) store.set("searched", JSON.stringify([q, ...searched().filter(o => o.toLowerCase() !== q.toLowerCase())].slice(0, 8))) })
+main.addEventListener("click", e => { const q = main.querySelector<HTMLInputElement>(".find input")?.value.trim(); if (q && (e.target as Element).closest("a.card")) store.set(mySearches(), JSON.stringify([q, ...searched().filter(o => o.toLowerCase() !== q.toLowerCase())].slice(0, 8))) })
 /** Looks on every server at once and tells after each answer, so a slow server never holds up the others. Titles from Home come first of all. */
 async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], errors: Problem[], done: boolean) => void) {
   const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
@@ -759,7 +760,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   search(q = "") {
     const recent = () => {
       const all = searched(), go = (q: string) => el("button", {type: "button", translate: false, onclick: () => { box.value = q; void look() }}, icon("search"), q)
-      return all.length ? [el("div", {className: "tabs recent", ariaLabel: "Recent searches"}, ...all.map(go), el("button", {type: "button", onclick: () => { store.set("searched", ""); void look() }}, "Clear"))] : []
+      return all.length ? [el("div", {className: "tabs recent", ariaLabel: "Recent searches"}, ...all.map(go), el("button", {type: "button", onclick: () => { store.set(mySearches(), ""); void look() }}, "Clear"))] : []
     }
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
     let last: AbortController | undefined, wait: number | undefined
