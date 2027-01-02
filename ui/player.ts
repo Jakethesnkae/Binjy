@@ -366,6 +366,11 @@ video.addEventListener("ended", async () => {
     const next = await then.item
     if (!next || mine !== session || !video.ended) return
     const go = () => playThis(next)
+    if (prefs.stillThere !== false && performance.now() - usedAt > 2 * 36e5) {   // nobody touched anything for two hours
+      const on = el("button", {onclick: go}, "Keep watching")
+      stay(); $("people").replaceChildren("Are you still watching?", on); wake(); if (TV) on.focus()
+      return
+    }
     let left = prefs.nextIn ?? 10
     if (!left) return void go()
     const show = () => $("people").replaceChildren(left < 0 ? `Up next: ${titleOf(next)}` : `Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
@@ -440,6 +445,14 @@ function toggle() {
   share({do: go ? "play" : "pause", at: video.currentTime})
 }
 const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); video.currentTime = at; share({do: "seek", at}) }
+/** Far away in one go, which is often a slip. So there's a way back for a while. */
+function leap(at: number) {
+  const from = video.currentTime, mine = session
+  seekTo(at)
+  if (room || Math.abs(at - from) < 60) return
+  const back = el("button", {onclick: () => { $("people").textContent = ""; seekTo(from) }}, `Back to ${clock(from)}`)
+  $("people").replaceChildren(back); setTimeout(() => { if (mine === session && back.isConnected) $("people").textContent = "" }, 10000)
+}
 const skip = (s: number) => aimed(s) || seekTo((room ? roomPlace() : video.currentTime) + s)
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
@@ -455,6 +468,7 @@ function dressSkips() {
 }
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 let passed: Item["marks"][number] | undefined
+const SKIP_SAYS: Record<Item["marks"][number]["kind"], string> = {recap: "Skip recap", intro: "Skip intro", credits: "Skip credits"}
 let lined = ""   // what the time says now
 /** The line with where they are, and the time. */
 function drawLine(at: number, long: number) {
@@ -478,9 +492,9 @@ function draw() {
   getAhead(at, long)
   // With nothing behind the credits, the button goes on to the next episode.
   const last = mark?.kind === "credits" && long - mark.to < 20 ? upcoming()?.known : undefined
-  if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : last ? "Next episode" : "Skip credits"; $("jump").onclick = last ? () => playThis(last) : () => seekTo(mark.to) }
+  if (mark) { $("jump").textContent = last ? "Next episode" : SKIP_SAYS[mark.kind]; $("jump").onclick = last ? () => playThis(last) : () => seekTo(mark.to) }
   // Once for each, so going back into one shows it.
-  if (mark && mark !== passed && (mark.kind === "intro" ? prefs.skipIntro : prefs.skipCredits) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
+  if (mark && mark !== passed && (mark.kind === "credits" ? prefs.skipCredits : prefs.skipIntro) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
 }
 function state() {
   const still = room ? !roomGoing() : video.paused
@@ -619,7 +633,7 @@ const MENUS: Record<"audio" | "subs" | "episodes" | "chapters" | "quality" | "mo
     ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
     ...(drawing || above || own && OWN?.late && readNow() ? [{title: "Subtitle timing", sub: lateSays("sub"), act: () => lateMenu("sub")}] : []),
     ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} searches online and adds the one you pick`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
-  chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
+  chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => leap(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); if (prefs.keepSpeed) setPref("speed", s); share({do: "rate", to: s}) }})))}]),
@@ -706,7 +720,7 @@ function aimed(by: number) {
   if (!TV || room || !strip || !(video.duration > 0)) return false
   const at = Math.max(0, Math.min(video.duration - 1, (aim?.at ?? video.currentTime) + by))
   clearTimeout(aim?.timer)
-  aim = {at, timer: setTimeout(() => { aim = null; dragging = false; unpeek(); seekTo(at) }, 700)}
+  aim = {at, timer: setTimeout(() => { aim = null; dragging = false; unpeek(); leap(at) }, 700)}
   dragging = true; seek.value = String(at); draw(); peekAt(at); wake()
   return true
 }
@@ -716,7 +730,7 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 let moved = 0
 video.addEventListener("timeupdate", () => { if (!video.seeking && video.currentTime > moved && video.currentTime - moved < 1) box.classList.remove("busy"); moved = video.currentTime })
 seek.oninput = () => { dragging = true; draw(); peekAt(+seek.value); wake() }
-seek.onchange = () => { dragging = false; unpeek(); seekTo(+seek.value); seek.blur() }
+seek.onchange = () => { dragging = false; unpeek(); leap(+seek.value); seek.blur() }
 label("full", "full", "Full screen"); label("close", "back", "Back"); state()
 // The wheel does nothing unless someone chose something. One notch of a mouse is about 100, and a touchpad sends many small ones.
 let rolled = 0
@@ -735,8 +749,19 @@ box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); 
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 // A finger on the picture shows or hides the controls, and twice near a side skips. A mouse click plays or pauses.
 let tapped = -1e9, skipped = -1e9, hidden = false
-video.addEventListener("pointerdown", () => { hidden = box.classList.contains("quiet") })   // a finger that moves a little shows the controls before it lifts
+// A finger that stays there plays twice as fast until it lifts.
+let holding: number | undefined, rushed = false
+const rush = el("div", {className: "rush", ariaHidden: "true", hidden: true}, "2×")
+box.append(rush)
+function letGo() { clearTimeout(holding); if (!rushed) return false; rushed = false; rush.hidden = true; video.playbackRate = speed; return true }
+video.addEventListener("pointerdown", e => {
+  hidden = box.classList.contains("quiet")   // a finger that moves a little shows the controls before it lifts
+  if (e.pointerType === "touch" && !mini && !room && !together_ && !video.paused) holding = setTimeout(() => { rushed = true; rush.hidden = false; video.playbackRate = 2; box.classList.add("quiet") }, 500)
+})
+video.addEventListener("pointercancel", letGo)
+video.addEventListener("contextmenu", e => { if (rushed) e.preventDefault() })
 video.addEventListener("pointerup", e => {
+  if (letGo()) return
   if (mini) return grow()
   if (e.pointerType === "mouse") return toggle()
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth

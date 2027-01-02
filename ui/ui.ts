@@ -538,7 +538,7 @@ const soonItem = (server: string, id: string, kind?: string, most?: number) => s
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
 let usedAt = 0   // when somebody last did something
-for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { usedAt = performance.now() }, {passive: true})
+for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { usedAt = performance.now() }, {capture: true, passive: true})   // also what the player keeps for itself
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
 async function freshHome(): Promise<Kept> {
   await loadHome()
@@ -1163,6 +1163,7 @@ const SETTINGS: Record<string, () => Page | Promise<Page>> = {
       ...wordOptions(),
       option("Skip intros automatically", "When your server has intro markers. Not in Watch together", flip("skipIntro")),
       option("Skip credits automatically", "Jumps to the next scene or episode", flip("skipCredits")),
+      option("Ask if you're still watching", "Before the next episode, when nobody touched anything for 2 hours", flip("stillThere", true)),
       option("Next episode", "How long the countdown lasts", number("nextIn", 10, [[0, "Immediately"], ...[5, 10, 15, 30].map((n): [number, string] => [n, `${n} seconds`]), [-1, "Don't play automatically"]])),
       ...(mayNight() ? [option("Night mode", "Quieter loud scenes, clearer voices", flip("night"))] : [])),
       drop("More options", "Skip times, rewinding, sleep timer and picture", group(

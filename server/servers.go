@@ -1975,7 +1975,7 @@ func (e *EmbyFamily) parts(ctx context.Context, id string) (out []Mark) {
 		return // older servers don't have them
 	}
 	for _, p := range parts.Items {
-		if kind := map[string]string{"Intro": "intro", "Outro": "credits"}[p.Type]; kind != "" {
+		if kind := map[string]string{"Recap": "recap", "Intro": "intro", "Outro": "credits"}[p.Type]; kind != "" {
 			out = append(out, Mark{kind, p.StartTicks / 1e7, p.EndTicks / 1e7})
 		}
 	}
