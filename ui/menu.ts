@@ -13,7 +13,13 @@ async function tellServers(i: Card, what: Deed, stars = 0) {
 }
 const DONE: Record<Deed, string> = {watched: "Marked as watched", unwatched: "Marked as unwatched", forget: "Removed from Continue Watching", rate: "Rating saved", save: "On your watchlist", unsave: "Removed from your watchlist"}
 /** Does it and says so. Gives whether it worked. */
-const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { toast(DONE[what]); return true }, e => { toast(reason(e)); return false })
+const AGAIN: Partial<Record<Deed, Deed>> = {watched: "unwatched", unwatched: "watched", save: "unsave", unsave: "save"}
+/** Takes it back, for who pressed the wrong one. */
+const undone = (i: Card, what: Deed) => tellServers(i, what).then(() => {
+  const here = [...main.querySelectorAll<HTMLElement>(".card")].filter(a => cardOf.get(a)?.id === i.id)
+  here.forEach(heardNews); if (!here.length && document.body.dataset.page !== "item" || what === "save" || what === "unsave") void route()   // it's not on this page anymore
+}, e => toast(reason(e)))
+const marked = (i: Card, what: Deed, stars?: number) => tellServers(i, what, stars).then(() => { const back = AGAIN[what]; toast(DONE[what], back && (() => undone(i, back))); return true }, e => { toast(reason(e)); return false })
 const rating = (n: number) => `${n} of 5 stars`
 
 /** The menu for a title. `done` hears what changed. On the title's own page (`whole`), playing it has buttons already. */

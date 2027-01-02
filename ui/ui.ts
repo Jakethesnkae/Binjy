@@ -462,12 +462,12 @@ function setPref<K extends keyof Prefs>(name: K, value: Prefs[K]) {
   clearTimeout(saving)
   saving = setTimeout(() => savePrefs().catch(e => toast("Couldn't save: " + reason(e))), 400)
 }
-function toast(text: string) {
+function toast(text: string, undo?: () => unknown) {
   note("shown", text)
   document.querySelector(".toast")?.remove()
-  const t = el("p", {className: "toast", role: "alert"}, text)
+  const t = el("p", {className: "toast", role: "alert"}, text, ...(undo ? [el("button", {type: "button", onclick: () => { t.remove(); undo() }}, "Undo")] : []))
   const shown = document.fullscreenElement ?? document.body   // in full screen, nothing outside of it shows
-  shown.append(t); setTimeout(() => t.remove(), 5000)
+  shown.append(t); setTimeout(() => t.remove(), undo ? 8000 : 5000)
 }
 const libraryKey = (l: Library) => l.server + "/" + l.id
 // A person's libraries in their own order, the highest server's first. Ones they haven't placed yet come after that server's others.
@@ -585,6 +585,9 @@ async function homePage({page: all, top}: Kept) {
   }
 }
 // ---------- search
+const searched = (): string[] => { try { return JSON.parse(store.get("searched")!) ?? [] } catch { return [] } }
+/** Only what led somewhere, so half a word never comes back. */
+main.addEventListener("click", e => { const q = main.querySelector<HTMLInputElement>(".find input")?.value.trim(); if (q && (e.target as Element).closest("a.card")) store.set("searched", JSON.stringify([q, ...searched().filter(o => o.toLowerCase() !== q.toLowerCase())].slice(0, 8))) })
 /** Looks on every server at once and tells after each answer, so a slow server never holds up the others. Titles from Home come first of all. */
 async function searchAll(q: string, signal: AbortSignal, tell: (items: Card[], errors: Problem[], done: boolean) => void) {
   const low = q.toLowerCase(), found = new Map<string, Card>(), errors: Problem[] = []
@@ -749,6 +752,10 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all.whole, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
+    const recent = () => {
+      const all = searched(), go = (q: string) => el("button", {type: "button", translate: false, onclick: () => { box.value = q; void look() }}, icon("search"), q)
+      return all.length ? [el("div", {className: "tabs recent", ariaLabel: "Recent searches"}, ...all.map(go), el("button", {type: "button", onclick: () => { store.set("searched", ""); void look() }}, "Clear"))] : []
+    }
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
     let last: AbortController | undefined, wait: number | undefined
     const look = async () => {
@@ -756,12 +763,14 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
       rename("#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
-      if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
+      if (!q) { const before = recent(); found.replaceChildren(...before); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...before, ...popular); return }
       try {
         let have: Card[] = []
         const servers = searchAll(q, mine.signal, (items, errors, done) => { have = items; found.replaceChildren(...troubles(errors), ...(items.length ? [grid(items, true)] : done && errors.length ? [] : [el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")])) })
-        const more = wishesFor(q, mine.signal, servers.then(() => have, () => have))
+        const more = wishesFor(q, mine.signal, servers.then(() => have, () => have)), person = q.includes(" ") ? lead("person", {name: q}).then(d => oneEach(d.items.filter(isOn)), () => []) : Promise.resolve([])   // a whole name can be somebody's
         await servers
+        const withThem = await person
+        if (!mine.signal.aborted && withThem.length) { if (!have.length) found.querySelector(":scope > p:not([class])")?.remove(); found.append(el("h2", {}, `With ${q}`), grid(withThem)); have = [...have, ...withThem] }
         const wanted = await more
         if (mine.signal.aborted || !wanted.length) return
         if (!have.length) found.querySelector(":scope > p:not([class])")?.remove()   // "Nothing found"

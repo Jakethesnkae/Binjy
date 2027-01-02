@@ -442,3 +442,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 .ends{color:var(--dim);font-size:.95rem}.ends:empty{display:none}
 [data-spoilers] .eps .new .art img{filter:blur(16px)}[data-spoilers] .eps .new .art{overflow:hidden}
 :root:not([data-tv]) body[data-page=item] .specs .video:has(select){display:inline-flex}
+.toast button{min-height:34px;margin:-.3rem -.5rem -.3rem .3rem;padding:0 .9rem;background:rgb(255 255 255/.18)}.recent{flex-wrap:wrap;margin-bottom:1.4rem}.recent svg{width:16px;height:16px}
