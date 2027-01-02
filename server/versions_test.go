@@ -38,3 +38,37 @@ func TestVersions(t *testing.T) {
 		t.Errorf("a file that's gone: %+v %q %v", play, asked, err)
 	}
 }
+
+// Home asks for the rows of the libraries it knew, and again when those are different now.
+func TestHomeLibraries(t *testing.T) {
+	name := "Movies"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/UserViews" && name != "":
+			w.Write([]byte(`{"Items":[{"Id":"` + name + `","Name":"` + name + `","CollectionType":"movies"}]}`))
+		case r.URL.Path == "/UserItems/Resume":
+			w.Write([]byte(`{"Items":[{"Id":"1","Type":"Movie","Name":"Half"}]}`))
+		case r.URL.Query().Get("ParentId") != "":
+			w.Write([]byte(`{"Items":[{"Id":"2","Type":"Movie","Name":"In ` + r.URL.Query().Get("ParentId") + `"}]}`))
+		default:
+			w.Write([]byte(`{}`))
+		}
+	}))
+	defer server.Close()
+	on := sources{adapterFor(Connection{ID: "h", Type: "jellyfin", URL: server.URL, Token: "t", UserID: "u", Trusted: true, Own: true})}
+	for _, now := range []string{"Movies", "Movies", "Films", "", ""} {
+		name = now
+		rows, want := on.Home(context.Background())["rows"].([]Row), "Continue Watching"
+		got := ""
+		for _, r := range rows {
+			got += r.Title + "," + r.Items[0].Title + ";"
+		}
+		want += ",Half;"
+		if now != "" {
+			want += "Recently Added in " + now + ",In " + now + ";"
+		}
+		if got != want {
+			t.Errorf("with %q it gives %s", now, got)
+		}
+	}
+}
