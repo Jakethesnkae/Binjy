@@ -26,9 +26,9 @@ function steer([x, y]: Way) {
   if (onTop && rail(from) && y > 0 && within === document) return starts()?.focus()
   let best: HTMLElement | undefined, least = Infinity
   // In a long library only the posters around this one are measured. With a thousand on the page, a press took too long otherwise.
-  const shelf_ = from.closest(".grid"), posters = shelf_ ? [...shelf_.children] : [], at = posters.indexOf(from), near = new Set(posters.slice(Math.max(0, at - 30), at + 31))
+  const shelf_ = from.closest(".blocks") ?? from.closest(".grid"), posters = shelf_ ? [...shelf_.querySelectorAll(".card")] : [], at = posters.indexOf(from), near = new Set(posters.slice(Math.max(0, at - 30), at + 31))
   for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select, summary")) {
-    if (at >= 0 && n.parentElement === shelf_ && !near.has(n)) continue
+    if (at >= 0 && shelf_!.contains(n) && !near.has(n)) continue
     if (n === from || n === seek || n.id === "brand" || n.disabled || !n.checkVisibility() || front.isConnected && n.closest("main .head")) continue
     const b = n.getBoundingClientRect()
     const along = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom

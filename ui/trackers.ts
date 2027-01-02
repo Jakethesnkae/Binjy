@@ -48,7 +48,7 @@ async function joinTracker(t: Tracker) {
     await new Promise(ok => setTimeout(ok, 5000))
     if (!says.isConnected) return
     try { if ((await api<{approved?: boolean}>(`${at}/code/${got.key}`)).approved !== false) return done() }
-    catch (e) { says.className = "bad"; says.textContent = reason(e); return }
+    catch (e) { if (!hiccup(e)) { says.className = "bad"; says.textContent = reason(e); return } }
   }
   says.className = "bad"; says.textContent = "That code is too old. Start again"
 }

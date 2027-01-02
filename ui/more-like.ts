@@ -1,6 +1,6 @@
 // What leads on from a title: others like it, what else someone is in, and the collections and playlists of the media servers.
 type Lead = {items: Card[], errors: Problem[]}
-const lead = (what: string, more: Record<string, string> = {}) => api<Lead>("/api/more?" + new URLSearchParams({what, ...more}))
+const lead = (what: string, more: Record<string, string> = {}) => soon<Lead>("/api/more?" + new URLSearchParams({what, ...more}))
 const personLink = (name: string) => "#/person/" + encodeURIComponent(name)
 
 /** A row at the end of a title's page. It comes later, because some servers think long about it. */
@@ -22,7 +22,7 @@ function extrasRow(i: Item) {
 }
 pages.person = async name => {
   const {items, errors} = await lead("person", {name}), all = oneEach(items.filter(isOn))
-  return () => show(el("h1", {}, name), ...problems(errors), all.length ? grid(all) : el("p", {className: "lead"}, "Nothing else with this person on your servers."))
+  return () => show(el("h1", {}, name), ...troubles(errors), ...(all.length ? [grid(all)] : errors.length ? [] : [el("p", {className: "lead"}, "Nothing else with this person on your servers.")]))
 }
 
 // ---------- collections and playlists
@@ -54,9 +54,10 @@ function setTabs(tabs: HTMLElement, now?: SetKind) {
 pages.sets = async which => {
   const kind: SetKind = which === "playlist" ? which : "collection"
   sets = {}
-  const all = await setsOf(kind), tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...sameName(myLibraries()).map(g => el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)))
+  await wantHome(); mustReach()
+  const {errors} = await lead(kind + "s"), all = await setsOf(kind), tabs = el("nav", {className: "tabs", ariaLabel: "Libraries"}, ...sameName(myLibraries()).map(g => el("a", {href: libraryLink(g[0])}, icon(g[0].kind), g[0].title)))
   setTabs(tabs, kind)
-  return () => { show(el("h1", {}, SETS[kind]), el("div", {className: "strips"}, tabs), all.length ? el("div", {className: "grid"}, ...all.map(s => setCard(kind, s))) : el("p", {className: "lead"}, `Your servers have no ${kind}s.`)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+  return () => { show(el("h1", {}, SETS[kind]), el("div", {className: "strips"}, tabs), ...troubles(errors), ...(all.length ? [el("div", {className: "grid"}, ...all.map(s => setCard(kind, s)))] : errors.length ? [] : [el("p", {className: "lead"}, `Your servers have no ${kind}s.`)])); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
 }
 pages.set = async (kind, title, ...of) => {
   const refs = of.flatMap((server, n) => n % 2 ? [] : [{server, id: of[n + 1] ?? ""}])
@@ -64,9 +65,10 @@ pages.set = async (kind, title, ...of) => {
   const all = oneEach(got.flatMap(g => g.items).filter(isOn)), films = all.filter(i => i.kind !== "show")
   const go = (order: Card[]) => { queue = order; const first = order.find(i => !i.seen) ?? order[0]; getItem(first.server, first.id).then(i => openPlayer(titleOf(i), {server: i.server, id: i.id, ...usualTracks(i)}, early(i.resume), i)).catch(playerFail) }
   const mixed = () => { const o = films.map(i => ({...i, seen: false})); for (let n = o.length - 1; n > 0; n--) { const k = Math.floor(Math.random() * (n + 1)); [o[n], o[k]] = [o[k], o[n]] } return o }
-  return () => show(bar(title, "#/sets/" + kind), ...problems(got.flatMap(g => g.errors)),
+  const errors = got.flatMap(g => g.errors)
+  return () => show(bar(title, "#/sets/" + kind), ...troubles(errors),
     ...(films.length > 1 ? [el("div", {className: "acts"}, el("button", {type: "button", className: "main", onclick: () => go(films)}, icon("play"), "Play all"), el("button", {type: "button", onclick: () => go(mixed())}, "Shuffle"))] : []),
-    all.length ? grid(all) : el("p", {className: "lead"}, "There's nothing here that Mizly can play."))
+    ...(all.length ? [grid(all)] : errors.length ? [] : [el("p", {className: "lead"}, "There's nothing here that Mizly can play.")]))
 }
 
 // ---------- signing in to Jellyfin with a short code
@@ -78,7 +80,7 @@ async function quickConnect(address: string) {
   const look = async () => {
     if (!says.isConnected) return
     try { if ((await api<{approved?: boolean}>("/api/connect/quick/" + key)).approved !== false) { forgetHome(); if (says.isConnected) arrive(); return } }
-    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("a", {href: "#/connect/jellyfin", className: "main"}, "Start again")) }
+    catch (e) { if (!hiccup(e)) return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("a", {href: "#/connect/jellyfin", className: "main"}, "Start again")) }
     setTimeout(look, 2000)
   }
   setTimeout(look, 2000)
