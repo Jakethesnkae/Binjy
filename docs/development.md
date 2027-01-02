@@ -47,8 +47,8 @@ The keys that apps and servers trust are only in `/root/mizly-keys` on the owner
 but no app and no server takes it. `sudo mizly-release` there updates that server too. It shows every change since the last time, checks that GitHub built each file from exactly that commit,
 asks, signs and publishes: the pages and programs for the apps, the version for servers, the Windows app and the Android apps.
 
-`sudo mizly-release auto` lets that run by itself. Every three minutes it looks for a new version and asks with a notification on the owner's phone, through [ntfy](https://ntfy.sh). After a tap it signs,
-publishes and updates that server. A tap counts for exactly one commit. `sudo mizly-release auto off` stops it. To get a version out, somebody needs the GitHub account and the phone (or what ntfy.sh passes on to it).
+`sudo mizly-release auto` lets that run by itself. Every minute it looks for a new version, which then waits under Admin in the Mizly on that server. Once the owner agrees there, it signs, publishes
+and updates that server. A yes counts for exactly one commit. `sudo mizly-release auto off` stops it. To get a version out, somebody needs the GitHub account and the owner's account in that Mizly.
 
 The first time on that server:
 

@@ -409,3 +409,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 #side a:is(.one,.on-top,[href^="#/sets"])[aria-current] svg{fill:rgb(255 255 255/.25)}
 /* On a phone the preview has its menu where the phone has it. */
 @media(max-width:699px){.look-like>.rail{inset:auto 12% 4%!important;width:auto!important;height:15%;flex-direction:row;align-items:center;justify-content:space-evenly;padding:0 2cqw!important;border-radius:9cqw}.look-like>.rail>span{padding:0!important;font-size:.42rem!important;gap:.1rem!important}.look-like>.page{inset:0!important;padding-bottom:17%}}
+.signs{max-width:42rem}.signs h2{margin:1.4rem 0 .8rem}.to-sign{display:grid;gap:.35rem;margin:0 0 .8rem;padding:1.1rem 1.2rem;border-radius:calc(20px*var(--round));background:var(--s1)}.to-sign small{color:var(--dim)}.to-sign p{margin:.3rem 0 0;white-space:pre-line;color:#cfcfcf}.to-sign .acts{align-items:center;gap:1.1rem}.to-sign a{color:inherit}
