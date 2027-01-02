@@ -402,7 +402,8 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 
 /* What someone chose sits at the end of its line, next to its arrow. */
 .group select.set,.group input.set{text-align:end;text-align-last:right}/* Only the value and its arrow: a box is as wide as the longest choice, so each had another size. */
-.group select.set{padding:0 1.6rem 0 .5rem;background-color:transparent!important;background-position:right 0 center;box-shadow:none!important;color:#d6d6da}.group label:hover select.set{color:#fff}.group input.set[type=text]{max-width:min(52%,15rem)}.strips select.set{text-align:start;text-align-last:left}
+.group select.set{padding:0 1.6rem 0 .5rem;background-color:transparent!important;background-position:right 0 center;box-shadow:none!important;color:#d6d6da}.group label:hover select.set{color:#fff}/* A name to type looks like the values around it, with a pencil for the arrow, and gets its box while someone is in it. */
+.group input.set[type=text]{max-width:min(52%,15rem);padding:0 1.6rem 0 .8rem;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d8d8dc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 19 1-4L16.3 4.7a1.8 1.8 0 0 1 2.5 0l.5.5a1.8 1.8 0 0 1 0 2.5L9 18z'/%3E%3C/svg%3E") no-repeat right 0 center/1.05rem;color:#d6d6da}.group label:hover input.set[type=text]{color:#fff}.group input.set[type=text]:focus{padding-right:.9rem;background:var(--s2);color:#fff}.strips select.set{text-align:start;text-align-last:left}
 @media(min-width:900px){body[data-page=connect] main{padding-inline:max(var(--pad),calc(50% - 23rem))}}
 [data-tv] .labels{margin-left:0;gap:.4rem 1.2rem}[data-tv] .labelled{width:max-content;min-width:64px;white-space:nowrap}
 /* Or its hidden switch makes the page wider than a phone. */
@@ -416,3 +417,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 .yours h2{margin:1.9rem 0 .8rem}
 #side,.sections,.strips,.labels,button,summary{-webkit-user-select:none;user-select:none}
 @media(min-width:700px){[data-side=open] #side .mizly span{line-height:1.5}:is([data-sky],[data-nav-look])[data-side=open] #side.out{background:var(--ground)!important}}   /* names have to be read, whatever lies below */
+@media(min-width:700px){.group input.set[type=text]{font-size:.95rem}}
