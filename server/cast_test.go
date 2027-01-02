@@ -332,11 +332,13 @@ func TestChromecast(t *testing.T) {
 	call(200, "/api/cast/play", object{"tv": "abc123", "server": den, "id": "e1"})
 	do(object{"do": "stop"})
 	castUntil(t, call, "stopped", func(s castSeen) bool { return s.TVs[0].State == nil })
-	b.mu.Lock()
-	if b.app {
-		t.Error("the TV has to go back to what it was")
+	showing := func() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.app }
+	for n := 0; showing(); n++ { // it's told a moment later
+		if n == 100 {
+			t.Fatal("the TV has to go back to what it was")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	b.mu.Unlock()
 	if a.casts.door != nil {
 		t.Error("a Chromecast needs no way to this device")
 	}
