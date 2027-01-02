@@ -26,9 +26,10 @@ addEventListener("unhandledrejection", e => note("error", e.reason))
 
 class Failure extends Error { status?: number }
 const failure = (text: string, status: number) => Object.assign(new Failure(text), {status})
-const reason = (e: unknown) => e instanceof Error ? e.message : String(e)
 /** Whether something is only gone for now: the internet, Mizly or the media server. Goes by the words too, because apps get new pages before a new program. */
 const away = (e: unknown) => e instanceof Failure ? e.status! > 501 && /^(Couldn't reach|It took too long|The server answered HTTP 5|Something went wrong)/.test(e.message) : e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
+/** What went wrong, in words for people. A browser only says something like "Failed to fetch" when the connection is gone. */
+const reason = (e: unknown) => e instanceof TypeError && away(e) ? "Can't reach Mizly. Check your connection and try again" : e instanceof Error ? e.message : String(e)
 let helpHome = () => Promise.resolve()   // set by mpv.ts
 const STALE = 6e5, PATIENCE = 75e3
 /** A question without an answer fails at some point, so the page can say so and ask again. What someone asked to be done may take long. */
@@ -41,7 +42,8 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
   if (!/^\/api\/(auth|prefs|devices)/.test(path)) await helpHome()
   const asked = performance.now(), r = await inTime(!body, fetch(path, {cache: "no-store", signal, ...(body && {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)})}))   // with a cache, browsers make a second request for the same thing wait for the first
   if (prefs.debug) note("debug", `${path} ${r.status}, ${Math.round(performance.now() - asked)} ms`)
-  const d = await r.json().catch(() => null)
+  const said = await r.text().catch(e => { throw signal?.aborted ? e : new TypeError("network") }); let d: any = null   // half an answer is none
+  try { d = JSON.parse(said) } catch { if (r.ok && said) throw failure("Something went wrong", 502) }   // not from Mizly, but from what stands in between
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
   notOurs(d)
   return d
