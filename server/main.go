@@ -529,6 +529,8 @@ func (a *App) routes() http.Handler {
 	mux.Handle("GET /api/admin", a.admin(func(http.ResponseWriter, *http.Request, *User) (any, error) {
 		return a.hub.overview(), nil
 	}))
+	mux.Handle("GET /api/signing", a.owner(func(http.ResponseWriter, *http.Request, *User) (any, error) { return readSigning() }))
+	mux.Handle("POST /api/signing", a.owner(a.sign))
 	for _, path := range []string{"people", "settings"} {
 		mux.Handle("GET /api/"+path, a.admin(a.passOn(path)))
 		mux.Handle("POST /api/"+path, a.admin(a.passOn(path)))

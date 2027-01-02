@@ -54,6 +54,20 @@ function machineTiles({machine: m, since, version}: Overview) {
     ...(m.disk && m.left ? [tile(size(m.left), `free of ${size(m.disk)} disk`)] : []), tile(up < 120 ? up + " min" : up < 2880 ? Math.floor(up / 60) + " hr" : Math.floor(up / 1440) + " days", "since the last restart" + (version && `, version ${version.slice(0, 7)}`))]
 }
 
+type Signing = {at: number, trouble: string, waiting: {project: string, tag: string, commit: string, see: string, changes: string, agreed: boolean}[]}
+const PROJECTS: Record<string, string> = {Mizly: "Website, servers and the pages in every app", "mizly-desktop": "Windows, Mac and Linux", "Mizly-android": "Android and Fire TV"}
+/** New versions that wait for the owner. mizly-release on this server signs them after a yes. */
+function signLines(s: Signing, draw: (s: Signing) => void) {
+  const late = Date.now() / 1000 - s.at > 900
+  return [el("h2", {}, "New versions"), ...(s.trouble ? [el("p", {className: "bad", role: "alert"}, "The last one couldn't be signed: " + s.trouble)] : []), ...(late ? [el("p", {className: "lead"}, `This server last looked for new versions ${new Date(s.at * 1000).toLocaleString()}. It should do that every minute.`)] : []),
+    ...(s.waiting.length ? s.waiting.map(w => el("section", {className: "to-sign", ariaLabel: w.project}, el("b", {}, PROJECTS[w.project] ?? w.project), el("small", {}, w.tag === "next" ? w.commit.slice(0, 7) : w.tag), el("p", {}, w.changes),
+      el("div", {className: "acts"}, w.agreed ? el("span", {role: "status"}, "Being signed. This can take a few minutes") : el("button", {type: "button", className: "main", onclick: async e => {
+        const b = e.currentTarget as HTMLButtonElement; b.disabled = true
+        try { draw(await api<Signing>("/api/signing", {project: w.project, commit: w.commit})) } catch (x) { toast(reason(x)); b.disabled = false }
+      }}, "Sign and publish"), el("a", {href: w.see, target: "_blank", rel: "noopener"}, "See changes")))) : s.trouble ? [] : [el("p", {className: "lead"}, "Everything is signed and out.")]),
+    ...(s.waiting.some(w => !w.agreed) ? [el("p", {className: "lead"}, "Only sign what you merged yourself. Everybody gets it.")] : [])]
+}
+
 Object.assign(pages, {
   async admin(part = "") {
     if (!isAdmin()) return pages[""]()
@@ -69,7 +83,7 @@ Object.assign(pages, {
       find.oninput = draw; draw()
       show(bar("People", "#/admin"), ...(team.people.length > 3 ? [el("label", {className: "find"}, icon("search"), find)] : []), list, rest)
     }
-    const [now, set] = await Promise.all([api<Overview>("/api/admin"), api<Settings>("/api/settings")]), week = Date.now() - 7 * 864e5
+    const askSigning = () => me!.role === "owner" ? api<Signing | null>("/api/signing").catch(() => null) : null, [now, set, sign] = await Promise.all([api<Overview>("/api/admin"), api<Settings>("/api/settings"), askSigning()]), week = Date.now() - 7 * 864e5
     const recent = team.people.filter(p => p.seen && +new Date(p.seen) > week).length, fresh = team.people.filter(p => p.joined && +new Date(p.joined) > week).length
     const tiles = el("div", {className: "tiles three"}), computer = el("div", {className: "tiles"}), charts = el("div", {className: "charts"}), spans = el("div", {className: "tabs"})
     const live = (o: Overview) => {
@@ -81,8 +95,10 @@ Object.assign(pages, {
       charts.replaceChildren(...busy(now, week))
     }
     spans.append(...["24 hours", "7 days"].map((name, n) => el("button", {type: "button", onclick: () => draw(!!n)}, name)))
+    const signs = el("div", {className: "signs"}), drawSigns = (s: Signing | null) => signs.replaceChildren(...(s ? signLines(s, drawSigns) : []))
+    drawSigns(sign)
     return () => {
-      show(el("h1", {}, "Admin"), tiles,
+      show(el("h1", {}, "Admin"), signs, tiles,
         group(line({lead: pic("people"), title: "People", sub: plural(team.people.length, "account", "accounts") + (team.invites.length ? `, ${plural(team.invites.length, "invite", "invites")} waiting` : ""), href: "#/admin/people"}),
           line({lead: pic("activity"), title: "Playing on your servers", sub: "Only the ones you connected yourself", href: "#/activity"})),
         el("h2", {}, "Who uses Mizly"), el("div", {className: "charts"}, ...audience(team.people)),
@@ -91,7 +107,7 @@ Object.assign(pages, {
         el("h2", {}, "The computer it runs on"), computer,
         el("h2", {}, "This Mizly"), group(...settingLines(set)))
       live(now); draw(false)
-      const every = setInterval(() => { if (!tiles.isConnected) return clearInterval(every); if (!document.hidden) api<Overview>("/api/admin").then(live, () => {}) }, 10000)
+      const every = setInterval(() => { if (!tiles.isConnected) return clearInterval(every); if (!document.hidden) { api<Overview>("/api/admin").then(live, () => {}); if (sign) askSigning()!.then(s => s && drawSigns(s)) } }, 10000)
     }
   },
 })

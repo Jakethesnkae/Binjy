@@ -403,3 +403,4 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 /* Or its hidden switch makes the page wider than a phone. */
 .strips label{position:relative}
 @media(max-width:699px){:root:lang(ja) #side a{font-size:.58rem;letter-spacing:-.05em;white-space:nowrap}:root:lang(ja) main h1{font-size:1.55rem}}
+.signs{max-width:42rem}.signs h2{margin:1.4rem 0 .8rem}.to-sign{display:grid;gap:.35rem;margin:0 0 .8rem;padding:1.1rem 1.2rem;border-radius:calc(20px*var(--round));background:var(--s1)}.to-sign small{color:var(--dim)}.to-sign p{margin:.3rem 0 0;white-space:pre-line;color:#cfcfcf}.to-sign .acts{align-items:center;gap:1.1rem}.to-sign a{color:inherit}
