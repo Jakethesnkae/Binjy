@@ -16,7 +16,7 @@ die() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 start_mizly() { # with extra options for docker run
   install -d -o 1000 -g 1000 $FOLDER
   if [ -e $WEBSITE/.git ]; then GIT_TERMINAL_PROMPT=0 git -C $WEBSITE pull -q --ff-only || say "The newest homepage couldn't be fetched, so $HOMEPAGE stays as it was"; fi
-  if [ -d $WEBSITE/site ]; then set -- -v $WEBSITE/site:/app/home:ro "$@"
+  if [ -d $WEBSITE/site ]; then chmod -R a+rX $WEBSITE/site; set -- -v $WEBSITE/site:/app/home:ro "$@"
   elif [ -n "$HOMEPAGE" ]; then say "$HOMEPAGE has no page yet: put it in $WEBSITE/site and run this again"; fi
   # Films and answers from strangers are read in there, so it can't take the whole machine or more rights than it has.
   run_mizly mizly "$@" && return
@@ -179,6 +179,8 @@ main() {
     [ -x $tool ] || { curl -fsSL -o $tool.new https://raw.githubusercontent.com/Mizlytv/Mizly/main/deploy/mizly-update && chmod 755 $tool.new && mv $tool.new $tool; }
     exec $tool
   fi
+  # mizly-release keeps what it writes to root, for the keys. Mizly isn't root and has to read these files.
+  umask 022; [ -z "${MIZLY_SOURCE:-}" ] || chmod -R a+rX "$MIZLY_SOURCE"
   command -v docker >/dev/null || die "Docker isn't installed. Get it from https://docs.docker.com/engine/install"
   say "Building Mizly. The first time takes a few minutes"
   local commit # for the version under Settings, About; Mizly works without it

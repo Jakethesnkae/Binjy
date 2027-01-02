@@ -50,7 +50,8 @@ jobs:
           # The way a real server updates: only to what is signed, here with a made-up key
           openssl genpkey -algorithm ed25519 -out /tmp/k; printf 'commit %s\nat 1\n' "$GITHUB_SHA" > /tmp/t; openssl pkeyutl -sign -rawin -inkey /tmp/k -in /tmp/t -out /tmp/s; { cat /tmp/t; echo "signature $(base64 -w0 /tmp/s)"; } > /tmp/signed.txt
           sed -e "s#^KEY=[^ ]*#KEY=$(openssl pkey -in /tmp/k -pubout -outform DER | base64 -w0)#" -e "s#FROM=.*#FROM=file:///tmp/signed.txt#" deploy/mizly-update > /tmp/update
-          sudo --preserve-env=MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE bash /tmp/update; cmp deploy/mizly-update /usr/local/sbin/mizly-update; [ ! -e /usr/local/sbin/mizly-release ]
+          sudo chmod -R go-rwx /home/Mizly-website/site   # as mizly-release starts it, which keeps its files to itself
+          sudo --preserve-env=MIZLY_CERT,MIZLY_SITE,MIZLY_HOMEPAGE bash -c "umask 077; bash /tmp/update"; on=mizly.org; site / | grep "on one shelf"; cmp deploy/mizly-update /usr/local/sbin/mizly-update; [ ! -e /usr/local/sbin/mizly-release ]
           api sign-in/email -c /tmp/me -d '{"email":"sam@example.com","password":"a long password"}' | grep sam@example.com
           # A new version that doesn't start: the one from before has to come back
           mkdir /tmp/fake; printf '#!/bin/sh\n[ "$1" = build ] || exec /usr/bin/docker "$@"\nprintf "FROM mizly\\nENTRYPOINT [\\"false\\"]" | /usr/bin/docker build -q -t mizly -\n' > /tmp/fake/docker; chmod +x /tmp/fake/docker; cat /tmp/fake/docker
