@@ -444,7 +444,7 @@ function toggle() {
   go ? video.play().catch(() => {}) : video.pause()
   share({do: go ? "play" : "pause", at: video.currentTime})
 }
-const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); video.currentTime = at; share({do: "seek", at}) }
+const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); const over = video.ended; video.currentTime = at; if (over) video.play().catch(() => {}); share({do: "seek", at}) }   // back from the end, it goes on
 /** Far away in one go, which is often a slip. So there's a way back for a while. */
 function leap(at: number) {
   const from = video.currentTime, mine = session
