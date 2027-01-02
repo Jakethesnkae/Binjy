@@ -39,6 +39,8 @@ try:
         page.click('.gate .group button');page.wait_for_selector('.faces');ok('it says who watches there',page.locator('.faces button').count()==3);picture('meet')
         page.click('.faces button:has-text("Ann")');ok('and only asks for a password',page.locator('.meet input').count()==1 and 'Ann' in page.inner_text('.meet h2'));picture('meet-ann')
         page.click('text=Back to all users');page.click('.faces button:has-text("Someone else")');ok('or for a name too',page.locator('.meet input').count()==2);page.close()
+        fresh(user_agent='Mozilla/5.0 Chrome/130 MizlyApp/1.0 TV');page.wait_for_selector('.first.wide');ok('a TV has a first screen of its own',page.locator('.first .group a').count()==4 and 'Welcome to Mizly' in page.inner_text('h1'));until('with the remote on Plex',lambda:page.evaluate("document.activeElement.hash")=='#/connect/plex');picture('tv-first')
+        page.goto(base+'/#/connect');until('and the same look for another server',lambda:page.evaluate("document.body.dataset.page")=='connect' and not page.locator('#side').is_visible());page.close()
         fresh();page.wait_for_selector('.first')
         js=lambda s:page.evaluate(s)
         js("api('/api/connect',{type:'jellyfin',address:'127.0.0.1:8961',username:'x',password:'x'})");page.reload()
