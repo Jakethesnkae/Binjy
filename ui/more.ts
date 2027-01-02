@@ -45,6 +45,7 @@ const STARTS: [string, string][] = [["", "Home"], ["lib", "Libraries"], ["search
 Object.assign(SETTINGS, {
   general: () => () => show(bar("General", "#/settings"), group(
     option("Start page", "Shown when you open Mizly", el("select", {className: "set", onchange: e => setPref("start", e.target.value)}, ...STARTS.map(([value, text]) => el("option", {value, selected: (prefs.start ?? "") === value}, text)))),
+    option("Language", "For menus and buttons", el("select", {className: "set", onchange: e => { setPref("lang", e.target.value); setTimeout(() => speak(), 600) }}, ...[["", "Automatic"], ...Object.entries(TONGUES)].map(([value, text]) => el("option", {value, selected: (prefs.lang ?? "") === value}, text)))),
     option("This device's name", "Shown on your other devices", el("input", {className: "set", type: "text", maxLength: 40, value: deviceName(), ariaLabel: "This device's name", onchange: e => renameDevice(e.target.value)})))),
   stats: () => () => show(bar("Playback stats", "#/settings"), group(
     option("Show while watching", "Resolution, frame rate, buffer and source", flip("stats")),

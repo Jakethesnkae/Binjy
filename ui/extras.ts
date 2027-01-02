@@ -39,7 +39,8 @@ function drawSecond() {
   above?.stop(); above = null
   const id = watching?.source.second
   if (!id || !play) return
-  draws(play, id).catch(() => { if (watching?.source.second !== id) return; watching.source.second = null; toast("The second language couldn't be read") })
+  const wait = draws(play, id), mine = above   // letting go of it isn't a failure
+  wait.catch(() => { if (mine !== above || watching?.source.second !== id) return; watching.source.second = null; toast("The second language couldn't be read") })
 }
 const secondMenu = () => pop("Second language", [{title: "Off", on: !watching!.source.second, act: () => setSecond(null)}, ...seconds().map(t => ({title: t.label, on: t.id === watching!.source.second, act: () => setSecond(t.id)}))])
 function setSecond(id: string | null) { if (!watching) return; watching.source.second = id; drawSecond() }
