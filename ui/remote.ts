@@ -14,21 +14,22 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
-const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility())   // one that's there but hidden can't have the remote
+const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility() && !n.matches(":disabled") && !(document.body.dataset.page === "connect" && n.closest(".titlebar") && main.querySelector(".group a")))   // one that's there but hidden can't have the remote
 const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
-const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) starts()?.focus() }
+let lately_: HTMLElement | null = null   // where they were on this page
+const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) (lately_?.isConnected && lately_.checkVisibility() ? lately_ : starts())?.focus() }
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
-  if (from === document.body) return within === document ? land() : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
+  if (from === document.body) return within === document ? (land(), document.activeElement === document.body && document.querySelector<HTMLElement>("#side [aria-current], #side a")?.focus()) : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
   const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = menuOnTop()
   if (rail(from) && (onTop ? y < 0 : x < 0)) return
   if (onTop && rail(from) && y > 0 && within === document) return starts()?.focus()
   let best: HTMLElement | undefined, least = Infinity
   // In a long library only the posters around this one are measured. With a thousand on the page, a press took too long otherwise.
-  const shelf_ = from.closest(".grid"), posters = shelf_ ? [...shelf_.children] : [], at = posters.indexOf(from), near = new Set(posters.slice(Math.max(0, at - 30), at + 31))
+  const shelf_ = from.closest(".blocks") ?? from.closest(".grid"), posters = shelf_ ? [...shelf_.querySelectorAll(".card")] : [], at = posters.indexOf(from), near = new Set(posters.slice(Math.max(0, at - 30), at + 31))
   for (const n of within.querySelectorAll<HTMLElement & {disabled?: boolean}>("a[href], button, input, select, summary")) {
-    if (at >= 0 && n.parentElement === shelf_ && !near.has(n)) continue
+    if (at >= 0 && shelf_!.contains(n) && !near.has(n)) continue
     if (n === from || n === seek || n.id === "brand" || n.disabled || !n.checkVisibility() || front.isConnected && n.closest("main .head")) continue
     const b = n.getBoundingClientRect()
     const along = x ? (x > 0 ? b.left - a.right : a.left - b.right) : y > 0 ? b.top - a.bottom : a.top - b.bottom
@@ -51,6 +52,8 @@ if (TV) {
   let pressed: HTMLElement | null = null
   addEventListener("keyup", e => { if (e.key === "Enter") { pressed?.click(); pressed = null } }, true)
   new MutationObserver(land).observe(main, {childList: true})
+  main.addEventListener("focusin", e => { lately_ = e.target as HTMLElement })
+  document.addEventListener("focusout", () => setTimeout(land, 300))   // what they were on went away, such as a button in a message: the remote is never nowhere
   addEventListener("keydown", e => {
     const at = e.target as HTMLInputElement, way = WAYS[e.key] as Way | undefined, done = () => { e.preventDefault(); e.stopImmediatePropagation() }
     if (!box.hidden) {

@@ -103,7 +103,7 @@ async function teaser(stage: HTMLElement, i: Item, on: () => boolean): Promise<b
   try {
     const {from} = await whereFrom(p)
     if (!good()) return false
-    if (p.hls && window.Hls?.isSupported()) { pieces = new Hls({maxBufferLength: 20}); pieces.loadSource(from); pieces.attachMedia(film) } else film.src = from
+    if (p.hls && (await hlsHere)?.isSupported()) { pieces = new Hls({maxBufferLength: 20}); pieces.loadSource(from); pieces.attachMedia(film) } else film.src = from
     const sure = new Promise<boolean>(ok => { film.onplaying = () => ok(true); film.onerror = () => ok(false); setTimeout(ok, 8000, false) })
     film.play().catch(() => {})
     if (!await sure || !good()) return false

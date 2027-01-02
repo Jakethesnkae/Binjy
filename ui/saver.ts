@@ -2,7 +2,7 @@
 // A screensaver for TVs: the artwork of what's on Home, slowly, with the time. Any button brings back what was there.
 let touchedAt = performance.now(), saver: {box: HTMLElement, stop(): void} | null = null
 const RESTS = 3 * 6e4
-for (const e of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(e, e => {
+if (TV) for (const e of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(e, e => {
   touchedAt = performance.now()
   if (!saver) return
   e.preventDefault(); e.stopImmediatePropagation(); saver.stop()   // it only wakes the screen, and presses nothing

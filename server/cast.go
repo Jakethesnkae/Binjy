@@ -556,6 +556,7 @@ func (c *casting) next(ctx context.Context) (*Item, error) {
 		}
 		return ""
 	}
+	c.want.File = next.Version
 	c.want.Audio, c.want.Sub = like(c.want.Audio, c.item.Audio, next.Audio), like(c.want.Sub, c.item.Subs, next.Subs)
 	return next, nil
 }
@@ -693,7 +694,7 @@ func (a *App) castPlay(w http.ResponseWriter, r *http.Request, u *User) (any, er
 	if err := read(w, r, &d); err != nil {
 		return nil, err
 	}
-	on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+	on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub, d.File)
 	if err != nil || d.ID == "" || !(d.At >= 0) {
 		return nil, errBadID
 	}
@@ -705,7 +706,7 @@ func (a *App) castPlay(w http.ResponseWriter, r *http.Request, u *User) (any, er
 	if !ok {
 		return nil, userError("That TV isn't here any more")
 	}
-	item, err := on.Item(r.Context(), d.ID)
+	item, err := on.Item(aboutFile(r.Context(), d.File), d.ID)
 	if err != nil {
 		return nil, err
 	}

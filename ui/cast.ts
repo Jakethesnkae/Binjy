@@ -1,16 +1,18 @@
 // Playing on a TV that isn't running Mizly, inside the apps: Chromecasts, TVs that take films over DLNA, and on an iPhone whatever AirPlay finds.
 // In here such a TV is one more device, so Mizly Control steers it like the others.
 type Cast = {id: string, name: string, how: "chromecast" | "dlna", taken: boolean, state?: Playing & {loading?: boolean}}
-let mayCast = false, casts: Cast[] = [], casting = false, askedCasts = 0, redrawCasts: (() => void) | null = null   // casting: whether something played on a TV when last asked
+let mayCast = false, casts: Cast[] = [], casting = false, heeding = false, askedCasts = 0, redrawCasts: (() => void) | null = null   // casting: whether something played on a TV when last asked
 /** What an iPhone's app does by itself, because Apple lets no page or server look around: it finds Chromecasts and opens the AirPlay list. */
 const native = () => (window as {mizlyCast?: {look(): void, airplay?(): void}}).mizlyCast
 Object.assign(window, {mizlyCasts: (found: {id: string, name: string, model: string, address: string}[]) => mayCast && api("/api/cast/found", {found}).then(() => heedCasts(), () => {})})
 
 async function heedCasts(look = false) {
-  if (!mayCast || TV) return
+  if (!mayCast || TV || heeding && !look) return   // a slow answer isn't asked for twice
   askedCasts = performance.now()
   if (look) native()?.look()
+  heeding = true
   const got = await api<{tvs: Cast[], looking: boolean}>("/api/cast" + (look && !native() ? "?look" : "")).catch(() => null)
+  heeding = false
   if (!got) return
   casts = got.tvs; casting = casts.some(c => c.state)
   devices = casts.filter(c => !c.taken).map(c => ({id: c.id, name: c.name, kind: "tv" as const, age: 0, heard: performance.now(), ...(c.state && {state: c.state})}))
@@ -26,7 +28,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) void
 async function castTo(tv: Cast) {
   const now = playingNow()
   if (!now) return
-  await api("/api/cast/play", {tv: tv.id, server: now.server, id: now.id, at: now.at, audio: now.audio ?? "", sub: now.sub ?? "", quality: now.quality})
+  await api("/api/cast/play", {tv: tv.id, server: now.server, id: now.id, file: watching?.source.file, at: now.at, audio: now.audio ?? "", sub: now.sub ?? "", quality: now.quality})
   closePlayer(); await heedCasts(); openRemote(tv.id)
 }
 function castMenu() {

@@ -81,7 +81,7 @@ async function tell() {
 function forget(p?: Play | null, at?: Where) {
   if (!p) return
   const told = p.told && at && tellPlex(p, "stopped", at)
-  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told, from: p.way})}).catch(() => {})])
+  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told, from: p.way})}).catch(() => {})]).then(() => { if (at?.length) outOfDate() })   // now that the server knows. One that was only got ready changes nothing
 }
 
 /** Asks Plex for the film, before opening it. Gives false if Plex refuses. */
@@ -107,6 +107,17 @@ function take(source: Source) {
 }
 
 // ---------- player
+/** hls.js. Few films need it, so the page doesn't wait for it at the start. */
+const hlsHere = new Promise<typeof Hls | undefined>(ok => {
+  const tag = document.getElementById("hls"), here = () => ok(window.Hls)
+  if (window.Hls || document.readyState === "complete") return here()
+  tag?.addEventListener("load", here); addEventListener("load", here)
+})
+/** What goes on again and again, but only while the player is open. */
+const beats: [() => unknown, number][] = []
+let beating: number[] = []
+const whileOpen = (does: () => unknown, every = 1000) => { beats.push([does, every]) }
+const beat = (on: boolean) => { beating.forEach(clearInterval); beating = on ? beats.map(([does, every]) => setInterval(does, every)) : [] }
 let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen, again?(): void} | null = null, pressed = 0
 let behind: HTMLElement | null = null
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
@@ -121,13 +132,14 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
   if (item && !room) copiesOf(item)   // so there's another one at hand, and the others hear where this one stopped
   if (box.hidden && !room && item) {   // not for the next episode, nor in a room, where everyone hears the same
     if (prefs.keepSpeed) setSpeed(prefs.speed ?? 1)
+    if (typeof sleepAt === "number" && Date.now() > sleepAt) sleepAt = null   // it ran out while nothing played
     if (prefs.sleep && sleepAt === null) sleepAt = Date.now() + prefs.sleep * 6e4
   }
   if (box.hidden && !mini && OWN && APP && !TV && prefs.sideways !== false && innerWidth < innerHeight) void box.requestFullscreen().catch(() => {})   // the phone turns by itself
   // The button that was pressed stays behind the film. With the keyboard still on it, a space would start the film over instead of pausing it.
   const held = document.activeElement as HTMLElement
   if (!mini && held !== document.body && !box.contains(held)) { behind = held; held.blur() }
-  passing?.skipTransition(); box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
+  passing?.skipTransition(); box.hidden = false; beat(true); box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   tellSystem(); dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
   const mine = session
@@ -183,7 +195,8 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
   if (own) {
     const whole = (path: string) => new URL(path, location.href).href
     playOwn({url: whole(from), start, pick: p.pick, subs: p.subs ? whole(`/play/${p.play}/-/subs`) : undefined})
-  } else if (p.hls && window.Hls?.isSupported()) {
+  } else if (p.hls && (await hlsHere)?.isSupported()) {
+    if (mine !== session) return
     // The media server's sign-in is in the address, but its playlists don't always repeat it.
     const [name, pass] = direct ? [...new URL(from).searchParams].find(([k]) => k === "X-Plex-Token" || k === "ApiKey" || k === "api_key") ?? [] : []
     const xhrSetup = name && ((x: XMLHttpRequest, url: string) => {
@@ -212,11 +225,11 @@ async function begin(source: Source, start: number, plain?: boolean, answer?: Pr
 }
 // A connection can die without a word, such as when changing from Wi-Fi to mobile data. The browser would wait forever.
 let still = {sign: "", since: 0}
-setInterval(() => {
+whileOpen(() => {
   const all = video.buffered, sign = `${session} ${video.currentTime} ${all.length && all.end(all.length - 1)}`, now = performance.now()
   if (sign !== still.sign || !play || own || hls || video.paused || video.ended || video.readyState > 2) return void (still = {sign, since: now})
   if (now - still.since > 15000) { still.since = now; play.broken?.("The video stopped loading. Go back and try again.", {route: true}) }
-}, 1000)
+})
 // Lets go of the video but stays in the player.
 function unload() {
   const at = place()
@@ -230,18 +243,19 @@ function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}); outOfDate() }
   if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
-  box.hidden = true; document.body.classList.remove("watching"); coming = null; if (!another) tellSystem(); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  box.hidden = true; beat(false); document.body.classList.remove("watching"); coming = null; if (!another) tellSystem(); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
   if (!another) { if (behind?.isConnected && document.activeElement === document.body) behind.focus({preventScroll: true}); behind = null }
 }
 
 // ---------- subtitles, drawn over the video with their own fonts and positions
 const LIB = new URL("/lib/jassub-2.5.39/", location.href).href   // the whole address, because a worker made below has none of its own
 // Android's in-app browser never shows what a worker draws with WebGL or straight to the screen, so in the app the library has to do without both. The app's own test checks this.
-const penWorker = async () => APP ? URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})) : LIB + "worker.js"
+let penCode: Promise<string> | undefined
+const penWorker = () => !APP ? LIB + "worker.js" : penCode ??= (async () => URL.createObjectURL(new Blob([(await (await fetch(LIB + "worker.js")).text()).replace(/"webgl2?"/g, '"none"').replaceAll("desynchronized:!0", "desynchronized:!1")], {type: "text/javascript"})))().catch(e => { penCode = undefined; throw e })
 async function draws(p: Play, second?: string) {
   const stopped = new AbortController()
   const mine: NonNullable<typeof drawing> = {stop() { stopped.abort(); this.pen?.destroy() }}
@@ -292,12 +306,12 @@ const SLEEPS = [15, 30, 45, 60, 90, 120]
 const sleepSays = () => sleepAt === null ? "Off" : sleepAt === "end" ? "After this title" : `In ${plural(Math.max(1, Math.round((sleepAt - Date.now()) / 6e4)), "minute", "minutes")}`
 const sleepMenu = () => pop("Sleep timer", [{title: "Off", on: sleepAt === null, act: () => { sleepAt = null }}, {title: watching?.item.kind === "episode" ? "After this episode" : "After this title", on: sleepAt === "end", act: () => { sleepAt = "end"; toast("Stopping after this title") }},
   ...SLEEPS.map(m => ({title: `In ${m} minutes`, act: () => { sleepAt = Date.now() + m * 6e4; toast(`Pauses in ${m} minutes`) }}))])
-setInterval(() => {
+whileOpen(() => {
   if (typeof sleepAt !== "number" || Date.now() < sleepAt) return
   sleepAt = null; stay()
-  if (box.hidden || room || video.paused) return
+  if (room || video.paused) return
   toggle(); toast("Paused by the sleep timer")
-}, 1000)
+})
 
 // ---------- the next episode, outside of rooms
 let queue: Card[] = []   // what Play all goes through
@@ -330,7 +344,7 @@ function upcoming() {
 /** The same languages as in this one, also when they were chosen by hand. */
 function sourceOf(next: Item): Source {
   const {item, source} = watching!
-  return {server: next.server, id: next.id, ...(next.kind !== "episode" || item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}
+  return {server: next.server, id: next.id, ...(next.kind !== "episode" || item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs), ...(next.version && {file: next.version})})}
 }
 const playThis = (next: Item) => { staySmall = mini; return openPlayer(titleOf(next), sourceOf(next), 0, next).catch(playerFail) }
 /** Near the end the next one is looked up and settled, so it starts at once. */
@@ -352,6 +366,11 @@ video.addEventListener("ended", async () => {
     const next = await then.item
     if (!next || mine !== session || !video.ended) return
     const go = () => playThis(next)
+    if (prefs.stillThere !== false && performance.now() - usedAt > 2 * 36e5) {   // nobody touched anything for two hours
+      const on = el("button", {onclick: go}, "Keep watching")
+      stay(); $("people").replaceChildren("Are you still watching?", on); wake(); if (TV) on.focus()
+      return
+    }
     let left = prefs.nextIn ?? 10
     if (!left) return void go()
     const show = () => $("people").replaceChildren(left < 0 ? `Up next: ${titleOf(next)}` : `Up next in ${left} s: ${titleOf(next)}`, el("button", {onclick: go}, "Play now"), el("button", {onclick: stay}, "Stay here"))
@@ -414,6 +433,7 @@ const volume = $("volume") as HTMLInputElement
 const wake = () => {
   const was = box.classList.contains("quiet")
   box.classList.remove("quiet"); clearTimeout(hiding); if (was) draw()
+  box.classList.toggle("asked", !!box.querySelector(":scope > .pop[open]"))   // as a class, because :has() for this made every change anywhere redo the whole page
   hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.
@@ -425,7 +445,15 @@ function toggle() {
   go ? video.play().catch(() => {}) : video.pause()
   share({do: go ? "play" : "pause", at: video.currentTime})
 }
-const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); video.currentTime = at; share({do: "seek", at}) }
+const seekTo = (at: number) => { stay(); at = Math.max(0, Math.min(at, video.duration || 0)); if (room) return roomSeek(at); const over = video.ended; video.currentTime = at; if (over) video.play().catch(() => {}); share({do: "seek", at}) }   // back from the end, it goes on
+/** Far away in one go, which is often a slip. So there's a way back for a while. */
+function leap(at: number) {
+  const from = video.currentTime, mine = session
+  seekTo(at)
+  if (room || Math.abs(at - from) < 60) return
+  const back = el("button", {onclick: () => { $("people").textContent = ""; seekTo(from) }}, `Back to ${clock(from)}`)
+  $("people").replaceChildren(back); setTimeout(() => { if (mine === session && back.isConnected) $("people").textContent = "" }, 10000)
+}
 const skip = (s: number) => aimed(s) || seekTo((room ? roomPlace() : video.currentTime) + s)
 function screen_() {
   if (document.fullscreenElement) return document.exitFullscreen()
@@ -441,6 +469,8 @@ function dressSkips() {
 }
 const label = (id: string, name: Icon, text: string) => { $(id).replaceChildren(icon(name)); $(id).ariaLabel = $(id).title = text }
 let passed: Item["marks"][number] | undefined
+const SKIP_SAYS: Record<Item["marks"][number]["kind"], string> = {recap: "Skip recap", intro: "Skip intro", credits: "Skip credits"}
+let lined = ""   // what the time says now
 /** The line with where they are, and the time. */
 function drawLine(at: number, long: number) {
   seek.max = String(long); if (!dragging) seek.value = String(at)
@@ -449,8 +479,10 @@ function drawLine(at: number, long: number) {
   for (let i = 0; i < video.buffered.length; i++) if (video.buffered.start(i) <= at + .5) got = video.buffered.end(i)
   seek.style.setProperty("--at", share(at)); seek.style.setProperty("--got", share(Math.max(at, got)))
   seek.setAttribute("aria-valuetext", clock(at))
-  const ends = new Date(Date.now() + (long - at) / (video.playbackRate || 1) * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})
-  $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${ends}`)] : []))
+  const ends = Date.now() + (long - at) / (video.playbackRate || 1) * 1000, now = [clock(at), long, Math.floor(ends / 6e4)].join()
+  if (now === lined) return
+  lined = now
+  $("time").replaceChildren(el("span", {}, `${clock(at)} / ${clock(long)}`), ...(long ? [el("span", {}, `Ends ${new Date(ends).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}`)] : []))
 }
 function draw() {
   const at = dragging ? +seek.value : video.currentTime, long = Number.isFinite(video.duration) ? video.duration : 0
@@ -461,9 +493,9 @@ function draw() {
   getAhead(at, long)
   // With nothing behind the credits, the button goes on to the next episode.
   const last = mark?.kind === "credits" && long - mark.to < 20 ? upcoming()?.known : undefined
-  if (mark) { $("jump").textContent = mark.kind === "intro" ? "Skip intro" : last ? "Next episode" : "Skip credits"; $("jump").onclick = last ? () => playThis(last) : () => seekTo(mark.to) }
+  if (mark) { $("jump").textContent = last ? "Next episode" : SKIP_SAYS[mark.kind]; $("jump").onclick = last ? () => playThis(last) : () => seekTo(mark.to) }
   // Once for each, so going back into one shows it.
-  if (mark && mark !== passed && (mark.kind === "intro" ? prefs.skipIntro : prefs.skipCredits) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
+  if (mark && mark !== passed && (mark.kind === "credits" ? prefs.skipCredits : prefs.skipIntro) && !room && !dragging && !video.paused && !video.seeking) { passed = mark; seekTo(mark.to) }
 }
 function state() {
   const still = room ? !roomGoing() : video.paused
@@ -581,8 +613,8 @@ function glimpsed(gray: Uint8Array | Uint8ClampedArray) {
   if (seen.length === 3 && now < visible - .02) { visible = Math.max(...seen); fit() }
 }
 const sketch = Object.assign(document.createElement("canvas"), {width: ACROSS, height: DOWN})
-setInterval(() => {
-  if (box.hidden || document.hidden || !borderless || !canZoom() || blind || video.paused || video.seeking || video.readyState < 3 || seen.length === 3 && (visible === 1 || performance.now() - glanced < (own && !EXO ? 15000 : 5000))) return
+whileOpen(() => {
+  if (document.hidden || !borderless || !canZoom() || blind || video.paused || video.seeking || video.readyState < 3 || seen.length === 3 && (visible === 1 || performance.now() - glanced < (own && !EXO ? 15000 : 5000))) return
   glanced = performance.now()
   if (own) return OWN!.set("glimpse", 1)   // it answers as "glimpse", or tells the bars itself
   if (TV) return   // a TV draws films where the page can't look
@@ -602,7 +634,7 @@ const MENUS: Record<"audio" | "subs" | "episodes" | "chapters" | "quality" | "mo
     ...(ownWords() ? [] : [{title: "Size and color", act: () => pop("Size and color", [...WORD_SIZES.map(([v, title]) => ({title, on: (prefs.wordSize ?? 100) === v, act: () => setWords("wordSize", v)})), ...WORD_COLORS.map(([v, title]) => ({title, on: (prefs.wordColor ?? "#ffffff") === v, act: () => setWords("wordColor", v)}))])}]),
     ...(drawing || above || own && OWN?.late && readNow() ? [{title: "Subtitle timing", sub: lateSays("sub"), act: () => lateMenu("sub")}] : []),
     ...(finders.has(watching!.item.server) ? [{title: "Find more online", sub: `${watching!.item.serverName} searches online and adds the one you pick`, act: () => lookForSubs(LANGUAGES[prefs.subs ?? ""] ? prefs.subs : "")}] : [])]),
-  chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => seekTo(c.at)}))) },
+  chapters: () => { const all = chaptersNow(), now = all.findLast(c => c.at <= video.currentTime + .5); pop("Chapters", all.map(c => ({title: c.title, sub: clock(c.at), on: c === now, act: () => leap(c.at)}))) },
   quality: () => pop("Quality", QUALITY.map(([value, title]) => ({title, sub: QUALITIES[value], on: (prefs.quality || 0) === value, act: () => { if ((prefs.quality || 0) !== value) { setPref("quality", value); change() } }}))),
   more: () => pop("More", [
     ...(room ? [] : [{title: "Speed", sub: speed === 1 ? "Normal" : speed + "×", act: () => pop("Speed", SPEEDS.map(s => ({title: s === 1 ? "Normal" : s + "×", on: speed === s, act: () => { setSpeed(s); if (prefs.keepSpeed) setPref("speed", s); share({do: "rate", to: s}) }})))}]),
@@ -689,7 +721,7 @@ function aimed(by: number) {
   if (!TV || room || !strip || !(video.duration > 0)) return false
   const at = Math.max(0, Math.min(video.duration - 1, (aim?.at ?? video.currentTime) + by))
   clearTimeout(aim?.timer)
-  aim = {at, timer: setTimeout(() => { aim = null; dragging = false; unpeek(); seekTo(at) }, 700)}
+  aim = {at, timer: setTimeout(() => { aim = null; dragging = false; unpeek(); leap(at) }, 700)}
   dragging = true; seek.value = String(at); draw(); peekAt(at); wake()
   return true
 }
@@ -699,7 +731,7 @@ document.addEventListener("fullscreenchange", () => { if (!document.fullscreenEl
 let moved = 0
 video.addEventListener("timeupdate", () => { if (!video.seeking && video.currentTime > moved && video.currentTime - moved < 1) box.classList.remove("busy"); moved = video.currentTime })
 seek.oninput = () => { dragging = true; draw(); peekAt(+seek.value); wake() }
-seek.onchange = () => { dragging = false; unpeek(); seekTo(+seek.value); seek.blur() }
+seek.onchange = () => { dragging = false; unpeek(); leap(+seek.value); seek.blur() }
 label("full", "full", "Full screen"); label("close", "back", "Back"); state()
 // The wheel does nothing unless someone chose something. One notch of a mouse is about 100, and a touchpad sends many small ones.
 let rolled = 0
@@ -718,13 +750,24 @@ box.addEventListener("click", e => { if (e.target === box) topSheet()?.close(); 
 for (const e of ["pointermove", "focusin"]) box.addEventListener(e, wake)
 // A finger on the picture shows or hides the controls, and twice near a side skips. A mouse click plays or pauses.
 let tapped = -1e9, skipped = -1e9, hidden = false
-video.addEventListener("pointerdown", () => { hidden = box.classList.contains("quiet") })   // a finger that moves a little shows the controls before it lifts
+// A finger that stays there plays twice as fast until it lifts.
+let holding: number | undefined, rushed = false
+const rush = el("div", {className: "rush", ariaHidden: "true", hidden: true}, "2×")
+box.append(rush)
+function letGo() { clearTimeout(holding); if (!rushed) return false; rushed = false; rush.hidden = true; video.playbackRate = speed; return true }
+video.addEventListener("pointerdown", e => {
+  hidden = box.classList.contains("quiet")   // a finger that moves a little shows the controls before it lifts
+  if (e.pointerType === "touch" && !mini && !room && !together_ && !video.paused) holding = setTimeout(() => { rushed = true; rush.hidden = false; video.playbackRate = 2; box.classList.add("quiet") }, 500)
+})
+video.addEventListener("pointercancel", letGo)
+video.addEventListener("contextmenu", e => { if (rushed) e.preventDefault() })
 video.addEventListener("pointerup", e => {
+  if (letGo()) return
   if (mini) return grow()
   if (e.pointerType === "mouse") return toggle()
   const now = performance.now(), again = now - tapped < 300, side = e.clientX / innerWidth
   tapped = now
-  if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -skipsBack() : prefs.ahead ?? 10); return wake() }
+  if (again && (side < .35 || side > .65)) { skipped = now; skip(side < .5 ? -skipsBack() : skipsAhead()); return wake() }
   if (hidden) wake(); else box.classList.add("quiet")
 })
 video.addEventListener("dblclick", () => { if (!mini && performance.now() - skipped > 500) screen_() })
@@ -754,7 +797,7 @@ function measure() {
     ["App", [["Player", "Browser"], ["Delivery", hls ? "HLS stream" : "Direct file"], ["Reason", p.how === "convert" && (p.cant ? `This browser can't show ${FORMATS[p.cant] ?? p.cant} like this` : p.why)]]]])
   counted = now
 }
-setInterval(measure, 1000)
+whileOpen(measure); whileOpen(() => draw(), 15000)   // when it ends moves on while it's paused
 // Headset and lock screen buttons do the same as the ones on screen.
 for (const [name, act] of [["play", toggle], ["pause", toggle], ["seekbackward", goBack], ["seekforward", goAhead]] as const) try { navigator.mediaSession?.setActionHandler(name, act) } catch {}
 addEventListener("keydown", e => {

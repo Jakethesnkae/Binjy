@@ -197,10 +197,15 @@ func answer(w http.ResponseWriter, r *http.Request, body any) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Encoding", "gzip")
 	h.Set("Vary", "Accept-Encoding")
-	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z := packers.Get().(*gzip.Writer)
+	z.Reset(w)
 	z.Write(raw)
 	z.Close()
+	packers.Put(z)
 }
+
+// packers are used again, because a new one takes more than a megabyte.
+var packers = sync.Pool{New: func() any { z, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed); return z }}
 
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
 
@@ -316,6 +321,7 @@ func readUpTo(w http.ResponseWriter, r *http.Request, into any, most int64) erro
 
 type playRequest struct {
 	Room, Host, Server, ID, Title, Poster, Audio, Sub, Device string
+	File                                                      string // one of several files of a title
 	Name                                                      string // of that device
 	Delay                                                     int    // seconds before a room moves on to this
 	Quality                                                   int    // kbps, 0 for the original
@@ -331,7 +337,7 @@ func (d playRequest) title(on Adapter) roomTitle {
 }
 
 func (d playRequest) want(r *http.Request, u *User) Want {
-	return Want{trackers: u.trackers, User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
+	return Want{trackers: u.trackers, User: u.ID, On: screenOf(r), ID: d.ID, Audio: d.Audio, Sub: d.Sub, Kbps: d.Quality, Can: d.Can, File: d.File, Draw: d.Draw, Extra: d.Extra, Device: d.Device, About: aboutDevice(r.UserAgent(), d.Name)}
 }
 
 func (a *App) routes() http.Handler {
@@ -442,6 +448,9 @@ func (a *App) routes() http.Handler {
 		if r.URL.Query().Get("kind") == "show" {
 			ctx = asShow(ctx)
 		}
+		if file := r.URL.Query().Get("file"); file != "" {
+			ctx = aboutFile(ctx, file)
+		}
 		item, err := on.Item(ctx, id)
 		if err != nil {
 			if here := a.shelf.instead(u, on.Conn().ID, id); here != nil { // without internet, or without that server
@@ -464,7 +473,7 @@ func (a *App) routes() http.Handler {
 			if err := read(w, r, &d); err != nil {
 				return nil, err
 			}
-			on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub)
+			on, err := u.all.find(d.Server, d.ID, d.Audio, d.Sub, d.File)
 			if here := a.shelf.find(u, d.Server, d.ID); here != nil && r.URL.Path == "/api/play" && here.plays(d.Audio, d.Sub) {
 				on, err = a.shelf.adapter(here, on), nil
 			}

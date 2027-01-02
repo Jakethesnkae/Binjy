@@ -172,7 +172,7 @@ var homeParts struct {
 const homePatience, homeKept = 2500 * time.Millisecond, time.Hour
 
 // inTime gives what the server had last time if it takes long to answer now. The new answer is there for the next time.
-func inTime(a Adapter, run func(context.Context) (homePart, error)) func(context.Context) (homePart, error) {
+func inTime(a Adapter, run func(context.Context, []Library) (homePart, error)) func(context.Context) (homePart, error) {
 	c := a.Conn()
 	key := strings.Join([]string{c.ID, c.URL, c.UserID, c.Token}, " ")
 	if k, ok := a.(*forKids); ok {
@@ -200,7 +200,7 @@ func inTime(a Adapter, run func(context.Context) (homePart, error)) func(context
 					done <- answer{err: errors.New("crashed")}
 				}
 			}()
-			got, err := run(ctx)
+			got, err := run(ctx, last.libraries)
 			if err == nil && len(got.problems) == 0 {
 				got.at = time.Now()
 				homeParts.Lock()
@@ -229,30 +229,31 @@ func (all sources) Home(ctx context.Context) object {
 	// Each server goes through both rounds by itself, so one that doesn't answer takes no time from the others.
 	var ask []job[homePart]
 	for _, a := range all {
-		ask = append(ask, job[homePart]{a, inTime(a, func(ctx context.Context) (homePart, error) {
+		ask = append(ask, job[homePart]{a, inTime(a, func(ctx context.Context, before []Library) (homePart, error) {
 			_, isPlex := a.(*Plex)
-			var jobs []job[[]Row]
-			add := func(libraries []Library) {
+			ask := func(libraries []Library) ([][]Row, []Problem) {
+				var jobs []job[[]Row]
 				for _, run := range a.Rows(libraries) {
 					jobs = append(jobs, job[[]Row]{a, run})
 				}
+				return gather(ctx, jobs)
 			}
 			var groups [][]Row
 			var problems []Problem
 			early := make(chan struct{})
-			if isPlex { // it makes its rows without knowing the libraries, so it can work on both at once
-				add(nil)
-				go func() { defer close(early); groups, problems = gather(ctx, jobs) }()
+			ahead := isPlex || len(before) > 0 // both at once: Plex makes its rows without knowing the libraries, and the others most likely have the same ones as before
+			if ahead {
+				go func() { defer close(early); groups, problems = ask(before) }()
 			}
 			libraries, err := a.Libraries(ctx)
 			if err != nil {
 				return homePart{}, err
 			}
-			if isPlex {
+			if ahead {
 				<-early
-			} else {
-				add(libraries)
-				groups, problems = gather(ctx, jobs)
+			}
+			if !ahead || !isPlex && !slices.EqualFunc(before, libraries, func(a, b Library) bool { return a.ID == b.ID && a.Title == b.Title && a.Kind == b.Kind }) {
+				groups, problems = ask(libraries)
 			}
 			c := a.Conn()
 			for i := range libraries {
