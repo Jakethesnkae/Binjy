@@ -1198,8 +1198,8 @@ function wearMotion() { const d = document.documentElement.dataset, to = calm.ma
 still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
-  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part,.mizly,.self,[role])")], top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  const name = location.hash.slice(2).split("/")[0], usual = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
+  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part,.mizly,.self,[role])")], at = (/^sets?$/.test(name) && all.find(a => a.hash.startsWith("#/sets"))?.hash) || usual, top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
   for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side === "wide") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
