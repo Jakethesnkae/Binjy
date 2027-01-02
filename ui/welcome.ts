@@ -9,9 +9,10 @@ function arrive() {
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
 const SIDES: [string, string][] = [["", "Opens when you point at it"], ["wide", "Wide"], ["narrow", "Narrow"]]
 const roomy = matchMedia("(min-width:1000px)")   // below this a wide menu takes too much of the page
-roomy.addEventListener("change", () => wearLayout())
+const pointing = matchMedia("(hover:hover) and (min-width:700px)")
+for (const size of [roomy, pointing]) size.addEventListener("change", () => wearLayout())
 /** A finger can't point at a menu without pressing it, so there it's always wide. "open" is what the first one was called before it became the usual one. */
-const sideNow = () => menuOnTop() || TV || prefs.side === "narrow" || prefs.navNames === false ? "" : prefs.side !== "wide" && !me?.kids && matchMedia("(hover:hover)").matches ? "open" : roomy.matches ? "wide" : ""
+const sideNow = () => menuOnTop() || TV || prefs.side === "narrow" || prefs.navNames === false ? "" : prefs.side !== "wide" && !me?.kids && pointing.matches ? "open" : roomy.matches ? "wide" : ""
 const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["foryou", "For You"], ["watchlist", "Watchlist"], ["calendar", "Calendar"], ["settings/downloads", "Downloads"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
