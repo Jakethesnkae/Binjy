@@ -951,3 +951,11 @@ Undo|Deshacer|Annuler|Rückgängig|Desfazer|撤销|元に戻す|실행 취소|Ur
 Clear|Borrar|Effacer|Löschen|Limpar|清除|消去|지우기|Hapus|Kosongkan
 Recent searches|Búsquedas recientes|Recherches récentes|Letzte Suchen|Buscas recentes|最近搜索|最近の検索|최근 검색어|Pencarian terbaru|Carian terkini
 With {}|Con {}|Avec {}|Mit {}|Com {}|{} 参演|{} の出演作|{} 출연|Dengan {}|Dengan {}
+
+# Downloads and mobile data
+Waiting for Wi-Fi|Esperando Wi-Fi|En attente du Wi-Fi|Wartet auf WLAN|Aguardando Wi-Fi|等待 Wi-Fi|Wi-Fi を待っています|Wi-Fi 대기 중|Menunggu Wi-Fi|Menunggu Wi-Fi
+It downloads once you're on Wi-Fi|Se descargará cuando tengas Wi-Fi|Le téléchargement commencera en Wi-Fi|Der Download startet, sobald du im WLAN bist|O download começa quando você estiver no Wi-Fi|连接 Wi-Fi 后开始下载|Wi-Fi につながるとダウンロードします|Wi-Fi에 연결되면 다운로드합니다|Diunduh saat Anda terhubung ke Wi-Fi|Dimuat turun apabila anda menggunakan Wi-Fi
+Download only on Wi-Fi|Descargar solo con Wi-Fi|Télécharger uniquement en Wi-Fi|Nur im WLAN herunterladen|Baixar somente no Wi-Fi|仅在 Wi-Fi 下下载|Wi-Fi でのみダウンロード|Wi-Fi에서만 다운로드|Unduh hanya lewat Wi-Fi|Muat turun melalui Wi-Fi sahaja
+Downloads wait while you're on mobile data|Las descargas esperan mientras usas datos móviles|Les téléchargements attendent quand vous êtes en données mobiles|Mit mobilen Daten warten die Downloads|Os downloads esperam enquanto você usa dados móveis|使用移动数据时暂停下载|モバイルデータ通信中はダウンロードを待ちます|모바일 데이터를 쓰는 동안 다운로드가 대기합니다|Unduhan menunggu saat Anda memakai data seluler|Muat turun menunggu semasa anda menggunakan data mudah alih
+Remove watched downloads|Quitar descargas vistas|Supprimer les téléchargements vus|Gesehene Downloads entfernen|Remover downloads assistidos|移除已观看的下载|視聴済みのダウンロードを削除|시청한 다운로드 삭제|Hapus unduhan yang sudah ditonton|Buang muat turun yang telah ditonton
+A day after you've watched them on this device|Un día después de verlas en este dispositivo|Un jour après les avoir vus sur cet appareil|Einen Tag, nachdem du sie auf diesem Gerät gesehen hast|Um dia depois de assistir neste aparelho|在此设备上观看一天后|このデバイスで見た翌日|이 기기에서 시청하고 하루 뒤|Sehari setelah ditonton di perangkat ini|Sehari selepas ditonton pada peranti ini
