@@ -1198,8 +1198,8 @@ function wearMotion() { const d = document.documentElement.dataset, to = calm.ma
 still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
-  const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part,.mizly,.self,[role])")], top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  const name = location.hash.slice(2).split("/")[0], usual = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
+  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part,.mizly,.self,[role])")], at = (/^sets?$/.test(name) && all.find(a => a.hash.startsWith("#/sets"))?.hash) || usual, top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
   for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side === "wide") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
@@ -1215,9 +1215,9 @@ const fold = (wait: number) => { clearTimeout(folding); folding = setTimeout(() 
 for (const [what, wait] of [["pointerenter", 90], ["pointerleave", 140], ["focusin", 0], ["focusout", 0]] as const) $("side").addEventListener(what, () => fold(wait))
 $("side").addEventListener("click", e => { if (e.detail) picked = true, fold(0) })   // not a key
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
-async function lookForNewer() {
+async function lookForNewer(wait = 1e4) {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
-  if (!newer) return void setTimeout(lookForNewer, 6e4)
+  if (!newer) return void setTimeout(lookForNewer, wait, 6e4)   // the first ones come seconds after the start
   const bar: HTMLElement = el("div", {className: "newer", role: "status"}, el("span", {}, "New version ready"),
     el("button", {type: "button", className: "main", onclick: () => api("/api/renew", {}).then(() => location.reload(), e => toast(reason(e)))}, "Restart"), round("close", "Later", () => bar.remove()))
   document.body.append(bar)
