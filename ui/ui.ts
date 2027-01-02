@@ -680,6 +680,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
     let last: AbortController | undefined, wait: number | undefined
     const look = async () => {
+      if (location.hash.split("/")[1] !== "search") return   // they went on meanwhile, and the address is the next page's
       const q = box.value.trim(), mine = new AbortController()
       last?.abort(); last = mine
       rename("#/search" + (q && "/" + encodeURIComponent(q)))   // so Back returns to these results
@@ -1192,7 +1193,7 @@ let visit = 0, opened = false
 /** The next picture of the same page comes through the one that's there, instead of taking its place at once. */
 const gently = (paint: () => unknown) => { if (!("startViewTransition" in document) || calm.matches || mini || document.hidden) return void paint(); document.documentElement.dataset.way = ""; turnPage(paint) }
 let passing: {skipTransition(): void} | null = null
-const turnPage = (paint: () => unknown) => { const t = passing = document.startViewTransition(() => { paint() }); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (passing === t) passing = null }) }
+const turnPage = (paint: () => unknown) => { const mine = visit, t = passing = document.startViewTransition(() => { if (mine === visit) paint() }); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (passing === t) passing = null }) }
 // What opens on top of the page while that changes would lie below the menu until it has changed.
 addEventListener("beforetoggle", () => passing?.skipTransition(), true)
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
