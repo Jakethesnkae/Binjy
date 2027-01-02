@@ -120,6 +120,8 @@ async function findPictures() {
 let picturesOf = "", finding: Promise<void> | null = null
 /** Once per person, and again after their servers changed. */
 const knowPictures = () => { if (me && picturesOf !== me.id) { picturesOf = me.id; finding = findPictures() } return finding }
+// A browser draws a broken picture where one didn't come. Here it's only empty, until another try brings it.
+for (const how of ["error", "load"]) document.addEventListener(how, e => { if (e.target instanceof HTMLImageElement) e.target.classList.toggle("none", how === "error") }, true)
 function showPicture(img: HTMLImageElement, server: string, id: string, size = "") {
   const at = pictures[server]?.[sharper(size)] ?? pictures[server]?.[size]
   if (!at) { img.src = picture(server, id, size); return img }

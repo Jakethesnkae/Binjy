@@ -447,3 +447,4 @@ main.told .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1}main.to
 :root:not([data-tv]) body[data-page=item] .specs .video:has(select){display:inline-flex}
 .toast:has(button){display:flex;align-items:center;gap:.4rem;width:max-content}.toast button{min-height:34px;margin:-.3rem -.5rem -.3rem .6rem;padding:0 .9rem;color:inherit;background:color-mix(in srgb,currentColor 14%,transparent)}.recent{flex-wrap:wrap;margin-bottom:1.4rem}.recent svg{width:16px;height:16px}
 @media(min-width:900px) and (max-width:1150px){:root:not([data-tv]) .ends{display:none}}
+img.none{visibility:hidden}
