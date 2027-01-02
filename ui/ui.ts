@@ -210,8 +210,10 @@ let sceneOf: {at: string, img: HTMLImageElement} | null = null, logoOf: {at: str
 function titled(i: Card) {
   const h = el("h1", {}, i.title), at = i.server + "/" + i.poster
   if (logoOf?.at === at) { const again = logoOf.img.cloneNode() as HTMLImageElement; again.classList.add("still"); h.replaceChildren(again); return h }
-  const logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo")
-  logo.onload = () => { h.replaceChildren(logo); logoOf = {at, img: logo} }
+  // The words wait a moment for the logo, so the one doesn't turn into the other before anyone's eyes.
+  const logo = showPicture(el("img", {alt: i.title}), i.server, i.poster, "logo"), say = () => h.classList.remove("coming")
+  h.classList.add("coming"); setTimeout(say, 900); logo.addEventListener("error", () => setTimeout(say))
+  logo.onload = () => { h.replaceChildren(logo); logoOf = {at, img: logo}; say() }
   return h
 }
 const KIND = {movie: "Movie", show: "TV show", episode: "TV show"}
@@ -626,7 +628,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     freshHome().then(async now => {
       if (!now.page.rows.length && now.page.errors.length && now.page.errors.every(e => !e.expired && !e.at)) { if (mine === visit) toast("Can't reach your servers. This may be out of date"); return }
       const paint = JSON.stringify(now) !== was && await homePage(now)
-      if (paint && mine === visit && !used && $("player").hidden) paint()
+      if (paint && mine === visit && !used && $("player").hidden) gently(paint)
     }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Can't reach Mizly. This may be out of date") })
     return homePage(old)
   },
@@ -705,12 +707,12 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   async item(server, id, season) {
     const c = clicked, real = titlePage(server, id, season, c?.id === id ? c.kind : undefined)
     clicked = null; real.catch(() => {})
-    const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 80, null))]) : await real
+    const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 600, null))]) : await real
     if (soon || !c) return soon ?? undefined
     const mine = visit, i = {...c, overview: "", resume: 0, length: 0, rated: "", episodes: [], audio: [], subs: [], year: 0, chapters: [], marks: []} as Item
     return () => {
       show(hero(i, el("div", {className: "acts"}, el("button", {type: "button", className: "main", disabled: true}, icon("play"), "Loading"))))
-      real.then(draw => { if (mine === visit) draw() }, e => { if (mine === visit) fail(e) })
+      real.then(draw => { if (mine === visit) gently(draw) }, e => { if (mine === visit) fail(e) })
     }
   },
   // Where there's place, the sections stay at the side and the chosen one opens next to them.
@@ -1187,6 +1189,8 @@ function mark() {
   for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
+/** The next picture of the same page comes through the one that's there, instead of taking its place at once. */
+const gently = (paint: () => unknown) => { if (!("startViewTransition" in document) || calm.matches || mini || document.hidden) return void paint(); document.documentElement.dataset.way = ""; document.startViewTransition(() => { paint() }).ready.catch(() => {}) }
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
 async function lookForNewer() {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
