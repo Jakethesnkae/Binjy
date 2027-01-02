@@ -26,7 +26,7 @@ label{display:grid;gap:.4rem;font-weight:500}label small{font-weight:400}
 
 /* Tabs along the bottom on a phone, a slim rail at the side on anything wider. */
 #side{position:fixed;z-index:3;inset:auto 0 0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:6px 6px max(6px,var(--low));background:color-mix(in srgb,var(--ground) 84%,transparent);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6);view-transition-name:side}
-#side a{display:grid;justify-items:center;align-content:center;gap:4px;min-height:54px;border-radius:calc(18px*var(--round));color:#9c9c9c;font-size:.72rem;font-weight:500;line-height:1.1;transition:background .2s,color .2s}
+#side a{display:grid;justify-items:center;align-content:center;gap:4px;min-height:54px;border-radius:calc(18px*var(--round));color:#9c9c9c;font-size:.72rem;font-weight:500;line-height:1.1;text-align:center;transition:background .2s,color .2s}
 #side a[aria-current]{color:#fff}#side a[aria-current] svg{fill:rgb(255 255 255/.25)}
 main{padding:var(--top) var(--pad) 6.5rem}
 main>h1{margin:.4rem 0 1.5rem}main>h2{margin:2.3rem 0 .8rem}main>.bad{margin:1rem 0}
@@ -384,7 +384,7 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 .section>.yours{display:block;padding:0;min-height:0}.section>.yours>.look{position:static;max-width:30rem;margin:0 0 1.6rem}}
 /* A wide menu at the side, or one that opens: a line for each, and the libraries under theirs */
 @media(min-width:700px){[data-side=open] #side{transition:width .2s cubic-bezier(.2,.8,.2,1)}[data-side=open] #side:is(:hover,:focus-within){width:232px;box-shadow:20px 0 60px rgb(0 0 0/.5);z-index:5}
-[data-side] #side{gap:4px;padding:22px 14px}[data-side] #side a{display:flex;align-items:center;justify-content:flex-start;gap:1.1rem;min-height:48px;padding:0 1.4rem;font-size:.98rem;white-space:nowrap;overflow:hidden}[data-side] #side a svg{flex:none}
+[data-side] #side{gap:4px;padding:22px 14px}[data-side] #side a{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:1.1rem;min-height:48px;padding:0 1.4rem;font-size:.98rem;white-space:nowrap;overflow:hidden}[data-side] #side a svg{flex:none}
 [data-side=wide] #side .in-wide,[data-side=open] #side:is(:hover,:focus-within) .in-wide,[data-side] #side .on-top{display:flex!important}[data-side] #side :is(.in-wide,.on-top){min-height:38px;padding-left:3.9rem;font-size:.9rem;color:var(--dim)}[data-side] #side :is(.in-wide,.on-top)[aria-current]{color:#fff}[data-side] #side .on-top svg{display:none}[data-side=open] #side:not(:hover,:focus-within) .on-top{display:none!important}
 [data-side=open] #side:not(:hover,:focus-within) a{font-size:0}}
 /* A wide menu: Mizly and the search field stay on top of it, the person at its end. */
