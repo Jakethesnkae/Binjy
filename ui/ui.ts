@@ -29,6 +29,8 @@ const failure = (text: string, status: number) => Object.assign(new Failure(text
 /** Whether something is only gone for now: the internet, Mizly or the media server. Goes by the words too, because apps get new pages before a new program. */
 const away = (e: unknown) => e instanceof Failure ? e.status! > 501 && /^(Couldn't reach|It took too long|The server answered HTTP 5|Something went wrong)/.test(e.message) : e instanceof TypeError && /fetch|network|load failed/i.test(e.message)
 /** What went wrong, in words for people. A browser only says something like "Failed to fetch" when the connection is gone. */
+/** Whether asking once more may well work: a lost connection, or a server that's busy. */
+const hiccup = (e: unknown) => !(e instanceof Failure) || e.status! >= 500
 const reason = (e: unknown) => e instanceof TypeError && away(e) ? "Can't reach Mizly. Check your connection and try again" : e instanceof Error ? e.message : String(e)
 let helpHome = () => Promise.resolve()   // set by mpv.ts
 const STALE = 6e5, PATIENCE = 75e3
@@ -147,6 +149,22 @@ function art(i: Card, size = "", id = i.poster) {
 const card = (i: Card, server?: boolean) => withMenu(el("a", {className: "card", href: itemLink(i)}, art(i), el("b", {}, i.title), facts(i.code, i.sub, server && i.serverName)), i, i => art(i))
 const wideCard = (i: Card) => withMenu(el("a", {className: "card wide", href: itemLink(i)}, art(i, "card"), el("b", {}, i.title), facts(i.code, i.sub)), i, i => art(i, "card"))
 const grid = (items: Card[], server?: boolean) => el("div", {className: "grid"}, ...items.map(i => card(i, server)))
+/** A list that can hold thousands. It's in blocks of whole rows, because a browser lays out everything in a block again for each row that comes into view. */
+function longGrid() {
+  const whole = el("div", {className: "blocks"}), cards: HTMLElement[] = []
+  let most = Infinity   // in one block. How many go in a row is only known once it's on the page
+  const add = (c: HTMLElement) => { let last = whole.lastElementChild; if (!last || last.children.length >= most) whole.append(last = el("div", {className: "grid"})); last.append(c) }
+  new ResizeObserver(() => {
+    const row = whole.firstElementChild && getComputedStyle(whole.firstElementChild).gridTemplateColumns.split(" ").length
+    if (!row || !whole.isConnected || row * 8 === most) return
+    const on = document.activeElement as HTMLElement | null
+    most = row * 8
+    if (whole.children.length < 2 && cards.length <= most) return
+    whole.replaceChildren(); cards.forEach(add)
+    if (on && whole.contains(on)) on.focus({preventScroll: true})
+  }).observe(whole)
+  return {whole, put(n: number, c: HTMLElement) { cards[n] ? cards[n].replaceWith(c) : add(c); cards[n] = c }, clear() { cards.length = 0; whole.replaceChildren() }}
+}
 function shelf(r: Shelf, many: boolean) {
   const from = !TV && home?.libraries.find(l => r.title === "Recently Added in " + l.title && (!r.serverName || l.serverName === r.serverName)), name = el("h2", {}, r.title)
   const row = el("div", {className: "row"}, ...r.items.map(i => r.title === "Continue Watching" || prefs.rows === "wide" ? wideCard(i) : card(i)))
@@ -164,6 +182,16 @@ function avatar(name: string) {
 function expired(errors: Problem[]) {
   const out = errors.filter((e, n) => e.expired && errors.findIndex(x => x.server === e.server) === n), kinds = new Set(out.map(e => e.expired))
   return out.length ? [el("div", {className: "banner", role: "alert"}, icon("key"), el("span", {}, `Session expired for ${out.length === 1 ? out[0].server : out.length + " servers"}`), el("a", {className: "main", href: kinds.size === 1 ? "#/connect/" + out[0].expired : "#/connect"}, "Sign in again"))] : []
+}
+/** Anything that went wrong, on pages that only have this to say about it. */
+const troubles = (errors: Problem[]) => [...expired(errors), ...problems(errors)]
+/** Without a single library because nothing answered, a page can't say there's nothing. */
+function mustReach() {
+  const {libraries, errors} = home!
+  if (libraries.length || !errors.length) return
+  const out = errors.every(e => e.expired)
+  if (!out) home = null   // they are only out of reach, not gone
+  throw failure(out ? errors[0].error : "Couldn't reach the server", 502)
 }
 const problems = (errors: Problem[]) => [...lookHere(errors), ...[...new Set(errors.filter(e => !e.expired && !(e.at && HOME)).map(e => `${e.server}: ${e.error}`))].map(t => el("p", {className: "bad"}, t))]
 const looked = new Set<string>()   // once per visit, so nobody is asked again and again
@@ -509,6 +537,8 @@ const itemAt = (server: string, id: string, kind?: string) => "/api/item?" + new
 const soonItem = (server: string, id: string, kind?: string, most?: number) => soon<Item>(itemAt(server, id, kind), most)   // for what starts to play, only from seconds ago: it has to know where they stopped
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
+let usedAt = 0   // when somebody last did something
+for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { usedAt = performance.now() }, {passive: true})
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
 async function freshHome(): Promise<Kept> {
   await loadHome()
@@ -521,7 +551,7 @@ async function homePage({page: all, top}: Kept) {
   const hero = prefs.hero !== false && page.rows.length && (TV ? front : await featured(page.rows[0].items.slice(0, 6), top))   // the page still works without it
   const many = new Set(page.rows.map(r => r.serverName)).size > 1, here = await keptShelf(), first = page.rows[0]?.title === "Continue Watching" ? 1 : 0
   return () => {
-    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(all.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
+    show(...expired(page.errors), ...(hero ? [hero] : []), ...problems(page.errors), ...(!all.rows.length && page.errors.some(e => !e.expired) ? [el("button", {type: "button", onclick: () => { forgetHome(); void route() }}, "Try again")] : []), ...[...page.rows.slice(0, first), ...here, ...page.rows.slice(first)].map(r => shelf(r, many)), ...(all.rows.length && !me?.kids && !TV ? [el("a", {className: "plain adjust", href: "#/settings/home"}, icon("settings"), "Customize Home")] : []))
     if (!page.servers && alone()) {
       frame(false)
       const others = [el("div", {className: "others"})]
@@ -644,29 +674,29 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     home ??= old.page; drawSide()
     const mine = visit, was = JSON.stringify(old)
     // The new page takes over only while nobody has started using this one. Otherwise it waits for the next visit.
-    let used = false
-    for (const e of ["pointerdown", "keydown", "wheel"]) addEventListener(e, () => { used = true }, {once: true, passive: true})
+    const began = performance.now()
     freshHome().then(async now => {
       if (!now.page.rows.length && now.page.errors.length && now.page.errors.every(e => !e.expired && !e.at)) { if (mine === visit) toast("Can't reach your servers. This may be out of date"); return }
       const paint = JSON.stringify(now) !== was && await homePage(now)
-      if (paint && mine === visit && !used && $("player").hidden) gently(paint)
+      if (paint && mine === visit && usedAt < began && $("player").hidden) gently(paint)
     }).catch(e => { if (mine === visit) e instanceof Failure && e.status === 401 ? login() : toast("Can't reach Mizly. This may be out of date") })
     return homePage(old)
   },
   async lib(server, id) {
     await wantHome()
     const lib = home!.libraries.find(l => l.server === server && l.id === id) ?? myLibraries()[0]
-    if (!lib && home!.errors.some(e => !e.expired)) { home = null; throw failure("Couldn't reach the server", 502) }   // they are only out of reach, not gone
+    if (!lib) mustReach()
     if (!lib) return () => show(el("div", {className: "empty"}, el("h1", {}, "No libraries yet"), el("a", {href: "#/connect", className: "main"}, icon("plus"), "Add a server")))
     const groups = sameName(myLibraries()), mine = groups.find(g => g.includes(lib)) ?? [lib]   // a hidden one still opens by its link
-    const all = grid([]), more = el("button", {}, "Show more"), none = el("p", {role: "status", hidden: true}, "No matches. Try another genre, or include watched titles."), key = lib.kind + " " + libraryName(lib), look: Look = looks.get(key) ?? {sort: "", genre: "", unseen: false}
+    const all = longGrid(), more = el("button", {}, "Show more"), none = el("p", {role: "status", hidden: true}, "No matches. Try another genre, or include watched titles."), key = lib.kind + " " + libraryName(lib), look: Look = looks.get(key) ?? {sort: "", genre: "", unseen: false}
     let books = readLibraries(mine, look)
-    const load = async () => {
+    const load = async (fresh?: boolean) => {
       const now = books
       more.disabled = true
       const d = await now.read().finally(() => { if (now === books) more.disabled = false })
       if (now !== books) return   // they chose something else meanwhile
-      for (const n of d.changed) { const c = card(books.out[n]), old = all.children[n]; old ? old.replaceWith(c) : all.append(c) }   // a title moves to a better server once that one is read
+      if (fresh) { all.clear(); all.whole.classList.remove("old") }
+      for (const n of d.changed) all.put(n, card(books.out[n]))   // a title moves to a better server once that one is read
       more.hidden = !d.more; none.hidden = !!books.out.length || !look.genre && !look.unseen
     }
     more.onclick = () => load().catch(fail)
@@ -681,7 +711,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean)
       for (const b of letters.children) b.toggleAttribute("aria-current", b.textContent === (look.from || "#"))
     }
-    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.replaceChildren(); none.hidden = more.hidden = true; load().catch(fail); void tally() }
+    const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.whole.classList.add("old"); none.hidden = more.hidden = true; load(true).catch(fail); void tally() }   // the ones from before stay until the new ones are there
     void tally()
     const picker = (label: string, now: string, choices: [string, string][], chose: (value: string) => void) => el("select", {className: "set", ariaLabel: label, onchange: e => { chose(e.target.value); again() }}, ...choices.map(([value, text]) => el("option", {value, selected: value === now}, text)))
     const tools = genres ? [el("div", {className: "look"}, picker("Sort by", look.sort, [["", "Title (A–Z)"], ["added", "Recently added"], ["released", "Newest first"], ["rating", "Highest rated"]], v => { look.sort = v as Look["sort"] }),
@@ -695,7 +725,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     }))
     setTabs(tabs)
     const size: HTMLInputElement = el("input", {type: "range", min: 90, max: 240, value: posterSize(), ariaLabel: "Poster size", oninput: () => setPref(sized("poster"), +size.value)})
-    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
+    return () => { show(el("div", {className: "head" + (groups.length < 4 ? " named-on-top" : "")}, el("h1", {}, mine[0].title), size), el("div", {className: "strips"}, tabs, ...tools), all.whole, letters, none, el("div", {className: "acts"}, more)); tabs.querySelector("[aria-current]")?.scrollIntoView({block: "nearest", inline: "center"}) }
   },
   search(q = "") {
     const box = el("input", {type: "search", value: q, placeholder: "Movies and shows", ariaLabel: "Search all servers", enterKeyHint: "search"}), found = el("div", {role: "status"})
@@ -708,17 +738,17 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       if (!q) { found.replaceChildren(); const popular = await wishesFor("", mine.signal); if (!mine.signal.aborted) found.replaceChildren(...popular); return }
       try {
         let have: Card[] = []
-        const servers = searchAll(q, mine.signal, (items, errors, done) => { have = items; found.replaceChildren(...problems(errors), items.length ? grid(items, true) : el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")) })
+        const servers = searchAll(q, mine.signal, (items, errors, done) => { have = items; found.replaceChildren(...troubles(errors), ...(items.length ? [grid(items, true)] : done && errors.length ? [] : [el("p", {}, done ? `Nothing found for “${q}”. Check the spelling, or try fewer words.` : "Searching…")])) })
         const more = wishesFor(q, mine.signal, servers.then(() => have, () => have))
         await servers
         const wanted = await more
         if (mine.signal.aborted || !wanted.length) return
-        if (!have.length) found.lastElementChild?.remove()   // "Nothing found"
+        if (!have.length) found.querySelector(":scope > p:not([class])")?.remove()   // "Nothing found"
         found.append(...wanted)
       } catch (e) { if (!mine.signal.aborted) e instanceof Failure && e.status === 401 ? login() : found.replaceChildren(el("p", {className: "bad"}, reason(e))) }
     }
     box.oninput = () => { clearTimeout(wait); wait = setTimeout(look, 300) }
-    return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); look(); if (!q) box.focus() }
+    return () => { show(el("h1", {}, "Search"), el("form", {className: "find", role: "search", ariaLabel: "Search", onsubmit: e => { e.preventDefault(); box.blur(); look() }}, icon("search"), box), found); look(); if (!q) box.focus() }
   },
   async activity() {
     const d = await api<{items: Watching[], errors: Problem[]}>("/api/activity")
@@ -1000,7 +1030,7 @@ async function startPlex(want?: {page: string, address?: string}, letters = TV) 
   const look = async () => {
     if (!says.isConnected) return
     try { for (const k of keys) if ((await api<{approved: boolean}>("/api/connect/plex/" + encodeURIComponent(k))).approved) return says.isConnected ? void (location.href = `${location.origin}/?plex=${k}`) : undefined }
-    catch (e) { return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "Try again")) }
+    catch (e) { if (!hiccup(e)) return says.replaceWith(el("p", {className: "bad", role: "alert"}, reason(e)), el("button", {type: "button", className: "main", onclick: () => startPlex(want).catch(x => toast(reason(x)))}, "Try again")) }
     setTimeout(look, 2000)
   }
   setTimeout(look, 2000)
@@ -1201,7 +1231,7 @@ function settingLines(all: Settings) {
 // ---------- getting around
 function fail(e: unknown) {
   if (e instanceof Failure && e.status === 401) return login()
-  show(el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, away(e) ? "Couldn't reach the server" : reason(e)), el("button", {onclick: route}, "Try again")))
+  show(...expired(home?.errors ?? []), el("div", {className: "empty"}, el("p", {className: "bad", role: "alert"}, away(e) ? "Couldn't reach the server" : reason(e)), el("button", {onclick: route}, "Try again")))
   const mine = visit
   if (away(e)) setTimeout(() => { if (mine === visit) void route() }, 1e4)   // it opens by itself once it can
 }
@@ -1270,7 +1300,7 @@ async function route() {
     if (!["item", "person"].includes(name) && !back) for (const t of trail) delete t.left
     const left = back ? trail.at(-1)!.left : undefined
     if (name && !pages[name]) return location.replace("#/")   // an old link, or a typing mistake
-    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll(".card")) a.dispatchEvent(new Event("news")) } : await pages[name](...args)
+    const render = left && Date.now() - left.at < 9e5 ? () => { show(...left.page as Kid[]); for (const a of main.querySelectorAll<HTMLElement>(".card")) heardNews(a) } : await pages[name](...args)
     if (mine !== visit) return   // the person already moved on
     if (!render) return   // on the way to Plex
     const paint = () => {

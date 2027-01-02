@@ -83,7 +83,7 @@ function say(soon = 120) {
 }
 for (const e of ["playing", "pause", "volumechange", "durationchange", "emptied"]) video.addEventListener(e, () => say())
 video.addEventListener("seeked", () => { told = ""; say() })
-setInterval(() => say(0), 1000)
+whileOpen(() => say(0))
 
 // ---------- doing what another screen asks
 async function obey(o: Order) {
@@ -120,15 +120,15 @@ function setSpeed(to: number) { speed = Math.max(.25, Math.min(4, to || 1)); vid
 
 // Everyone in a group follows one of them, by running a little faster or slower where that's enough.
 let leapt = -1e9
-setInterval(() => {
-  if (!together_ || performance.now() < settled || room || box.hidden || video.paused || video.seeking || video.readyState < 3) return
+whileOpen(() => {
+  if (!together_ || performance.now() < settled || room || video.paused || video.seeking || video.readyState < 3) return
   const group = [...partners(), ...devices.filter(d => d.id === thisDevice.id)].sort((a, b) => Number(b.state?.lead ?? false) - Number(a.state?.lead ?? false) || (a.id < b.id ? -1 : 1)), first = group[0]
   if (!first || first.id === thisDevice.id || !first.state || first.state.paused) { if (video.playbackRate !== speed) video.playbackRate = speed; return }
   const off = placeOf(first) - video.currentTime, gap = Math.abs(off)
   if (gap > 2.5) { if (performance.now() - leapt > 8000) { leapt = performance.now(); video.currentTime = placeOf(first) + .3 } return }
   const run = gap < .1 ? speed : speed * (1 + Math.sign(off) * Math.min(.06, Math.max(.015, gap / 8)))
   if (Math.abs(video.playbackRate - run) > .004) video.playbackRate = run
-}, 1000)
+})
 
 // ---------- the Devices menu in the player
 const icons: Record<Kind_, Icon> = {tv: "show", phone: "phone", tablet: "phone", computer: "server"}

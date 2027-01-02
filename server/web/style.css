@@ -43,7 +43,7 @@ main>h1{margin:.4rem 0 1.5rem}main>h2{margin:2.3rem 0 .8rem}main>.bad{margin:1re
 .mini{display:block;width:44px;height:5px;border-radius:calc(5px*var(--round));background:rgb(0 0 0/.22);overflow:hidden}.mini i{display:block;height:100%;background:#000}
 .pager{display:flex;align-items:center;justify-content:center;gap:0;padding:0 var(--pad) .4rem}.pager .round{width:40px;min-height:40px;background:none}.pager .round svg{width:16px;height:16px;stroke-width:4}
 .pager button:not(.round){min-height:40px;width:22px;padding:0;background:none}.pager button:not(.round)::before{content:"";width:8px;height:8px;border-radius:calc(8px*var(--round));background:rgb(255 255 255/.38);transition:width .3s,background .3s}
-.pager [aria-current]{width:42px!important}.pager [aria-current]::before{width:28px!important;background:linear-gradient(#fff,#fff) no-repeat rgb(255 255 255/.38)!important}.moving .pager [aria-current]::before{animation:fill 9s linear}@keyframes fill{from{background-size:0 100%}to{background-size:100% 100%}}
+.pager [aria-current]{width:42px!important}.pager [aria-current]::before{width:28px!important;background:#fff!important}.moving .pager [aria-current]::before{background:rgb(255 255 255/.38)!important}.pager [aria-current]{position:relative}.moving .pager [aria-current]::after{content:"";position:absolute;left:calc(50% - 14px);top:calc(50% - 4px);width:28px;height:8px;border-radius:calc(8px*var(--round));background:#fff;transform-origin:0;animation:fill 9s linear}@keyframes fill{from{transform:scaleX(0)}}
 .facts{display:flex;flex-wrap:wrap;gap:0 .7rem;color:var(--dim)}.facts span:first-child{color:#e6e6e6}.hero .facts{margin:.9rem 0 0;justify-content:center}.hero .facts span{color:#e6e6e6}
 .about{order:1;margin-top:1rem;color:#d6d6d6;max-width:60ch;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}.about b{color:#fff}body[data-page=item] .about{-webkit-line-clamp:none}
 .acts{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1.1rem;align-items:center}.hero .acts{justify-content:center}.acts+.grid{margin-top:1.4rem}
@@ -54,8 +54,8 @@ option{background:#222;color:#fff}
 section>.head .round{display:none}section>.head:not(:has(.round:enabled)) .round{display:none!important}.dot{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--main);color:var(--on)}.dot svg{width:15px;height:15px}main>.head{margin:.2rem 0 .6rem}main>.head h1{margin-right:auto}main>.head input{width:110px;min-height:44px;accent-color:var(--main)}
 .row{display:flex;gap:12px;overflow-x:auto;scrollbar-width:none;margin:-6px calc(var(--pad)*-1) 0 calc(var(--pad)*-1);padding:6px var(--pad) 4px var(--pad);scroll-padding-left:var(--pad);scroll-snap-type:x proximity}
 .row .card{flex:0 0 var(--poster);scroll-snap-align:start}.row .wide{flex-basis:calc(var(--poster)*1.9)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--poster),45%),1fr));gap:1.5rem 12px}
-@supports(overflow-anchor:auto){.grid>.card{content-visibility:auto;contain-intrinsic-size:auto 9rem auto 18rem}.grid>.card:is(:hover,:focus,:focus-within){content-visibility:visible}}
+.blocks.old{opacity:.5;transition:opacity .3s .2s}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--poster),45%),1fr));gap:1.5rem 12px}
+@supports(overflow-anchor:auto){.grid>.card{content-visibility:auto;contain-intrinsic-size:auto 9rem auto 18rem}.grid>.card:is(:hover,:focus,:focus-within){content-visibility:visible}.blocks>.grid{content-visibility:auto;contain-intrinsic-size:auto 9rem auto 156rem}.blocks>.grid>.card,.blocks>.grid:is(:hover,:focus-within){content-visibility:visible}}.blocks{display:grid;gap:1.5rem}
 .card{display:block;min-width:0}button.card,button.card:hover{min-height:0;padding:0;border-radius:calc(14px*var(--round));background:none;text-align:start;font-weight:inherit}button.card .art{width:100%}.card b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:.95rem;line-height:1.25;margin-top:.6rem}
 .card .facts{font-size:.85rem;line-height:1.35;margin-top:.15rem;gap:0 .5rem}.card .facts span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .art{position:relative;display:grid;aspect-ratio:2/3;border-radius:calc(14px*var(--round));overflow:hidden;background:var(--s1)}.wide .art,.eps .art,.watching .art{aspect-ratio:16/9}
@@ -362,7 +362,7 @@ main{padding-bottom:calc(7.5rem + var(--low))}section>.head h2{font-size:1.38rem
 @media(max-width:699px){.wrote{display:none}}
 .still{animation:none!important;transition:none!important}.tools em{display:none;font-style:normal;font-weight:560}
 @media(max-width:699px){
-.grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--poster)*.7),45%),1fr));gap:1.3rem 10px}.grid .card b{font-size:.88rem}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(calc(var(--poster)*.7),45%),1fr));gap:1.3rem 10px}.blocks{gap:1.3rem}.grid .card b{font-size:.88rem}
 #side{view-transition-name:side}   /* the pages slide below it. On anything wider they only fade, and a menu that stands apart is stretched when it closes meanwhile */
 [data-way=in]::view-transition-new(root){animation:come .3s cubic-bezier(.2,.8,.2,1) both}[data-way=in]::view-transition-old(root){animation:dim .3s both}
 [data-way=back]::view-transition-old(root){z-index:1;animation:leave .24s cubic-bezier(.4,0,.8,.4) both}[data-way=back]::view-transition-new(root){animation:none}

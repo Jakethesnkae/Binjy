@@ -40,10 +40,12 @@ function keepTool(i: Item) {
   if (!mayKeep || TV || me?.kids || i.kind === "show") return []
   let now: Kept_ | undefined
   const b: HTMLButtonElement = labelled("download", "Download", () => now ? keptMenu(now, look) : chooseDownload([i], i.title, look).catch(e => toast(reason(e))))
+  let timer: number | undefined
   const look = async () => {
+    clearTimeout(timer)
     now = (await allKept()).items.find(d => d.item.server === i.server && d.item.id === i.id)
     relabel(b, now?.state === "done", !now ? "Download" : now.state === "done" ? "Downloaded" : now.state === "failed" ? "Failed" : now.state === "loading" ? share_(now) + "%" : "Waiting")
-    if (now && now.state !== "done" && now.state !== "failed") setTimeout(() => { if (b.isConnected) look() }, 1500)
+    if (now && now.state !== "done" && now.state !== "failed") { clearTimeout(timer); timer = setTimeout(() => { if (b.isConnected) look() }, 1500) }
   }
   look()
   return [b]
@@ -54,8 +56,7 @@ function keepSeason(title: string, episodes: () => {server: string, id: string}[
   const b: HTMLButtonElement = el("button", {type: "button", onclick: async () => {
     b.disabled = true
     try {
-      const have = new Set((await allKept()).items.map(d => keyOf(d.item))), all: Item[] = []
-      for (const e of episodes()) if (!have.has(keyOf(e))) all.push(await getItem(e.server, e.id))
+      const have = new Set((await allKept()).items.map(d => keyOf(d.item))), all = await Promise.all(episodes().filter(e => !have.has(keyOf(e))).map(e => getItem(e.server, e.id)))
       all.length ? await chooseDownload(all, plural(all.length, "episode", "episodes") + " of " + title, () => {}) : toast("These are already downloaded")
     } catch (e) { toast(reason(e)) }
     b.disabled = false
@@ -68,7 +69,9 @@ function followTool(i: Item) {
   let on = false
   const b: HTMLButtonElement = labelled("load", "Auto-download", async () => {
     if (on) return void await set({on: false})
-    const {connections} = await api<{connections: Server[]}>("/api/connections"), plex = connections.find(c => c.id === i.server)?.type === "plex"
+    const {connections} = await api<{connections: Server[]}>("/api/connections").catch(e => { toast(reason(e)); return {connections: null} })
+    if (!connections) return
+    const plex = connections.find(c => c.id === i.server)?.type === "plex"
     const go = (kbps: number) => { box.close(); void set({on: true, kbps}) }
     const box: HTMLDialogElement = sheet("New episodes", el("p", {}, `New episodes of ${i.title} download to this device while Mizly is open, and are removed a day after you watch them. Mobile data isn't used when Mizly can detect it.`),
       group(line({title: "In original quality", onclick: () => go(0)}), ...(plex ? [] : [line({title: "In 1080p", onclick: () => go(8000)}), line({title: "In 720p", onclick: () => go(4000)})])))
@@ -87,11 +90,18 @@ const keptShelf = async () => { const items = (await allKept()).items.filter(d =
 
 SETTINGS.downloads = async () => {
   const list = el("div"), free = el("p", {className: "lead"}), page = visit
-  let timer: number | undefined
+  let timer: number | undefined, drawn = ""
   const draw = async () => {
     const d = await allKept(), used = d.items.reduce((n, i) => n + i.have, 0)
     if (page !== visit) return
     free.textContent = d.items.length ? `${gigabytes(used)} used${d.free === undefined ? "" : `, ${gigabytes(d.free)} free`}.` : "No downloads yet. Open a title and press Download to watch it offline."
+    const same = d.items.map(k => k.key + k.state).join(), rows = [...list.querySelectorAll<HTMLElement>("[data-key]")]
+    if (d.items.length && same === drawn) {   // the pictures stay as they are
+      d.items.forEach((k, n) => { rows[n].querySelector("small")!.textContent = howFar(k); rows[n].onclick = () => keptMenu(k, draw, true) })
+      clearTimeout(timer); timer = setTimeout(draw, d.items.some(k => k.state === "loading" || k.state === "waiting") ? 1500 : 5000)
+      return
+    }
+    drawn = same
     const at = (document.activeElement as HTMLElement | null)?.dataset.key
     list.replaceChildren(...(d.items.length ? [group(...d.items.map(k => { const row = line({lead: keptPicture(k), title: [k.item.title, k.item.code].filter(Boolean).join("  "), sub: howFar(k), onclick: () => keptMenu(k, draw, true)}); row.dataset.key = k.key; return row }))] : []))
     if (at) list.querySelector<HTMLElement>(`[data-key="${at}"]`)?.focus()

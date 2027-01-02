@@ -197,10 +197,15 @@ func answer(w http.ResponseWriter, r *http.Request, body any) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Encoding", "gzip")
 	h.Set("Vary", "Accept-Encoding")
-	z, _ := gzip.NewWriterLevel(w, gzip.BestSpeed)
+	z := packers.Get().(*gzip.Writer)
+	z.Reset(w)
 	z.Write(raw)
 	z.Close()
+	packers.Put(z)
 }
+
+// packers are used again, because a new one takes more than a megabyte.
+var packers = sync.Pool{New: func() any { z, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed); return z }}
 
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
 

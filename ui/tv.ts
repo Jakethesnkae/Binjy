@@ -16,7 +16,8 @@ function tellAbout(i: Card) {
 let pointed: number | undefined
 main.addEventListener("pointerover", e => {
   clearTimeout(pointed)
-  const a = (e.target as Element).closest(".card"), i = e.pointerType === "mouse" && a && cardOf.get(a)
+  const a = e.pointerType === "mouse" ? posterAt(e) : null, i = a && cardOf.get(a)
+  if (a && !TV) dressPoster(a)
   if (i) pointed = setTimeout(() => getReady(i), 100)
 })
 if (TV) main.addEventListener("focusin", e => { const i = cardOf.get(e.target as Element); if (i && front.isConnected) tellAbout(i) })

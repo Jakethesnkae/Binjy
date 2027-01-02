@@ -80,19 +80,21 @@ const titleChoices = () => group(textChoice(), namesChoice(), labelsChoice(),
 SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title"); return () => show(bar("Titles and text", "#/settings/appearance"), el("div", {className: "yours"}, look, titleChoices())) }
 SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, el("div", {}, menuChoices(), el("h2", {}, "Buttons"), menuButtons()))) }
 SETTINGS.home = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Home page", "#/settings/appearance"), el("div", {className: "yours"}, look, el("div", {}, homeChoices(), ...(home?.rows.length ? [el("h2", {}, "Rows on Home"), rowChoices()] : [])))) }
-/** Something they haven't seen, from a library, genre and order that luck picks. */
+/** Something they haven't seen, from a library, genre and order that luck picks. Fails if it's only missing because a server didn't answer. */
 async function lucky(libraries: Library[]) {
+  let wrong: unknown
   const any = <T>(all: T[]) => all[Math.floor(Math.random() * all.length)]
   for (const lib of libraries.map(l => ({l, n: Math.random()})).sort((a, b) => a.n - b.n).map(x => x.l)) {
     const genre = any(await genresOf([lib]).catch(() => null) ?? [""]) ?? ""
     for (const g of new Set([genre, ""])) {
-      const books = readLibraries([lib], {sort: any(["", "added", "released", "rating"]), genre: g, unseen: true}); await books.read().catch(() => {})
+      const books = readLibraries([lib], {sort: any(["", "added", "released", "rating"]), genre: g, unseen: true}); await books.read().catch(e => { wrong = e })
       const one = any(books.out.filter(i => !i.seen)); if (one) return one
     }
   }
+  if (wrong) throw wrong
 }
 pages.surprise = async () => {
-  await wantHome()
+  await wantHome(); mustReach()
   const one = await lucky(myLibraries()); if (one) { location.replace(itemLink(one)); return }
   return () => show(el("div", {className: "empty"}, el("h1", {}, "Nothing left to surprise you with"), el("p", {}, "You've watched everything in your libraries."), el("a", {href: "#/", className: "main"}, "Home")))
 }
