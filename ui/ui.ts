@@ -46,8 +46,20 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
   try { d = JSON.parse(said) } catch { if (r.ok && said) throw failure("Something went wrong", 502) }   // not from Mizly, but from what stands in between
   if (!r.ok) throw failure(d?.error || d?.message || "Something went wrong", r.status)
   notOurs(d)
+  if (body && !/^\/api\/(prefs|play|opened|renew|devices|cast|room|downloads|signing)\b/.test(path)) outOfDate()
   return d
 }
+/** What the servers said a moment ago, so a page they come back to is there at once. All of it goes as soon as somebody watches or changes something. */
+const lately = new Map<string, {at: number, answer: Promise<unknown>}>()
+function soon<T>(path: string, most = 12e4) {
+  const had = lately.get(path)
+  if (had && Date.now() - had.at < most) return had.answer as Promise<T>
+  const answer = api<T>(path)
+  if (lately.size > 300) lately.clear()
+  lately.set(path, {at: Date.now(), answer}); answer.catch(() => { if (lately.get(path)?.answer === answer) lately.delete(path) })
+  return answer
+}
+function outOfDate() { lately.clear(); copies.clear() }
 
 // ---------- pieces
 const ICONS = {remote: "M9 2.5h6A2.5 2.5 0 0 1 17.5 5v14a2.5 2.5 0 0 1-2.5 2.5H9A2.5 2.5 0 0 1 6.5 19V5A2.5 2.5 0 0 1 9 2.5zM12 9.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2zM10.3 13.5h.01M13.7 13.5h.01M10.3 17h.01M13.7 17h.01",
@@ -243,7 +255,7 @@ function hero(i: Item, ...kids: Kid[]) {
 function featured(items: Card[], first?: Item) {
   type Loaded = Promise<[Item, HTMLImageElement | undefined] | null>
   const loaded = new Map<number, Loaded>(), many = items.length > 1
-  const load = (n: number): Loaded => loaded.get(n) ?? loaded.set(n, getItem(items[n].server, items[n].id).then(async (i): Loaded => [i, await scene(i)]).catch(() => null)).get(n)!
+  const load = (n: number): Loaded => loaded.get(n) ?? loaded.set(n, soonItem(items[n].server, items[n].id, items[n].kind).then(async (i): Loaded => [i, await scene(i)]).catch(() => null)).get(n)!
   if (first?.id === items[0].id && first.server === items[0].server) loaded.set(0, scene(first).then((img): [Item, HTMLImageElement | undefined] => [first, img]))
   const stage = el("div", {className: "stage"}), dots: HTMLButtonElement[] = items.map((i, n) => el("button", {ariaLabel: `Show ${i.title}`, onclick: () => go(n)}))
   let at = 0, turn = 0, timer: number | undefined, moving = many && !calm.matches && prefs.featured !== false
@@ -493,7 +505,8 @@ async function askHome() {
 const isOn = ({server}: {server: string}) => !prefs.off?.includes(server)
 const libraryLink = (l: Library) => `#/lib/${l.server}/${encodeURIComponent(l.id)}/${l.kind}`
 /** The kind, where it's known, lets a show's episodes come sooner. */
-const getItem = (server: string, id: string, kind?: string) => api<Item>("/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}))
+const itemAt = (server: string, id: string, kind?: string) => "/api/item?" + new URLSearchParams({server, id, ...(kind && {kind})}), getItem = (server: string, id: string, kind?: string) => api<Item>(itemAt(server, id, kind))
+const soonItem = (server: string, id: string, kind?: string, most?: number) => soon<Item>(itemAt(server, id, kind), most)   // for what starts to play, only from seconds ago: it has to know where they stopped
 // The home page as this person last saw it. It opens at once, while the servers are asked for a new one.
 type Kept = {user: string, page: Home, top?: Item}
 const forgetHome = () => { home = loading = null; picturesOf = ""; store.set("home", "") }
@@ -664,7 +677,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     // The letters down the side start the list again from there. An older app knows neither those nor how many titles there are.
     const count = el("span", {className: "many"}), letters = el("nav", {className: "letters", ariaLabel: "Letters", hidden: true}, ..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => el("button", {type: "button", onclick: () => { look.from = l === "#" ? "" : l; again(); scrollTo(0, 0) }}, l)))
     const tally = async () => {
-      const all = await Promise.all(mine.map(l => api<{count: number}>("/api/count?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind, ...(look.genre && {genre: look.genre}), ...(look.unseen && {unseen: ""})})).then(d => d.count, () => 0)))
+      const all = await Promise.all(mine.map(l => soon<{count: number}>("/api/count?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind, ...(look.genre && {genre: look.genre}), ...(look.unseen && {unseen: ""})})).then(d => d.count, () => 0)))
       count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean)
       for (const b of letters.children) b.toggleAttribute("aria-current", b.textContent === (look.from || "#"))
     }
@@ -714,7 +727,8 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
   },
   // What the poster already told shows at once, and the rest comes when the server has answered.
   async item(server, id, season) {
-    const c = clicked, real = titlePage(server, id, season, c?.id === id ? c.kind : undefined)
+    const c = clicked; if (c?.server === server && c.id === id) getReady(c)
+    const real = titlePage(server, id, season, c?.id === id ? c.kind : undefined)
     clicked = null; real.catch(() => {})
     const soon = c?.server === server && c.id === id ? await Promise.race([real, new Promise<null>(ok => setTimeout(ok, 600, null))]) : await real
     if (soon || !c) return soon ?? undefined
@@ -1240,7 +1254,7 @@ async function route() {
     history.replaceState(null, "", want ? "/#/" + want.page : "/#/connect/plex/" + encodeURIComponent(plex))
   }
   const mine = ++visit, [name = "", ...args] = location.hash.slice(2).split("/").map(decodeURIComponent)
-  leaveRoom(); if (!mini) closePlayer(); copies.clear()
+  leaveRoom(); if (!mini) closePlayer(); if (copies.size > 100) copies.clear()
   for (const box of document.querySelectorAll("dialog")) { box.onclose = null; box.remove() }
   if (PUBLIC.includes(name)) return pages[name](...args)
   // The old page stays until the new one is ready; only a very slow one says so.

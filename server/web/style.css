@@ -185,7 +185,9 @@ body:not(.in){display:grid;place-items:center}body:not(.in) main{padding:1.5rem;
  .tools #mute{display:inline-flex}.pop{margin:auto 28px 118px auto;width:22rem;max-height:min(70vh,34rem)}
 }
 @media(min-width:1200px){.tools #volume{display:block}}
-@media(min-width:1280px){.tools span{display:block}}
+/* Too narrow for the big buttons to be in the middle, and the small ones never lie on them. */
+@media(min-width:1000px) and (max-width:1399px){.under{grid-template-columns:minmax(0,1fr) auto max-content}}
+@media(min-width:1800px){.tools span{display:block}}   /* where every word fits: pieces of them say less than the pictures alone */
 @media(max-height:480px){.mid{gap:1.2rem}#people{min-height:0}.words{min-height:88vh}}
 [data-motion=none] *,[data-motion=none] ::before,[data-motion=none] ::after{animation-duration:.01ms!important;transition-duration:.01ms!important}[data-motion=none] .busy-ring{animation-duration:2s!important}[data-motion=less] .card .art img{scale:none!important}[data-motion=less] .card .art{scale:none!important}[data-motion=less] :is(dialog[open],.saver .still){animation-name:appear!important}[data-tv] .card .art{transition:scale .18s}
 /* ---- on a TV: seen from the sofa, steered with arrows */
@@ -420,3 +422,6 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 @media(min-width:700px){.group input.set[type=text]{font-size:.95rem}}
 /* The menu on top in a small window or on a phone held sideways: between Mizly's name and the search button, and the poster size is in Settings. */
 @media(min-width:700px) and (max-width:999px){[data-nav=top]:not([data-tv]) #side{justify-content:safe center;gap:2px;padding:0 11.6rem 0 9rem}[data-nav=top]:not([data-tv]) #side a:not([href="#/search"]){padding:0 .8rem}[data-nav=top] .named-on-top input[type=range]{display:none}}
+/* A title in a small window or on a tablet held upright begins below the search field. */
+@media(min-width:700px) and (max-width:899px){:root:not([data-tv],[data-nav=top]) body[data-page=item] .hero .words{padding-top:6.2rem}.labels .labelled{width:84px}}
+@media(min-width:700px) and (max-width:783px){[data-nav=top]:not([data-tv]) #side a:not([href="#/search"]){padding:0 .5rem;font-size:.92rem}}

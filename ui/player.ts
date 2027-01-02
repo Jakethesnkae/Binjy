@@ -81,7 +81,7 @@ async function tell() {
 function forget(p?: Play | null, at?: Where) {
   if (!p) return
   const told = p.told && at && tellPlex(p, "stopped", at)
-  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told, from: p.way})}).catch(() => {})])
+  return Promise.all([told, fetch("/api/stop/" + p.play, {method: "POST", keepalive: true, headers: {"Content-Type": "application/json"}, body: JSON.stringify({...at, told: p.told, from: p.way})}).catch(() => {})]).then(outOfDate)   // now that the server knows
 }
 
 /** Asks Plex for the film, before opening it. Gives false if Plex refuses. */
@@ -230,7 +230,7 @@ function closePlayer(another?: boolean) {
   session++
   document.querySelector<HTMLDialogElement>("dialog.pop")?.close()
   const {at, length} = place()
-  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}) }
+  if (play && watching && length) { news.set(watching.item.id, at > length * .9 ? {seen: true, percent: 0} : {percent: Math.round(at / length * 100)}); onWatched?.(watching.item.id, at > length * .9 ? 0 : at); tellOthers(watching.item, {at, length, paused: true}); outOfDate() }
   if (!another) gaveUp.clear()
   unload(); unprepare()
   if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
