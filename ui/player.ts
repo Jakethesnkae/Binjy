@@ -108,6 +108,7 @@ function take(source: Source) {
 
 // ---------- player
 let trailer = false, hls: Hls | null = null, play: Play | null = null, pinger: number | undefined, session = 0, watching: {item: Item, source: Source} | null = null, drawing: {stop(): void, pen?: Pen, again?(): void} | null = null, pressed = 0
+let behind: HTMLElement | null = null
 async function openPlayer(title: string, source: Source, start = 0, item?: Item) {
   const answer = take(source)
   staySmall ? staySmall = false : grow()
@@ -123,6 +124,9 @@ async function openPlayer(title: string, source: Source, start = 0, item?: Item)
     if (prefs.sleep && sleepAt === null) sleepAt = Date.now() + prefs.sleep * 6e4
   }
   if (box.hidden && !mini && OWN && APP && !TV && prefs.sideways !== false && innerWidth < innerHeight) void box.requestFullscreen().catch(() => {})   // the phone turns by itself
+  // The button that was pressed stays behind the film. With the keyboard still on it, a space would start the film over instead of pausing it.
+  const held = document.activeElement as HTMLElement
+  if (!mini && held !== document.body && !box.contains(held)) { behind = held; held.blur() }
   passing?.skipTransition(); box.hidden = false; box.classList.add("busy"); wake(); if (!mini) document.body.classList.add("watching"); $("what").textContent = title; $("name").textContent = item?.kind === "movie" ? item.title : title; $("people").textContent = ""
   tellSystem(); dressSkips(); $("facts").replaceChildren(...[item?.year, item?.rated].filter(Boolean).map(t => el("span", {}, String(t)))); dressBar()
   $("shrink").hidden = !mayShrink(); $("share").hidden = !room; $("seats").hidden = !room
@@ -231,6 +235,7 @@ function closePlayer(another?: boolean) {
   unload(); unprepare()
   if (!another) { grow(); queue = []; together_ = ""; leading = false; speed = video.defaultPlaybackRate = 1 }
   box.hidden = true; document.body.classList.remove("watching"); coming = null; if (!another) tellSystem(); if (!another && document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  if (!another) { if (behind?.isConnected && document.activeElement === document.body) behind.focus({preventScroll: true}); behind = null }
 }
 
 // ---------- subtitles, drawn over the video with their own fonts and positions
@@ -757,7 +762,7 @@ addEventListener("keydown", e => {
   if (box.hidden || topSheet() || e.ctrlKey || e.metaKey || e.altKey || e.target === seek || e.target === volume && WAYS[e.key]) return
   const own = (Object.keys(SHORTCUTS) as Shortcut[]).find(k => presses(k, e.key)), always: Record<string, () => unknown> = {MediaPlayPause: toggle, MediaRewind: goBack, MediaFastForward: goAhead, Escape: () => { if (!document.fullscreenElement) $("close").click() }}
   if (KEYS && prefs.arrows && WAYS[e.key]) { e.preventDefault(); wake(); return steer(WAYS[e.key]) }
-  if (e.key === " " && (e.target as Element).tagName === "BUTTON") return   // that presses the button
+  if (e.key === " " && (e.target as Element).closest("#player button")) return   // that presses the button
   const act = always[e.key] ?? (own && SHORTCUTS[own].act)
   if (act) { e.preventDefault(); act(); wake() }
 })

@@ -45,7 +45,7 @@ try:
         page.wait_for_selector('section .row .card');page.click('section .row .card >> nth=0');page.wait_for_selector('.labels')
         ok('ratings',re.sub(r'\s+',' ',page.inner_text('.scores'))=='7.9 Viewers 91% Critics',page.inner_text('.scores'));picture('title')
         # Pictures while skipping
-        page.click('.hero .main');until('plays',lambda:js('video.currentTime>.5'));until('knows its pictures',lambda:js('!!strip'))
+        page.click('.hero .main');until('plays',lambda:js('video.currentTime>.5'));page.keyboard.press(' ');page.wait_for_timeout(400);ok('a space pauses it, and doesn\'t start it over',js('video.paused&&video.currentTime>.4'),js('video.currentTime'));page.keyboard.press(' ');until('and on again',lambda:js('!video.paused'));until('knows its pictures',lambda:js('!!strip'))
         box=page.locator('#seek').bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2)
         until('a picture under the pointer',lambda:js("$('peek').firstElementChild.style.backgroundImage.includes('blob:')"))
         # Near 60 of 120 s, that's picture 30: in the second image, the second row on the left
