@@ -20,6 +20,20 @@ main.addEventListener("pointerover", e => {
   if (a && !TV) dressPoster(a)
   if (i) pointed = setTimeout(() => getReady(i), 100)
 })
+// And how it will play, while they point at the Play button on it.
+main.addEventListener("pointerover", e => {
+  const go = (e.target as Element).closest(".go-now"), i = go && cardOf.get(go.closest(".card")!)
+  if (i && $("player").hidden) soonItem(i.server, i.id, i.kind, 15e3).then(x => { if (go.matches(":hover")) prepare({server: x.server, id: x.id, ...usualTracks(x)}, early(x.resume)) }, () => {})
+})
+// What's in the menu is asked for while somebody is on their way to it.
+const onTheWay = (e: Event) => {
+  const [, name, server, id] = (e.target as Element).closest<HTMLAnchorElement>("a")?.hash.split("/") ?? []
+  if (name === "watchlist") soon("/api/watchlist").catch(() => {})
+  if (name !== "lib" || !home) return
+  const all = myLibraries(), lib = all.find(l => l.server === server && l.id === decodeURIComponent(id ?? "")) ?? all[0], mine = lib && sameName(all).find(g => g.includes(lib))
+  if (mine) { genresOf(mine).catch(() => {}); readLibraries(mine, looks.get(lib.kind + " " + libraryName(lib)) ?? {sort: "", genre: "", unseen: false}).read().catch(() => {}) }
+}
+for (const how of ["pointerover", "pointerdown", "focusin"]) $("side").addEventListener(how, onTheWay)
 if (TV) document.addEventListener("focusin", e => {   // the rows above theirs make room
   if (!front.isConnected) return
   const here = (e.target as Element).closest("main > section")
