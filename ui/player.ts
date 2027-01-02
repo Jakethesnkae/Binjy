@@ -344,7 +344,7 @@ function upcoming() {
 /** The same languages as in this one, also when they were chosen by hand. */
 function sourceOf(next: Item): Source {
   const {item, source} = watching!
-  return {server: next.server, id: next.id, ...(next.kind !== "episode" || item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs)})}
+  return {server: next.server, id: next.id, ...(next.kind !== "episode" || item.poster !== next.poster ? usualTracks(next) : {audio: like(item.audio, source.audio, next.audio), sub: like(item.subs, source.sub, next.subs), second: like(item.subs, source.second, next.subs), ...(next.version && {file: next.version})})}
 }
 const playThis = (next: Item) => { staySmall = mini; return openPlayer(titleOf(next), sourceOf(next), 0, next).catch(playerFail) }
 /** Near the end the next one is looked up and settled, so it starts at once. */

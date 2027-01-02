@@ -114,10 +114,17 @@ function titleTools(i: Item, ...first: Node[]) {
   dress(); stars()
   return {row: el("div", {className: "labels"}, ...first, ...trailerTool(i), ...(i.kind === "show" ? followTool(i) : keepTool(i)), ...saveTool(i), ...(i.rating === undefined ? [] : [rated]), seen, labelled("dots", "More", () => titleMenu(i, {whole: i}))), dress}
 }
+/** The files of a title, when there's more than one to choose from. */
+function files(i: Item) {
+  const all = i.versions ?? [], now = i.version ?? all[0]?.id
+  if (all.length < 2) return
+  const says = all.map(v => [v.name, !v.name?.includes("" + v.height) && sharpness(v.width, v.height), v.kbps && `${Math.max(1, Math.round(v.kbps / 1000))} Mbps`].filter(Boolean).join("  "))
+  return el("select", {ariaLabel: "Video", onchange: e => chooseFile(i, e.target.value)}, ...all.map((v, n) => el("option", {value: v.id, selected: v.id === now}, says[n])))
+}
 /** What it looks and sounds like. The soundtrack and the subtitles can be chosen when there is a choice. */
 function specs(i: Item, audio: HTMLSelectElement, sub: HTMLSelectElement) {
   const row = (name: string, value: Node | string) => value ? [el("label", {className: name.toLowerCase()}, el("span", {}, name), value)] : []
-  return el("div", {className: "specs"}, ...row("Video", videoOf(i) && el("b", {}, videoOf(i))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
+  return el("div", {className: "specs"}, ...row("Video", files(i) ?? (videoOf(i) && el("b", {}, videoOf(i)))), ...row("Audio", i.audio.length > 1 ? audio : i.audio.length ? el("b", {}, i.audio[0].label) : ""), ...row("Subtitles", i.subs.length ? sub : el("b", {}, "None")))
 }
 /** Directors first, then writers, then who is in it. */
 const CREW = ["Director", "Writer"]

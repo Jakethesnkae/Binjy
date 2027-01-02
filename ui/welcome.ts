@@ -18,7 +18,7 @@ const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
   set("nav", menuOnTop() && "top"); set("navLook", prefs.navLook); set("side", sideNow()); set("navNames", prefs.navNames === false && "off")
-  set("names", prefs.names === false && "off"); set("scene", prefs.scene)
+  set("names", prefs.names === false && "off"); set("spoilers", prefs.spoilers && "hide"); set("scene", prefs.scene)
   document.documentElement.style.fontSize = size_("text") ? usualText * size_("text")! / 100 + "px" : ""
   drawSide()
 }
@@ -76,6 +76,7 @@ const rowChoices = () => ordered(() => ownRows(home?.rows ?? [], true).map(({tit
 const textChoice = () => option("Text size", "Doesn't change subtitles", el("select", {className: "set", onchange: e => setPref(sized("text"), +e.target.value)}, ...([[90, "Smaller"], [100, "Normal"], [110, "Larger"], [120, "Largest"]] as const).map(([value, text]) => el("option", {value, selected: (size_("text") ?? 100) === value}, text))))
 const namesChoice = () => option("Titles under posters", "", flip("names", true)), labelsChoice = () => option("Quality on posters", "Such as 4K, in the corner", flip("labels", true))
 const titleChoices = () => group(textChoice(), namesChoice(), labelsChoice(),
+  option("Hide spoilers", "Pictures and descriptions of episodes you haven't watched", flip("spoilers")),
   option("Title page background", "", el("select", {className: "set", onchange: e => setPref("scene", e.target.value || undefined)}, ...[["", "Large"], ["soft", "Soft"], ["none", "None"]].map(([value, text]) => el("option", {value, selected: (prefs.scene ?? "") === value}, text)))))
 SETTINGS.titles = async () => { const look = lookAlike(await ownTitles(), "title"); return () => show(bar("Titles and text", "#/settings/appearance"), el("div", {className: "yours"}, look, titleChoices())) }
 SETTINGS.buttons = async () => { const look = lookAlike(await ownTitles()); return () => show(bar("Menu", "#/settings/appearance"), el("div", {className: "yours"}, look, el("div", {}, menuChoices(), el("h2", {}, "Buttons"), menuButtons()))) }
