@@ -281,16 +281,14 @@ try:
         page.click('#side a:has-text("Surprise me")');until('a surprise',lambda:js("location.hash.startsWith('#/item/')") and page.locator('.hero h1').count()==1);js("usePrefs({welcomed:true}),0");page.goto(base+'/#/settings/themes');page.wait_for_selector('.themes');ok('and back as it was',page.locator('#side a:has-text("Surprise me")').count()==0 and page.locator('#side a:has-text("Movies")').count()==1)
         page.fill('main form input','#ffffff,#000000');page.click('main form button');until('a code of your own, made readable',lambda:js("prefs.theme==='#ffffff,#000000'&&light(themeOf(prefs.theme).ground)<.036&&light(themeOf(prefs.theme).main)>.2"));page.click('.themes button:has-text("Charcoal")');page.wait_for_timeout(600)
         # Searching by a name, what was searched before, and taking something back
-        js("store.set('searched',''),0");page.goto(base+'/#/search/Ann%20Lee');page.wait_for_selector('#found h2, main h2');ok('a name finds what they are in',js("[...main.querySelectorAll('h2')].some(h=>h.textContent==='With Ann Lee')") and page.locator('main .grid a:has-text("Harbor Lights")').count()>0 and 'Nothing found' not in page.inner_text('main'),page.inner_text('main')[:200])
+        js("store.set('searched',''),0");page.goto(base+'/#/search/Ann%20Lee');until('a name finds what they are in',lambda:js("[...main.querySelectorAll('h2')].some(h=>h.textContent==='With Ann Lee')") and page.locator('main .grid a:has-text("Harbor Lights")').count()>0 and 'Nothing found' not in page.inner_text('main'))
         page.goto(base+'/#/search/harbor');page.locator('main .grid a:has-text("Harbor Lights")').first.click(position={'x':20,'y':60});page.wait_for_selector('.hero h1');page.goto(base+'/#/search');page.wait_for_selector('.recent button:has-text("harbor")');picture('searched');page.click('.recent button:has-text("harbor")');until('a search from before',lambda:page.locator('main .grid a:has-text("Harbor Lights")').count()>0)
         page.goto(base+'/#/search');page.click('.recent button:has-text("Clear")');until('and gone',lambda:page.locator('.recent').count()==0)
         deeds=[];hear=lambda r:deeds.append(r.request.post_data_json) or r.fulfill(json={});page.goto(base+'/#/');page.wait_for_selector('section .row .card');page.route('**/api/mark',hear)
         js("marked(home.rows[0].items[0],'watched').then(()=>0)");page.wait_for_selector('.toast button');picture('undo');page.click('.toast button');until('it is taken back',lambda:len(deeds)>=2 and deeds[0]!=deeds[-1] and page.locator('.toast').count()==0);page.unroute('**/api/mark')
         # A title with two files: a screen that can't show 4K gets the other one, and somebody can choose
-        def two(r):
-            d=r.fetch().json();at='file=' in r.request.url and r.request.url.split('file=')[1].split('&')[0]
-            if d.get('kind')=='movie':d['versions']=[{'id':'0','width':3840,'height':2160,'kbps':50000},{'id':'1','name':'Extended','width':1920,'height':1080,'kbps':8000}];d.update({'version':'1'} if at=='1' else {})
-            r.fulfill(json=d)
+        js("outOfDate(),0");whole=js("(async()=>{const i=home.rows.flatMap(r=>r.items).find(i=>i.title==='Harbor Lights');return api(itemAt(i.server,i.id))})()")
+        whole['versions']=[{'id':'0','width':3840,'height':2160,'kbps':50000},{'id':'1','name':'Extended','width':1920,'height':1080,'kbps':8000}];two=lambda r:r.fulfill(json={**whole,**({'version':'1'} if 'file=1' in r.request.url else {})})
         page.route('**/api/item?*',two);film="location.hash=itemLink(home.rows.flatMap(r=>r.items).find(i=>i.title==='Harbor Lights')),0"
         js("outOfDate(),0");js(film);page.wait_for_selector('.specs .video select');ok('the file that fits this screen',page.input_value('.specs .video select')=='1',page.inner_text('.specs'));picture('versions')
         ok('and when it would end',page.inner_text('.hero .ends').startswith('Ends '),page.inner_text('.hero .acts'))
