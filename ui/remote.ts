@@ -16,7 +16,8 @@ function appBack() {
 // Where the arrows start on a page: its first field, or its main button.
 const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility() && !(document.body.dataset.page === "connect" && n.closest(".titlebar") && main.querySelector(".group a")))   // one that's there but hidden can't have the remote
 const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
-const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) starts()?.focus() }
+let lately_: HTMLElement | null = null   // where they were on this page
+const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) (lately_?.isConnected && lately_.checkVisibility() ? lately_ : starts())?.focus() }
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
@@ -51,6 +52,8 @@ if (TV) {
   let pressed: HTMLElement | null = null
   addEventListener("keyup", e => { if (e.key === "Enter") { pressed?.click(); pressed = null } }, true)
   new MutationObserver(land).observe(main, {childList: true})
+  main.addEventListener("focusin", e => { lately_ = e.target as HTMLElement })
+  document.addEventListener("focusout", () => setTimeout(land, 300))   // what they were on went away, such as a button in a message: the remote is never nowhere
   addEventListener("keydown", e => {
     const at = e.target as HTMLInputElement, way = WAYS[e.key] as Way | undefined, done = () => { e.preventDefault(); e.stopImmediatePropagation() }
     if (!box.hidden) {
