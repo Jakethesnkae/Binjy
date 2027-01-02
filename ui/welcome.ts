@@ -43,11 +43,11 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
       player: () => [...back, ...(prefs.pauseText ? [el("p", {}, el("i"), el("i"))] : []), el("div", {className: "line"}), el("div", {className: "acts"}, icon("play"), name)],
     }[view]()
     n.dataset.view = view; n.dataset.shape = store.get("borderless") ?? "on"
-    n.replaceChildren(...(view === "player" ? [] : [el("div", {className: "rail " + $("side").className}, ...[...$("side").children].map(a => el("span", {className: a.className}, ...a.cloneNode(true).childNodes)))]), el("div", {className: "page" + (view === "library" || view === "home" && !big ? " only-rows" : "")}, ...page))
+    n.replaceChildren(...(view === "player" ? [] : [el("div", {translate: false, className: "rail " + $("side").className}, ...[...$("side").children].map(a => el("span", {className: a.className}, ...a.cloneNode(true).childNodes)))]), el("div", {className: "page" + (view === "library" || view === "home" && !big ? " only-rows" : "")}, ...page))
     for (const b of tabs.children) b.ariaPressed = String((b as HTMLElement).dataset.view === view)
   }
   const tabs = el("div", {className: "tabs", ariaLabel: "Preview"}, ...(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map(v => { const b = el("button", {type: "button", onclick: () => { view = v; draw() }}, VIEWS[v]); b.dataset.view = v; return b }))
-  const liked = () => { if (n.isConnected) draw(); else removeEventListener("liked", liked) }
+  const liked = () => { if (n.isConnected) setTimeout(draw); else removeEventListener("liked", liked) }   // after the menu got its own language
   draw(); setTimeout(() => addEventListener("liked", liked)); n.inert = true; n.ariaHidden = "true"
   return Object.assign(el("div", {className: "look"}, n, tabs), {turn(to: keyof typeof VIEWS) { view = to; draw() }})
 }

@@ -425,3 +425,7 @@ main:has(>.front) .card b{margin-top:.5rem;font-size:.82rem;-webkit-line-clamp:1
 /* A title in a small window or on a tablet held upright begins below the search field. */
 @media(min-width:700px) and (max-width:899px){:root:not([data-tv],[data-nav=top]) body[data-page=item] .hero .words{padding-top:6.2rem}.labels .labelled{width:84px}}
 @media(min-width:700px) and (max-width:783px){[data-nav=top]:not([data-tv]) #side a:not([href="#/search"]){padding:0 .5rem;font-size:.92rem}}
+:where(.form,.group,.yours){grid-template-columns:minmax(0,1fr)}   /* a long word or choice never makes the page wider than the screen */
+@media(max-width:699px){main :is(.form,.acts)>:is(button,a){max-width:100%;padding-block:.5rem;white-space:normal;text-align:center}#side a{font-size:min(.68rem,3.1vw);white-space:nowrap}}
+@media(min-width:700px) and (max-width:999px){[data-nav=top]:not([data-tv]) #side{padding:0 194px 0 150px}[data-nav=top]:not([data-tv]) #side a:not([href="#/search"]){padding:0 min(.8rem,1.1vw);font-size:min(.98rem,1.75vw)}}
+@media(min-width:1000px){[data-nav=top]:not([data-tv]) .named-on-top+.strips{padding-right:9.5rem}}
