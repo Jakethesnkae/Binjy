@@ -40,9 +40,12 @@ function wearWarm() {
   if (on) { root.style.setProperty("--warm", WARMTHS[prefs.warmth ?? 2][1]); root.dataset.warm = "" } else delete root.dataset.warm
 }
 setInterval(wearWarm, 60000)
-const warmOptions = () => [
-  option("Blue light filter", OWN ? "Warmer colors in the evening. Video in this app isn't changed" : "Warmer colors in the evening, also over video", el("select", {className: "set", onchange: e => { setPref("warm", e.target.value) }}, ...WARM_WHEN.map(([value, text]) => el("option", {value, selected: (prefs.warm ?? "") === value}, text)))),
-  option("Warmth", "", el("select", {className: "set", onchange: e => { setPref("warmth", +e.target.value) }}, ...Object.entries(WARMTHS).map(([value, [text]]) => el("option", {value, selected: (prefs.warmth ?? 2) === +value}, text))))]
+function warmOptions() {
+  const pick = <T,>(now: T, choices: [T, string][], chose: (value: string) => void) => el("select", {className: "set", onchange: e => chose(e.target.value)}, ...choices.map(([value, text]) => el("option", {value: String(value), selected: value === now}, text)))
+  const how = option("Warmth", "", pick(prefs.warmth ?? 2, Object.entries(WARMTHS).map(([value, [text]]): [number, string] => [+value, text]), v => setPref("warmth", +v)))
+  how.hidden = !prefs.warm
+  return [option("Blue light filter", OWN ? "Warmer colors in the evening. Video in this app isn't changed" : "Warmer colors in the evening, also over video", pick<string>(prefs.warm ?? "", WARM_WHEN, v => { setPref("warm", v); how.hidden = !v })), how]
+}
 // ---------- styles
 const STYLES: Record<string, string> = {soft: "Soft", sharp: "Sharp", bubble: "Bubble", glass: "Glass", lines: "Lines"}
 const wearStyle = () => { const s = prefs.style; s && s !== "soft" && Object.hasOwn(STYLES, s) ? document.documentElement.dataset.style = s : delete document.documentElement.dataset.style }

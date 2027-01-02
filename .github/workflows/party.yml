@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Side by side, because one after the other took a quarter of an hour.
-    strategy: {fail-fast: false, matrix: {part: [pages, party, program]}}
+    strategy: {fail-fast: false, matrix: {part: [pages, firefox, party, program]}}
     name: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v7
@@ -30,6 +30,12 @@ jobs:
         run: pip install -q playwright==1.63.0 websockets==17.4 opencv-python-headless
       - if: matrix.part == 'pages'
         run: python3 test/extras.py
+      # Firefox needs a sound card, if only a made-up one, for what Mizly does with sound.
+      - if: matrix.part == 'firefox'
+        run: |
+          sudo apt-get install -qy --no-install-recommends pulseaudio >/dev/null && pulseaudio --start --exit-idle-time=-1 --load=module-null-sink
+          python3 -m playwright install --with-deps firefox >/dev/null
+          BROWSER=firefox python3 test/extras.py
       - if: matrix.part == 'party'
         run: |
           go install github.com/edde746/openwatchparty/relay/cmd/owp-relay@9ec02e12d69c469253d316e904339cc09f803e96
