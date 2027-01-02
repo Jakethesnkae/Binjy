@@ -1190,7 +1190,11 @@ function mark() {
 }
 let visit = 0, opened = false
 /** The next picture of the same page comes through the one that's there, instead of taking its place at once. */
-const gently = (paint: () => unknown) => { if (!("startViewTransition" in document) || calm.matches || mini || document.hidden) return void paint(); document.documentElement.dataset.way = ""; document.startViewTransition(() => { paint() }).ready.catch(() => {}) }
+const gently = (paint: () => unknown) => { if (!("startViewTransition" in document) || calm.matches || mini || document.hidden) return void paint(); document.documentElement.dataset.way = ""; turnPage(paint) }
+let passing: {skipTransition(): void} | null = null
+const turnPage = (paint: () => unknown) => { const t = passing = document.startViewTransition(() => { paint() }); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (passing === t) passing = null }) }
+// What opens on top of the page while that changes would lie below the menu until it has changed.
+addEventListener("beforetoggle", () => passing?.skipTransition(), true)
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
 async function lookForNewer() {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))
@@ -1245,7 +1249,7 @@ async function route() {
       if (alone() && !opened) { opened = true; lookForNewer() }
     }
     document.documentElement.dataset.way = prefs.motion === "less" ? "" : name === "item" && !back ? "in" : back && document.body.dataset.page === "item" ? "back" : ""   // on a phone a title slides over the page it came from
-    "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? document.startViewTransition(paint).ready.catch(() => {}) : paint()   // somebody quick already opened the next page
+    "startViewTransition" in document && !calm.matches && !mini && drawn++ && main.scrollHeight < innerHeight * 12 ? turnPage(paint) : paint()   // somebody quick already opened the next page
   } catch (e) { if (mine === visit) fail(e) } finally { clearTimeout(slow) }
 }
 
