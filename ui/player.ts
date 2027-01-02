@@ -433,6 +433,7 @@ const volume = $("volume") as HTMLInputElement
 const wake = () => {
   const was = box.classList.contains("quiet")
   box.classList.remove("quiet"); clearTimeout(hiding); if (was) draw()
+  box.classList.toggle("asked", !!box.querySelector(":scope > .pop[open]"))   // as a class, because :has() for this made every change anywhere redo the whole page
   hiding = setTimeout(() => { if (!video.paused && !dragging && !topSheet()) box.classList.add("quiet") }, 3000)
 }
 // In a room these go to the room, and everyone's player follows it.

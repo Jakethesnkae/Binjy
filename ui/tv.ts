@@ -9,7 +9,7 @@ function tellAbout(i: Card) {
     const item = await soonItem(i.server, i.id, i.kind).catch(() => null), img = item && await scene(item)
     if (!item || at !== frontFor) return
     const now = el("div", {}, ...(img ? [img] : []), words(item)), before = [...front.children]
-    front.append(now); tint(img || undefined); setTimeout(() => { for (const old of before) old.remove() }, 500)
+    front.append(now); tint(img || undefined, true); setTimeout(() => { for (const old of before) old.remove() }, 500)
   }, 200)
 }
 // With a mouse, a title is asked for while somebody points at its poster, so it's often there before the click.
@@ -19,6 +19,11 @@ main.addEventListener("pointerover", e => {
   const a = e.pointerType === "mouse" ? posterAt(e) : null, i = a && cardOf.get(a)
   if (a && !TV) dressPoster(a)
   if (i) pointed = setTimeout(() => getReady(i), 100)
+})
+if (TV) document.addEventListener("focusin", e => {   // the rows above theirs make room
+  if (!front.isConnected) return
+  const here = (e.target as Element).closest("main > section")
+  for (const s of main.querySelectorAll(":scope > section:not(.front)")) s.classList.toggle("past", !!here && !!(s.compareDocumentPosition(here) & Node.DOCUMENT_POSITION_FOLLOWING))
 })
 if (TV) main.addEventListener("focusin", e => { const i = cardOf.get(e.target as Element); if (i && front.isConnected) tellAbout(i) })
 /** Brings a row below that half, and the poster in it to the left. */

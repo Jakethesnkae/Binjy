@@ -5,7 +5,12 @@ type Kid = Node | string
 type Props<T> = {[P in keyof T]?: P extends "style" | "autocomplete" ? string : NonNullable<T[P]> extends (this: any, e: infer E extends Event) => any ? ((e: E & {target: T}) => unknown) | null
   : T[P] extends string ? T[P] | number : T[P]}
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<HTMLElementTagNameMap[K]> = {}, ...kids: Kid[]) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n }
-const show = (...kids: Kid[]) => main.replaceChildren(...kids)
+const show = (...kids: Kid[]) => {
+  // As classes, because a rule with :has() about the whole page is worked out again with every press of a remote.
+  const told = kids.some(k => k instanceof Element && k.className === "front")
+  main.classList.toggle("told", told); document.body.classList.toggle("telling", told); main.classList.remove("sided")
+  main.replaceChildren(...kids)
+}
 const store = {get(k: string) { try { return localStorage.getItem(k) } catch { return null } }, set(k: string, v: string) { try { localStorage.setItem(k, v) } catch {} }}
 
 // The Android app adds its name to the browser's, and on a TV also that. It handles mizly: links itself.
@@ -220,7 +225,7 @@ function lookHere(errors: Problem[]) {
 const clock = (s: number) => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "").replace(/^0(\d:\d\d:)/, "$1")
 
 // The whole interface takes its color from the artwork in view: the glow, the progress bars, what's selected.
-function tint(img?: HTMLImageElement) {
+function tint(img?: HTMLImageElement, around = false) {   // around: only what's behind everything
   const root = document.documentElement.style
   if (!img || prefs.color === false) { for (const name of ["--glow", "--tint", "--art"]) root.removeProperty(name); return }
   try {
@@ -237,7 +242,7 @@ function tint(img?: HTMLImageElement) {
     const best = bins.reduce((a, b) => b[0] > a[0] ? b : a)
     if (best[0] < 6) { root.removeProperty("--glow"); root.removeProperty("--tint"); return }
     const hue = Math.round(best[1] / best[0]), vivid = Math.round(Math.min(.85, .35 + best[2] / best[0]) * 100)
-    root.setProperty("--glow", `hsl(${hue} ${vivid}% 32%)`); root.setProperty("--tint", `hsl(${hue} ${vivid}% 78%)`)
+    root.setProperty("--glow", `hsl(${hue} ${vivid}% 32%)`); if (!around) root.setProperty("--tint", `hsl(${hue} ${vivid}% 78%)`)
   } catch { tint() }
 }
 // The artwork behind a title, loaded: wide if there is one, otherwise the poster out of focus.
@@ -507,7 +512,7 @@ async function loadMe() {
   const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
     const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
     const shown = list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name)))
-    const {side} = document.documentElement.dataset, parts = !me!.kids && !!side; $("side").classList.toggle("parts", parts)
+    const {side} = document.documentElement.dataset, parts = !me!.kids && !!side; $("side").classList.toggle("parts", parts); document.body.classList.toggle("parted", parts)
     if (parts) $("side").replaceChildren(...inParts(shown, groups, side === "open"))
     else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
@@ -732,7 +737,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
     const count = el("span", {className: "many"}), letters = el("nav", {className: "letters", ariaLabel: "Letters", hidden: true}, ..."#ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(l => el("button", {type: "button", onclick: () => { look.from = l === "#" ? "" : l; again(); scrollTo(0, 0) }}, l)))
     const tally = async () => {
       const all = await Promise.all(mine.map(l => soon<{count: number}>("/api/count?" + new URLSearchParams({server: l.server, id: l.id, kind: l.kind, ...(look.genre && {genre: look.genre}), ...(look.unseen && {unseen: ""})})).then(d => d.count, () => 0)))
-      count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean)
+      count.textContent = mine.length === 1 && all[0] ? `${all[0].toLocaleString()} ${all[0] === 1 ? "title" : "titles"}` : ""; letters.hidden = !!look.sort || !all.some(Boolean); main.classList.toggle("lettered", !letters.hidden)
       for (const b of letters.children) b.toggleAttribute("aria-current", b.textContent === (look.from || "#"))
     }
     const again = () => { looks.set(key, look); books = readLibraries(mine, look); all.whole.classList.add("old"); none.hidden = more.hidden = true; load(true).catch(fail); void tally() }   // the ones from before stay until the new ones are there
@@ -808,7 +813,7 @@ const pages: Record<string, (...args: string[]) => Page | Promise<Page>> = {
       draw()
       const up = main.querySelector<HTMLAnchorElement>(".titlebar a")?.hash, here = [location.hash, up, "#/settings/general"]
       const side = el("nav", {className: "sections", ariaLabel: "Settings"}, el("h1", {}, "Settings"), ...lines), all = [...side.querySelectorAll("a")], now = here.map(h => all.find(a => a.hash === h)).find(a => a)
-      main.replaceChildren(side, el("div", {className: "section"}, ...main.childNodes))
+      main.classList.add("sided"); main.replaceChildren(side, el("div", {className: "section"}, ...main.childNodes))
       now?.setAttribute("aria-current", "page"); side.scrollTop = from; if (held) now?.focus({preventScroll: true})
     })
   },
@@ -1270,7 +1275,9 @@ function fail(e: unknown) {
 const frame = (on: boolean) => { document.body.className = on ? "in" : ""; $("side").hidden = !on; if (!on) tint(); document.querySelector(".roombar")?.remove(); if (on && hosting) document.body.append(el("a", {className: "roombar", href: roomLink(hosting)}, icon("people"), "Back to your room")) }
 const still_ = matchMedia("(prefers-reduced-motion: reduce)"), MOTIONS: [string, string][] = [["", "Automatic"], ["full", "Full"], ["less", "Less"], ["none", "None"]]
 /** Whether nothing should move: what they chose here, or else what they told their device. */
-const calm = {get matches() { return prefs.motion ? prefs.motion === "none" : still_.matches }}
+/** A TV with a gigabyte or less, such as the smaller Fire TV sticks. Without animations it answers the remote sooner. */
+const WEAK = TV && ((navigator as {deviceMemory?: number}).deviceMemory ?? 8) <= 1
+const calm = {get matches() { return prefs.motion ? prefs.motion === "none" : WEAK || still_.matches }}
 function wearMotion() { const d = document.documentElement.dataset, to = calm.matches ? "none" : prefs.motion === "less" ? "less" : ""; if (to) d.motion = to; else delete d.motion }
 still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
