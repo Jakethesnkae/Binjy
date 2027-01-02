@@ -53,7 +53,7 @@ async function api<T = unknown>(path: string, body?: object, signal?: AbortSigna
 const ICONS = {remote: "M9 2.5h6A2.5 2.5 0 0 1 17.5 5v14a2.5 2.5 0 0 1-2.5 2.5H9A2.5 2.5 0 0 1 6.5 19V5A2.5 2.5 0 0 1 9 2.5zM12 9.6a2.1 2.1 0 1 0 0-4.2 2.1 2.1 0 0 0 0 4.2zM10.3 13.5h.01M13.7 13.5h.01M10.3 17h.01M13.7 17h.01",
   spark: "M10.5 4.5c.7 4.2 2.3 5.8 6.5 6.5-4.2.7-5.8 2.3-6.5 6.5C9.8 13.300 8.200 11.700 4 11c4.200-.7 5.800-2.300 6.500-6.500zM18 3.500c.3 1.700.9 2.300 2.600 2.600-1.700.3-2.300.9-2.600 2.600-.3-1.700-.9-2.300-2.600-2.600 1.700-.3 2.300-.9 2.600-2.600zM17.500 16c.3 1.500.8 2 2.300 2.300-1.500.3-2 .8-2.300 2.300-.3-1.500-.8-2-2.300-2.300 1.500-.3 2-.8 2.300-2.300z",
   dice: "M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01", chat: "M6 5h12a2.5 2.5 0 0 1 2.5 2.5v6A2.5 2.5 0 0 1 18 16h-6l-4.5 3.5V16H6a2.5 2.5 0 0 1-2.5-2.5v-6A2.5 2.5 0 0 1 6 5zM8 9.5h8M8 12.5h5", download: "M12 4.5v10.5M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14", lock: "M7 10.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2zM8 10.5V8a4 4 0 0 1 8 0v2.5", calendar: "M6 5.5h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2zM4 10h16M8.5 3.5v4M15.5 3.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 16.5h.01M12 16.5h.01", wide: "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM8.5 9.8 6.3 12l2.2 2.2M15.5 9.8l2.2 2.2-2.2 2.2M6.3 12h11.4", bookmark: "M7 4.5h10a1 1 0 0 1 1 1v14l-6-4.5-6 4.5v-14a1 1 0 0 1 1-1z", star: "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z", unseen: "M12 3.8a8.2 8.2 0 1 0 0 16.4 8.2 8.2 0 0 0 0-16.4z", cast: "M4 8.5v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-4M4 12.5a7 7 0 0 1 7 7M4 16a3.5 3.5 0 0 1 3.5 3.5M4 19.5h.01", phone: "M8.5 3.5h7a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM11 17.5h2", check: "m5 12.5 4.5 4.5L19 7.5", words: "M5 5.5h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM6.5 11.5h4M13.5 11.5h4M6.5 14.8h7M16.5 14.8h1", chapters: "M4 6.5h16M4 12h9M4 17.5h9M16.5 11.5v6l4.5-3z", dots: "M5.5 12h.01M12 12h.01M18.5 12h.01", speed: "M4.5 18a9 9 0 1 1 15 0M12 13.5l4.5-2.5", small: "M9.5 4v5.5H4M14.5 4v5.5H20M9.5 20v-5.5H4M14.5 20v-5.5H20", float: "M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM12.5 12h5v3.5h-5z", keys: "M4.5 6.5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM6.5 10.5h.01M10 10.5h.01M13.5 10.5h.01M17 10.5h.01M8 14h8", gauge: "M4.5 18a9 9 0 1 1 15 0M12 13.5l3.5-4", log: "M6.5 3.5h11a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM8.5 8.5h7M8.5 12h7M8.5 15.5h4", picture: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 8.5h.01", save: "M12 4v11M7.5 10.5 12 15l4.5-4.5M4.5 19.5h15", load: "M12 15V4M7.5 8.5 12 4l4.5 4.5M4.5 19.5h15", about: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 11v5M12 7.8h.01", settings: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM10.2 3.5h3.6l.5 2.5 1.7 1 2.4-.8 1.8 3.1-1.9 1.7v2l1.9 1.7-1.8 3.1-2.4-.8-1.7 1-.5 2.5h-3.6l-.5-2.5-1.7-1-2.4.8-1.8-3.1L5.7 13v-2L3.8 9.3l1.8-3.1 2.4.8 1.7-1z", look: "M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.9-.4-1.4.4-2.6 1.9-2.6h1.6a3.5 3.5 0 0 0 3.5-3.5c0-5-3.8-9-8.5-9zM8 11h.01M11 7.5h.01M15.5 8.5h.01", video: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM10.3 8.8v6.4l5-3.2z", up: "m6 14.5 6-6 6 6", down: "m6 9.5 6 6 6-6", key: "M8 15.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 11.5h9M18 11.5V15M15 11.5V14", server: "M6 4.5h12a2 2 0 0 1 2 2V9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2zM6 13h12a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V15a2 2 0 0 1 2-2zM8 7.75h.01M8 16.25h.01", library: "M7.5 4.5h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM11.5 8v5l4-2.5zM3 8.5v9A2 2 0 0 0 5 19.5h11", search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20.5 20.5", home: "M4 11.5 12 5l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19zM9.5 20v-5.5h5V20", movie: "M6 4.5h12A2.5 2.5 0 0 1 20.5 7v10a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 17V7A2.5 2.5 0 0 1 6 4.5zM8 4.5v15M16 4.5v15M3.5 12h17",
-  show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
+  stack: "m12 4 8.5 4.200-8.500 4.200-8.500-4.200zM3.500 12.200l8.500 4.200 8.500-4.200M3.500 16.200l8.500 4.200 8.500-4.200", show: "M5.5 7h13A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-8A2.5 2.5 0 0 1 5.5 7zM8.5 3.5 12 7l3.5-3.5", activity: "M4 14v-4M8.5 18V6M13 15V9M17.5 20V4M21.5 13v-2",
   account: "M12 12.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0", back: "m14.5 5-7 7 7 7", next: "m9.5 5 7 7-7 7", play: "M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z",
   pause: "M8 5v14M16 5v14", people: "M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 19.5a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14a6.5 6.5 0 0 1 3.5 5.5", again: "M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5",
   mail: "M5.5 5.5h13A2 2 0 0 1 20.5 7.5v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7.5l8 5.5 8-5.5", plus: "M12 5v14M5 12h14", link: "M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
@@ -436,17 +436,22 @@ function myLibraries(all?: boolean) {
 }
 let drawSide = () => {}
 const menuOnTop = () => prefs.nav ? prefs.nav === "top" : TV
-/** The wide menu: the libraries, what to discover and their own things, each below its name. */
-function inParts(shown: [string, string, Icon][], groups: Library[][]) {
-  const to = (at: string, text: string, pic: Icon, more = {}) => el("a", {href: "#/" + at, ...more}, icon(pic), text)
-  const some = (...names: string[]) => shown.filter(([name]) => names.includes(name)).map(l => to(...l)), part = (title: string, links: Node[]) => links.length ? [el("b", {className: "part"}, title), ...links] : []
+const mizly = el("img", {src: "/icon.svg", alt: ""})   // always the same one: a new one would be empty for a moment each time the page changes
+const remoteLine = (className = "") => el("a", {href: "#/", role: "button", className, onclick: e => { e.preventDefault(); $("far").click() }}, icon("remote"), el("span", {}, "Mizly Control"))
+const selfLine = (className = "self") => el("a", {href: alone() ? "#/settings/profiles" : "#/settings", className, translate: false}, avatar(me!.name), el("span", {}, me!.name))
+/** The wide menu: the libraries, what to discover and their own things, each below its name. The one that folds shows only the pictures until someone points at it.
+ *  Nothing in it moves then: the names come next to the pictures, and the libraries, which are last, get theirs below them. */
+function inParts(shown: [string, string, Icon][], groups: Library[][], folds: boolean) {
+  const to = (at: string, text: string, pic: Icon, more = {}) => el("a", {href: "#/" + at, ...more}, icon(pic), el("span", {}, text))
+  const some = (...names: string[]) => shown.filter(([name]) => names.includes(name)).map(l => to(...l)), part = (title: string, links: Node[]) => links.length && !folds ? [el("b", {className: "part"}, title), ...links] : links
   const parts: [string, Node[]][] = [   // in the order of the first of each in the menu they made
-    ["lib", some("lib").length ? [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))] : []],
+    ["lib", folds || !some("lib").length ? [] : [el("a", {href: "#/lib", className: "part"}, "Libraries"), ...groups.map(([l]) => to(libraryLink(l).slice(2), l.title, l.kind, {className: "one", translate: false}))]],
     ["foryou calendar", part("Discover", some("foryou", "calendar", "surprise"))],
-    ["watchlist settings/downloads", part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "library"), to("party", "Watch together", "people"), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")])]]
+    ["watchlist settings/downloads", part("Your stuff", [...some("watchlist"), to("sets/collection", "Collections", "stack"), to("party", "Watch together", "people"), remoteLine(), ...(seerr?.id ? [to("requests", "Requests", "plus")] : []), ...some("settings/downloads")])]]
   const place = ([names]: [string, Node[]]) => { const n = shown.findIndex(([name]) => name && names.split(" ").includes(name)); return n < 0 ? 99 : n }
-  return [...some("", "search"), ...parts.sort((a, b) => place(a) - place(b)).flatMap(([, links]) => links),
-    el("i"), ...some("admin", "settings"), el("a", {href: alone() ? "#/settings/profiles" : "#/settings", className: "self", translate: false}, avatar(me!.name), me!.name)]
+  const more = folds && some("lib").length ? [...some("lib"), el("div", {className: "folds"}, el("div", {}, ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "one", translate: false}, el("span", {}, l.title)))))] : []
+  return [...(folds ? [el("a", {href: "#/", className: "mizly"}, mizly, el("span", {}, "Mizly"))] : []), ...some("", "search"), ...parts.sort((a, b) => place(a) - place(b)).flatMap(([, links]) => links), ...more,
+    el("i"), ...some("admin", "settings"), selfLine()]
 }
 let mayCalendar = false   // an older app has none
 /** Who is here and what they like. Quick, because no media server is asked. */
@@ -461,11 +466,11 @@ async function loadMe() {
   const draw = drawSide = () => { const groups = home ? sameName(myLibraries()) : [], few = groups.length > 0 && groups.length < 4   // with a menu on top, a few libraries are in it themselves
     const moves = (name: string) => NAV_MAY_GO.some(([n]) => n === name), own = inTurn(links.filter(([name]) => moves(name)), ([name]) => name), list = links.map(l => moves(l[0]) ? own.shift()! : l)   // the others keep their places
     const shown = list.filter(([name]) => (name !== "watchlist" && name !== "calendar" || store.get(name)) && (name !== "surprise" || prefs.surprise) && (name !== "settings/downloads" || mayKeep) && (name !== "search" || TV || me!.kids || prefs.searchTab) && !(name && name !== "settings" && prefs.navOff?.includes(name)))
-    const parts = !me!.kids && document.documentElement.dataset.side === "wide"; $("side").className = parts ? "parts" : ""
-    if (parts) $("side").replaceChildren(...inParts(shown, groups))
+    const {side} = document.documentElement.dataset, parts = !me!.kids && !!side; $("side").classList.toggle("parts", parts)
+    if (parts) $("side").replaceChildren(...inParts(shown, groups, side === "open"))
     else $("side").replaceChildren(...shown.flatMap(([name, text, pic]) => name === "lib" && few ? [el("a", {href: "#/lib", className: "not-top"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "on-top", translate: false}, icon(l.kind), l.title))]
     : name === "lib" ? [el("a", {href: "#/lib"}, icon(pic), text), ...groups.map(([l]) => el("a", {href: libraryLink(l), className: "in-wide", translate: false}, l.title))]
-    : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" ? "on-phone" : ""}, icon(pic), text)])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
+    : [el("a", {href: "#/" + name, className: me!.kids ? "" : name === "settings" ? "in-rail" : name === "settings/downloads" && menuOnTop() ? "on-phone" : ""}, icon(pic), text)]), ...(me!.kids ? [] : [remoteLine("in-rail"), selfLine("in-rail self")])); $("you").hidden = !!me!.kids; $("you").replaceChildren(avatar(me!.name)); mark() }
   draw(); api<{watchlist?: boolean, calendar?: boolean, downloads?: boolean, cast?: boolean, sharp?: boolean | number}>("/api/version").then(has => { store.set("sharp", has.sharp ? String(+has.sharp) : ""); mayCast = !!has.cast && !TV; void heedCasts(); mayCalendar = has.calendar !== undefined; mayKeep = !!has.downloads; store.set("keeps", mayKeep ? "1" : ""); draw(); for (const name of ["watchlist", "calendar"] as const) if (!!has[name] !== !!store.get(name)) { store.set(name, has[name] ? "1" : ""); draw() } }, () => {}); connectDevices(); knowPictures(); void knowSeerr()
 }
 let loading: Promise<unknown> | null = null
@@ -1194,8 +1199,8 @@ still_.addEventListener("change", wearMotion)
 // Shows in the menu which page this is.
 function mark() {
   const name = location.hash.slice(2).split("/")[0], at = "#/" + (name === "connect" ? "settings" : name === "activity" ? "admin" : name === "request" ? "search" : name === "set" || name === "sets" ? "lib" : name)
-  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part)")], top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
-  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
+  const all = [...$("side").querySelectorAll<HTMLAnchorElement>("a:not(.part,.mizly,.self,[role])")], top = all.filter(a => /on-top|in-wide|\bone\b/.test(a.className)), lib = at === "#/lib" ? top.find(a => a.hash === location.hash) ?? (location.hash === "#/lib" ? top[0] : undefined) : undefined
+  for (const a of all) a === lib || (a.hash === at || a.hash === location.hash) && !(lib && document.documentElement.dataset.side === "wide") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")
 }
 let visit = 0, opened = false
 /** The next picture of the same page comes through the one that's there, instead of taking its place at once. */
@@ -1204,6 +1209,10 @@ let passing: {skipTransition(): void} | null = null
 const turnPage = (paint: () => unknown) => { const mine = visit, t = passing = document.startViewTransition(() => { if (mine === visit) paint() }); t.ready.catch(() => {}); t.finished.catch(() => {}).then(() => { if (passing === t) passing = null }) }
 // What opens on top of the page while that changes would lie below the menu until it has changed.
 addEventListener("beforetoggle", () => passing?.skipTransition(), true)
+/** The menu that folds: open while somebody points at it or goes through it with the keyboard. A page that changes takes the pointer away for a moment, which doesn't count. */
+let folding: number | undefined
+const fold = (wait: number) => { clearTimeout(folding); folding = setTimeout(() => { if (passing) return fold(60); $("side").classList.toggle("out", $("side").matches(":hover") || !!$("side").querySelector(":focus-visible")) }, wait) }
+for (const [what, wait] of [["pointerenter", 40], ["pointerleave", 140], ["focusin", 0], ["focusout", 0]] as const) $("side").addEventListener(what, () => fold(wait))
 /** Tells the app that these pages work, and offers newer ones once it has them. They come by themselves at the next start anyway. */
 async function lookForNewer() {
   const {newer} = await api<{newer?: boolean}>("/api/opened", {}).catch(() => ({newer: false}))

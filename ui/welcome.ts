@@ -7,14 +7,16 @@ function arrive() {
   location.hash === to ? void route() : location.hash = to
 }
 const NAV_LOOKS: [string, string][] = [["", "Solid"], ["light", "Translucent"], ["clear", "Transparent"]]
-const SIDES: [string, string][] = [["", "Wide"], ["narrow", "Narrow"], ["open", "Opens when you point at it"]]
+const SIDES: [string, string][] = [["", "Opens when you point at it"], ["wide", "Wide"], ["narrow", "Narrow"]]
 const roomy = matchMedia("(min-width:1000px)")   // below this a wide menu takes too much of the page
 roomy.addEventListener("change", () => wearLayout())
+/** A finger can't point at a menu without pressing it, so there it's always wide. "open" is what the first one was called before it became the usual one. */
+const sideNow = () => menuOnTop() || TV || prefs.side === "narrow" || prefs.navNames === false ? "" : prefs.side !== "wide" && !me?.kids && matchMedia("(hover:hover)").matches ? "open" : roomy.matches ? "wide" : ""
 const NAV_MAY_GO: [string, string][] = [["lib", "Libraries"], ["foryou", "For You"], ["watchlist", "Watchlist"], ["calendar", "Calendar"], ["settings/downloads", "Downloads"]]
 const usualText = parseFloat(getComputedStyle(document.documentElement).fontSize)   // also what someone chose in their browser, and a TV's own
 function wearLayout() {
   const d = document.documentElement.dataset, set = (name: string, to?: string | false) => { if (to) d[name] = to; else delete d[name] }
-  set("nav", menuOnTop() && "top"); set("navLook", prefs.navLook); set("side", !menuOnTop() && (prefs.side === "open" ? "open" : !prefs.side && !TV && roomy.matches && prefs.navNames !== false && "wide")); set("navNames", prefs.navNames === false && "off")
+  set("nav", menuOnTop() && "top"); set("navLook", prefs.navLook); set("side", sideNow()); set("navNames", prefs.navNames === false && "off")
   set("names", prefs.names === false && "off"); set("scene", prefs.scene)
   document.documentElement.style.fontSize = size_("text") ? usualText * size_("text")! / 100 + "px" : ""
   drawSide()
@@ -50,14 +52,14 @@ function lookAlike(items: Card[], view: keyof typeof VIEWS = "home") {
 }
 const ownTitles = async () => { await wantHome().catch(() => {}); return oneEach(home?.rows.flatMap(r => r.items).filter(i => i.kind !== "episode") ?? []) }
 const menuChoices = () => group(
-  option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => setPref("nav", e.target.value)}, ...[["side", "Side"], ["top", "Top"]].map(([value, text]) => el("option", {value, selected: menuOnTop() === (value === "top")}, text)))),
-  option("Side menu", "When the menu is at the side", el("select", {className: "set", onchange: e => setPref("side", e.target.value || undefined)}, ...SIDES.map(([value, text]) => el("option", {value, selected: (prefs.side ?? "") === value}, text)))),
+  option("Menu position", TV ? "" : "Always at the bottom on phones", el("select", {className: "set", onchange: e => gently(() => setPref("nav", e.target.value))}, ...[["side", "Side"], ["top", "Top"]].map(([value, text]) => el("option", {value, selected: menuOnTop() === (value === "top")}, text)))),
+  option("Side menu", "When the menu is at the side", el("select", {className: "set", onchange: e => gently(() => setPref("side", e.target.value || undefined))}, ...SIDES.map(([value, text]) => el("option", {value, selected: (prefs.side ?? "").replace("open", "") === value}, text)))),
   option("Background", "", el("select", {className: "set", onchange: e => setPref("navLook", e.target.value || undefined)}, ...NAV_LOOKS.map(([value, text]) => el("option", {value, selected: (prefs.navLook ?? "") === value}, text)))),
   option("Show labels", "Turn off to show only icons", flip("navNames", true)),
   ...(TV ? [] : [option("Search", "Show in the menu. Search is always at the top too", flip("searchTab"))]),
   option("Surprise me", "Picks something you haven't watched", flip("surprise")))
 /** What's in the menu, in their own order. Home stays first and Settings last. */
-const menuButtons = () => ordered(() => inTurn(NAV_MAY_GO, ([name]) => name).map(([name, text]) => ({key: name, title: text, trail:
+const menuButtons = () => ordered(() => inTurn(NAV_MAY_GO, ([name]) => name).filter(([name]) => name === "settings/downloads" ? mayKeep : name !== "watchlist" && name !== "calendar" || !!store.get(name)).map(([name, text]) => ({key: name, title: text, trail:
   el("input", {type: "checkbox", role: "switch", ariaLabel: `Show ${text}`, checked: !prefs.navOff?.includes(name), onchange: e => setPref("navOff", [...(prefs.navOff ?? []).filter(n => n !== name), ...(e.target.checked ? [] : [name])])})})), keys => setPref("navOrder", keys))
 /** Puts things in the order someone gave them. New ones come after those. */
 const inTurn = <T>(all: T[], name: (of: T) => string, order = prefs.navOrder ?? []) => { const place = (i: T) => { const n = order.indexOf(name(i)); return n < 0 ? order.length : n }; return [...all].sort((a, b) => place(a) - place(b)) }
