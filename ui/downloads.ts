@@ -11,7 +11,9 @@ const keptPicture = (d: Kept_) => el("div", {className: "tiny"}, el("div", {clas
 
 /** Asks how good it should be, and starts. */
 async function chooseDownload(items: Item[], title: string, done: () => unknown) {
-  const [i] = items, {connections} = await api<{connections: Server[]}>("/api/connections"), plex = connections.find(c => c.id === i.server)?.type === "plex"   // smaller ones are a paid feature of Plex's own
+  const [i] = items, [{connections}, {refused}] = await Promise.all([api<{connections: Server[]}>("/api/connections"), api<{refused?: string}>("/api/downloads/may?server=" + encodeURIComponent(i.server)).catch(() => ({refused: ""}))])   // if it can't say, trying tells
+  if (refused) return void toast(refused)
+  const plex = connections.find(c => c.id === i.server)?.type === "plex"   // smaller ones are a paid feature of Plex's own
   const about = (kbps: number) => { const n = items.reduce((n, i) => n + (kbps ? i.length * kbps * 125 : i.file?.size ?? 0), 0); return n ? "About " + gigabytes(n) : "" }
   const {free} = await allKept(), says = el("p", {role: "status"})
   const start = async (kbps: number) => {
