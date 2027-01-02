@@ -13,7 +13,7 @@ const keptPicture = (d: Kept_) => el("div", {className: "tiny"}, el("div", {clas
 const net = (navigator as {connection?: EventTarget & {type?: string}}).connection
 /** Whether downloads wait, because this is mobile data. */
 const holds = () => net?.type === "cellular" && !store.get("anyNet")
-const sayNet = () => { if (mayKeep && !TV && me && !me.kids && net?.type) api("/api/downloads/hold", {hold: holds()}).catch(() => {}) }
+const sayNet = () => { if (mayKeep && !TV && me && net?.type) api("/api/downloads/hold", {hold: holds()}).catch(() => {}) }
 net?.addEventListener("change", sayNet)
 
 /** Asks how good it should be, and starts. */

@@ -548,9 +548,9 @@ const panel = () => (window as {mizlyPanel?: number}).mizlyPanel ?? (TV ? Infini
 function fileFor(i: Item) {
   const all = i.versions ?? [], mine = filesChosen()[keyOf(i)]
   if (all.some(v => v.id === mine)) return mine
-  // 4K on a smaller screen only takes longer to start, and many browsers can't show it at all.
-  const fits = all.filter(v => v.width <= Math.max(1920, panel()))
-  return all[0]?.width > Math.max(1920, panel()) && fits.length ? fits.reduce((a, b) => b.width > a.width ? b : a).id : all[0]?.id
+  // The smallest that's as sharp as the screen. 4K on a phone only takes longer to start, and many browsers can't show it at all.
+  const wide = panel(), want = TV || OWN && !APP || wide > 3000 && !APP && innerWidth > 700 ? wide : 1920, by = [...all].sort((a, b) => a.width - b.width)
+  return (by.find(v => v.width >= want * .95) ?? by.find(v => v.width === by.at(-1)!.width))?.id
 }
 /** What a server says is about its first file. If it's another one that plays, its languages and subtitles count. */
 const rightFile = (i: Item): Item | Promise<Item> => { const file = fileFor(i); return !file || file === (i.version ?? i.versions![0].id) ? i : soon<Item>(itemAt(i.server, i.id) + "&" + new URLSearchParams({file}), 15e3).catch(() => i) }
