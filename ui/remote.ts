@@ -14,14 +14,14 @@ function appBack() {
 }
 
 // Where the arrows start on a page: its first field, or its main button.
-const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility() && !(document.body.dataset.page === "connect" && n.closest(".titlebar") && main.querySelector(".group a")))   // one that's there but hidden can't have the remote
+const starts = () => [...main.querySelectorAll<HTMLElement>(front.isConnected ? "section .card" : document.body.dataset.page === "lib" && main.querySelector(".grid .card") ? ".grid .card" : LANDS)].find(n => n.checkVisibility() && !n.matches(":disabled") && !(document.body.dataset.page === "connect" && n.closest(".titlebar") && main.querySelector(".group a")))   // one that's there but hidden can't have the remote
 const LANDS = "form input, .main, .grid .card, .tabs [aria-current], a[href], button"
 let lately_: HTMLElement | null = null   // where they were on this page
 const land = () => { if (box.hidden && !topSheet() && document.activeElement === document.body) (lately_?.isConnected && lately_.checkVisibility() ? lately_ : starts())?.focus() }
 
 function steer([x, y]: Way) {
   const from = document.activeElement ?? document.body, within = topSheet() ?? (box.hidden ? document : box)
-  if (from === document.body) return within === document ? land() : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
+  if (from === document.body) return within === document ? (land(), document.activeElement === document.body && document.querySelector<HTMLElement>("#side [aria-current], #side a")?.focus()) : (within === box ? $("toggle") : within.querySelector<HTMLElement>("input, .group button, .main, button"))?.focus()
   const a = from.getBoundingClientRect(), rail = (n: Element) => !!n.closest("#side, #you"), onTop = menuOnTop()
   if (rail(from) && (onTop ? y < 0 : x < 0)) return
   if (onTop && rail(from) && y > 0 && within === document) return starts()?.focus()
